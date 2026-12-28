@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright the Replayer authors
+package com.replayer.app.data
+
+import com.replayer.app.catalog.DeviceCaps
+import com.replayer.app.BuildConfig
+import com.replayer.app.debrid.Debrid
+import com.replayer.app.debrid.DebridException
+import com.replayer.app.nebula.NebulaResolver
+import com.replayer.app.nebula.ResolveError
+import com.replayer.app.nebula.ResolveException
+import com.replayer.app.nebula.ResolvedLink
+import com.replayer.app.nebula.ResolverConfig
+import com.replayer.app.player.DeviceAnswers
+import com.replayer.app.player.linkOpens
+import java.net.URI
+
+/** Turning a catalog file (`nebula://…`) or a loose hoster link into something to play: resolver → debrid → URL. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class) // [device] holds Media3 types.
+object Playback {
+    private val userAgent = "replayer-android/${BuildConfig.VERSION_NAME}"
+
+    /**
+     * The address and secret the Nebula provider brought, over the build's (local.properties in debug builds). The
+     * identity is Replayer's own at its running version, never stored, so it can't go stale after an app update.
+     */
+    fun resolverConfig(): ResolverConfig {
+        fun pick(f: ProviderField, default: String) = secrets.provider(f) ?: default
+        return ResolverConfig(
+            baseUrl = pick(ProviderField.URL, BuildConfig.RESOLVER_URL),
+            userAgent = userAgent,
+            client = "replayer",
+            version = BuildConfig.VERSION_NAME,
+            secret = pick(ProviderField.SECRET, BuildConfig.RESOLVER_SECRET),
+        )
+    }
+
+    private var resolverFor: Pair<ResolverConfig, NebulaResolver>? = null
+
+    @Synchronized private fun resolver(): NebulaResolver {
+        val config = resolverConfig()
+        resolverFor?.takeIf { it.first == config }?.let { return it.second }
+        return NebulaResolver(config, userAgent, language = { askedLanguage(language()) }).also { resolverFor = config to it }
+    }
+
+    /** Set by [com.replayer.app.ReplayerApp] at start. */
+    lateinit var secrets: Secrets
+    internal lateinit var device: DeviceAnswers
+    /** The app's language ([appLanguage]). */
+    var language: () -> String = { "en" }
+
+    /** What the screen shows, as last learned. For [com.replayer.app.catalog.SourcePicker]. */
+    fun deviceCaps(): DeviceCaps = DeviceCaps(hdr = device.hdr.get().isNotEmpty())
+
+    /** Whether [uri] is of a provider that is there but switched off (F7); one that was removed isn't off, it is missing. */
+    fun isOff(uri: String): Boolean = when {
+        uri.startsWith("nebula://") -> !secrets.nebulaEnabled && secrets.hasProvider()
+        uri.startsWith("reborn:") -> !secrets.rebornEnabled && secrets.rebornUrl.isNotEmpty()
+        else -> false
+    }
+
+    internal var unlocker: (Debrid, key: String) -> com.replayer.app.debrid.Unlocker = { d, key -> d.client(key, userAgent) }
+
+    /** Hosters that only stream through a debrid service. */
+    private val debridHosts = setOf("1fichier.com")
+
+    /**
+     * The playable URL. `nebula://` goes through the resolver; any link then through the configured debrid
+     * services in [Debrid] order, passing over any that doesn't give one (standard B698). Blocking: call off the main thread. Throws
+     * ResolveException or DebridException (NO_DEBRID when a hoster link needs an account that isn't set).
+     */
+    fun resolve(uri: String): ResolvedLink {
+        if (uri.startsWith("nebula://") && !secrets.nebulaEnabled) throw ResolveException(ResolveError.NOT_CONFIGURED)
+        val link = if (uri.startsWith("nebula://")) resolver().resolve(uri) else ResolvedLink(uri, null)
+        val host = runCatching { URI(link.url).host?.lowercase() }.getOrNull().orEmpty()
+        val needsDebrid = debridHosts.any { host == it || host.endsWith(".$it") }
+        val services = Debrid.entries.mapNotNull { d -> secrets.key(d)?.let { d to unlocker(d, it) } }
+        if (services.isEmpty()) {
+            if (needsDebrid) throw DebridException(NO_DEBRID, null)
+            return link
+        }
+        val failures = mutableListOf<DebridException>()
+        for ((d, service) in services) {
+            try {
+                return link.copy(url = service.unlock(link.url), via = d.label)
+            } catch (e: DebridException) {
+                failures += e
+            }
+        }
+        // What a service doesn't take plays as it is, unless it is a hoster's. A service that failed says more than one that only doesn't take it.
+        if (needsDebrid || failures.none { it.unsupported }) throw failures.firstOrNull { !it.unsupported } ?: failures.first()
+        return link
+    }
+
+    const val NO_DEBRID = "NO_DEBRID"
+
+    private val locks = KeyLocks()
+    /** Set by [com.replayer.app.ReplayerApp] at start. */
+    var links: KeptLinks? = null
+    /** Whether a link opens. Blocking. */
+    internal var linkWorks: (url: String) -> Boolean = ::linkOpens
+    /** When a file's link was last given or seen to work, on the device's own clock. */
+    private val lastWorked = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /**
+     * [resolve], or the link given for an earlier play, by [Preparer] or for a preview while it works (B809). One that hasn't been used for
+     * [LINK_TTL_MS] is opened first: if it is dead, another is asked for. Asked for twice at once, the second one waits for the first one's.
+     */
+    fun resolveCached(uri: String): ResolvedLink = locks.withKey(uri) {
+        val clock = android.os.SystemClock.elapsedRealtime()
+        val kept = if (isOff(uri)) null else links?.get(uri)?.first
+        if (kept != null) {
+            if (lastWorked[uri]?.let { clock - it < LINK_TTL_MS } == true) return@withKey kept
+            if (linkWorks(kept.url)) return@withKey kept.also { lastWorked[uri] = clock }
+            forget(uri)
+        }
+        val round = links?.round ?: 0
+        val link = resolve(uri).copy(keptAs = uri)
+        // A loose link that no service changed is no more than its own address.
+        if (link.url != uri) links?.put(uri, link, round)
+        lastWorked[uri] = clock
+        link
+    }
+
+    /** An expired or refused link: the next [resolveCached] asks again. */
+    fun forget(uri: String) {
+        links?.forget(uri)
+        lastWorked.remove(uri)
+    }
+
+    const val LINK_TTL_MS = 10 * 60_000L
+}

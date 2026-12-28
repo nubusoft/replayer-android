@@ -1,0 +1,43 @@
+From: the Replayer authors
+Subject: avcodec/htmlsubtitles: keep the {\i1} and {\b1} of a SubRip line
+
+They were dropped with every other ASS tag but {\an}, and a {\an8\i1} lost its position too. Many SRT files
+are written with them, and other players follow them as they do <i> and <b>.
+
+LGPL-2.1-or-later, as the file it changes. For FFmpeg 9.0.3.
+
+--- a/libavcodec/htmlsubtitles.c
++++ b/libavcodec/htmlsubtitles.c
+@@ -64,8 +64,21 @@
+     return 1;
+ }
+ 
+-/* skip all {\xxx} substrings except for {\an%d}
+-   and all microdvd like styles such as {Y:xxx} */
++/* of the tags of a {\xxx} substring, write those for the position, italics
++   and bold: {\an%d}, {\i1}, {\i0}, {\b1} and {\b0} */
++static void write_kept_tags(AVBPrint *dst, const char *in, const char *end)
++{
++    while (in < end) {
++        int len = 1 + strcspn(in + 1, "\\}");
++        if ((len == 3 && (in[1] == 'i' || in[1] == 'b') && (in[2] == '0' || in[2] == '1')) ||
++            (len == 4 && in[1] == 'a' && in[2] == 'n' && av_isdigit(in[3])))
++            av_bprintf(dst, "{%.*s}", len, in);
++        in += len;
++    }
++}
++
++/* skip all {\xxx} substrings except for position, italics and
++   bold, and all microdvd like styles such as {Y:xxx} */
+ static void handle_open_brace(AVBPrint *dst, const char **inp, int *an, int *closing_brace_missing)
+ {
+     const char *in = *inp;
+@@ -77,6 +90,8 @@
+             || (in[1] && strchr("CcFfoPSsYy", in[1]) && in[2] == ':')) {
+             char *bracep = strchr(in+2, '}');
+             if (bracep) {
++                if (in[1] == '\\')
++                    write_kept_tags(dst, in + 1, bracep);
+                 *inp = bracep;
+                 return;
+             } else

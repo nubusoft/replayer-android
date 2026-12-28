@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- MPV is optional. Engine selection and fallback are restricted to ExoPlayer below API 26. -->
+    <uses-sdk tools:overrideLibrary="dev.jdtech.mpv" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17 blocks connections from and to the home network without it. Asked for on opening Configure from phone (remote/) and a server of the Network tab. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Rows on the TV's home screen (work/HomeRows.kt). -->
+    <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
+    <!-- Installing Replayer's own updates (data/AppUpdate.kt); the second skips Android's question once Replayer installed one. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- One APK for TVs (no touchscreen) and phones. -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+
+    <application
+        android:name=".ReplayerApp"
+        android:localeConfig="@xml/locales_config"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:label="${appName}"
+        android:banner="${banner}"
+        android:icon="${icon}"
+        android:roundIcon="${roundIcon}"
+        android:allowBackup="false"
+        android:largeHeap="true"
+        android:theme="@style/Theme.Replayer">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:configChanges="locale|layoutDirection|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|density|fontScale|colorMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Opens Replayer again after its own update, on the Android versions that allow it. Only the system can send this. -->
+        <receiver android:name=".data.Reopener" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

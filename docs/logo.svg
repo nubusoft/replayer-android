@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108" role="img" aria-label="Replayer">
+  <linearGradient id="brand" gradientUnits="userSpaceOnUse" x1="30" y1="78" x2="80" y2="30"><stop stop-color="#7C5CFF"/><stop offset="1" stop-color="#3DFFC5"/></linearGradient>
+  <rect width="108" height="108" rx="24" fill="#0B0C0E"/>
+  <path d="M79,54 A25,25 0 1 1 74.28,39.38" fill="none" stroke="url(#brand)" stroke-width="6" stroke-linecap="round"/>
+  <path d="M68,33 L80,36.5 L76,48 Z" fill="#3DFFC5"/>
+  <path d="M47,42.5 Q47,40 49.2,41.2 L65,51.6 Q67,53 65,54.4 L49.2,64.8 Q47,66 47,63.5 Z" fill="#fff"/>
+</svg>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same band for the TV's banner, below the wordmark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp" android:height="180dp" android:viewportWidth="320" android:viewportHeight="180">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M0,130h320v36h-320z" />
+    <group android:translateX="124.8" android:translateY="137" android:scaleX="2.2" android:scaleY="2.2">
+        <path android:fillColor="#FF000000" android:fillType="evenOdd"
+            android:pathData="M0,0h5.5l3.5,3v4l-3.5,3h-5.5z M2.5,2.4v5.2h2.1l1.9,-1.6v-2l-1.9,-1.6z M12,0h8v2.3h-5.5v1.6h4.8v2.2h-4.8v1.6h5.5v2.3h-8z M22,0h2.8l2.2,6.6l2.2,-6.6h2.8l-3.6,10h-2.8z" />
+    </group>
+</vector>

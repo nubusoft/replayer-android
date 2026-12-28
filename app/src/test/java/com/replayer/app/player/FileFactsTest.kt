@@ -1,0 +1,170 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright the Replayer authors
+package com.replayer.app.player
+
+import android.app.Application
+import android.content.Context
+import androidx.media3.common.MimeTypes
+import androidx.test.core.app.ApplicationProvider
+import com.replayer.app.catalog.AudioTrack
+import com.replayer.app.catalog.byLanguage
+import com.replayer.app.catalog.Quality
+import com.replayer.app.catalog.Source
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+class FileFactsTest {
+    private val facts = FileFacts(Quality.UHD, "DV 8", listOf("TrueHD 7.1", "DD 5.1"), listOf("es", "en"), listOf("es"), playable = false,
+        tracks = listOf(AudioTrack("en", "TrueHD 7.1"), AudioTrack("es", "DD 5.1"), AudioTrack("en", "DD 5.1"), AudioTrack("en", "DD 5.1"), AudioTrack(null, "AAC 2.0")), threeD = false)
+    private val listed = Source(1, "nebula://1", Quality.FHD, false, true, listOf("fr"), listOf("DTS"), true, 5)
+
+    @Test fun survivesStorage() {
+        for (f in listOf(facts, facts.copy(hdr = null, playable = true), facts.copy(tracks = null), facts.copy(threeD = true), facts.copy(threeD = null), facts.copy(cut = true), facts.copy(cut = false), facts.copy(named = true))) assertEquals(f, FileFacts.parse(JSONObject(f.toJson().toString())))
+    }
+
+    /** F113: what older versions stored is read with today's names. */
+    @Test fun namesStoredBeforeAreBroughtUp() {
+        val old = facts.copy(audio = listOf("OPUS 5.1", "MPEG-L2 2.0", "MPEG", "DD 5.1"), tracks = listOf(AudioTrack("es", "VORBIS 2.0"), AudioTrack(null, "MPEG 1.0")))
+        val now = FileFacts.parse(old.toJson())
+        assertEquals(listOf("Opus 5.1", "MP2 2.0", "MP3", "DD 5.1"), now.audio)
+        assertEquals(listOf(AudioTrack("es", "Vorbis 2.0"), AudioTrack(null, "MP3 1.0")), now.tracks)
+    }
+
+    @Test fun theHeaderWinsOverTheCatalog() {
+        val s = facts.applyTo(listed)
+        assertEquals(Quality.UHD, s.quality)
+        assertEquals("DV 8", s.hdrFormat)
+        assertEquals("its TrueHD carries the Atmos the catalog told of", listOf("TrueHD Atmos 7.1", "DD 5.1"), s.audioCodecs)
+        val both = facts.copy(audio = listOf("TrueHD 7.1", "DD+ 5.1")).applyTo(listed.copy(audioCodecs = listOf("TrueHD Atmos", "DD+ Atmos")))
+        assertEquals("each kind stays", listOf("TrueHD Atmos 7.1", "DD+ Atmos 5.1"), both.audioCodecs)
+        assertEquals(facts.audio, facts.applyTo(listed.copy(atmos = false)).audioCodecs)
+        assertFalse(s.playable)
+        assertEquals(listOf("fr"), facts.copy(languages = emptyList()).applyTo(listed).languages)
+    }
+
+    /** B633 */
+    @Test fun whatTheFileItselfSaysOfItsSoundWinsOverAll() {
+        val catalog = listed.copy(audioCodecs = listOf("TrueHD Atmos"), atmos = true)
+        val plain = facts.copy(named = true).applyTo(catalog)
+        assertEquals(facts.audio to false, plain.audioCodecs to plain.atmos)
+        val tracks = facts.tracks!!
+        val told = facts.heard(tracks.mapIndexed { i, t -> (if (i == 0) t.copy(name = "TrueHD Atmos 7.1") else t) to true })
+        assertEquals(listOf("TrueHD Atmos 7.1", "DD 5.1", "AAC 2.0"), told.audio)
+        assertEquals("TrueHD Atmos 7.1", told.tracks!![0].name)
+        assertTrue(told.named && told.applyTo(listed.copy(atmos = false)).atmos)
+        // One whose sound wasn't read yet keeps what is stored, and so does a list that isn't the same.
+        val part = told.heard(tracks.map { it.copy(name = "TrueHD 7.1") to false })
+        assertEquals(told, part)
+        assertEquals(told, told.heard(tracks.take(1).map { it to false }))
+    }
+
+    @Test fun aHeaderIn3dMarksTheFile() {
+        // Standard B328 and F124: the row says so, and nothing chooses it by itself.
+        val s = facts.copy(playable = false, threeD = true).applyTo(listed)
+        assertTrue(s.threeD && !s.playable)
+        assertFalse(facts.applyTo(listed).threeD)
+        assertTrue("the catalog's word stays", facts.applyTo(listed.copy(threeD = true)).threeD)
+        assertFalse("stored before the header was asked", facts.copy(threeD = null).applyTo(listed).threeD)
+    }
+
+    /** F125 */
+    @Test fun aFileCutShortIsMarked() {
+        assertTrue(facts.copy(cut = true).applyTo(listed).cut)
+        assertFalse("nobody has looked", facts.applyTo(listed).cut)
+    }
+
+    @Test fun audioIsGroupedByLanguage() {
+        assertEquals(
+            listOf("en" to listOf("TrueHD 7.1", "DD 5.1"), "es" to listOf("DD 5.1"), null to listOf("AAC 2.0")),
+            facts.applyTo(listed).audioTracks.byLanguage().toList(),
+        )
+    }
+
+    @Test fun names() {
+        assertEquals("DD+ Atmos 5.1", audioName(MimeTypes.AUDIO_E_AC3_JOC, 6))
+        assertEquals("DTS", audioName(MimeTypes.AUDIO_DTS, -1))
+        // Standard F113.
+        assertEquals(listOf("Opus 5.1", "Vorbis 2.0", "MP3 2.0", "MP2 2.0"),
+            listOf(MimeTypes.AUDIO_OPUS to 6, MimeTypes.AUDIO_VORBIS to 2, MimeTypes.AUDIO_MPEG to 2, MimeTypes.AUDIO_MPEG_L2 to 2).map { (mime, n) -> audioName(mime, n) })
+        assertEquals(Quality.UHD, qualityOf(3840, 1600))
+        assertEquals(Quality.FHD, qualityOf(1920, 800))
+        assertEquals(Quality.UNKNOWN, qualityOf(-1, -1))
+    }
+}
+
+/** Standard F120: by a hash of the address, never the address. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [36])
+class FileFactsStoreTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val prefs = context.getSharedPreferences("file_facts", Context.MODE_PRIVATE)
+    private val facts = FileFacts(Quality.UHD, "DV 8", listOf("DD 5.1"), listOf("es"), listOf("es"), true, listOf(AudioTrack("es", "DD 5.1")), false)
+    private val link = "https://example.test/film.mkv?key=secret"
+    // printf %s "$link" | shasum -a 256 | cut -c1-32
+    private val hash = "3f42a62317250712af3f70facbf7b3d2"
+
+    @Test fun whatWasKeptByItsAddressStaysUnderItsHash() {
+        prefs.edit().putString(link, facts.toJson().toString()).putString("nebula://9", "not json").commit()
+        FileFactsStore.init(context)
+        assertEquals(facts, FileFactsStore.of(link))
+        assertTrue(FileFactsStore.has(link))
+        assertEquals(null, FileFactsStore.of("nebula://9"))
+        assertTrue("${prefs.all.keys}", hash in prefs.all && prefs.all.keys.all { Regex("[0-9a-f]{32}").matches(it) })
+        // The next start finds it there.
+        FileFactsStore.init(context)
+        assertEquals(facts, FileFactsStore.of(link))
+        assertEquals(2, prefs.all.size)
+    }
+
+    /** F120 */
+    @Test fun `a file of a server goes with its size and its date`() {
+        FileFactsStore.init(context)
+        val uri = "net:a/Films/Heat.mkv"
+        val replaced = ArrayList<String>()
+        FileFactsStore.onReplaced = { replaced += it }
+        try {
+            FileFactsStore.listed(uri, 5, 100, opened = true)
+            FileFactsStore.put(uri, facts)
+            // The same one, also to a server that has stopped saying one of them, and after starting again.
+            FileFactsStore.listed(uri, 5, 100)
+            FileFactsStore.listed(uri, 5, null, opened = true)
+            FileFactsStore.init(context)
+            FileFactsStore.listed(uri, null, 100)
+            assertEquals(facts to emptyList<String>(), FileFactsStore.of(uri) to replaced)
+            FileFactsStore.listed(uri, 5, 101)
+            assertEquals(null to listOf(uri), FileFactsStore.of(uri) to replaced)
+            // Told once, and what is read of the new one stays.
+            FileFactsStore.listed(uri, 5, 101, opened = true)
+            FileFactsStore.put(uri, facts)
+            FileFactsStore.listed(uri, 5, 101)
+            assertEquals(facts to 1, FileFactsStore.of(uri) to replaced.size)
+            FileFactsStore.listed(uri, 6, 101, opened = true)
+            FileFactsStore.init(context)
+            assertEquals(null to 2, FileFactsStore.of(uri) to replaced.size)
+            assertFalse(context.getSharedPreferences("file_stamps", Context.MODE_PRIVATE).all.keys.any { "Heat" in it })
+        } finally { FileFactsStore.onReplaced = {} }
+    }
+
+    /** F125: what was read before anybody looked learns it by playing. */
+    @Test fun `playing a file cut short adds it to what is known`() {
+        FileFactsStore.init(context)
+        FileFactsStore.putCut("nebula://unread")
+        assertEquals("its header is still to be read", false, FileFactsStore.has("nebula://unread"))
+        FileFactsStore.put("nebula://read", facts)
+        FileFactsStore.putCut("nebula://read")
+        assertEquals(facts.copy(cut = true), FileFactsStore.of("nebula://read"))
+    }
+
+    @Test fun aNewFileIsKeptByItsHash() {
+        FileFactsStore.init(context)
+        FileFactsStore.put(link, facts)
+        assertEquals(setOf(hash), prefs.all.keys)
+        assertEquals(facts, FileFactsStore.of(link))
+    }
+}

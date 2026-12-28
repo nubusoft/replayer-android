@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's mark, inside the adaptive icon's 66 dp safe zone: an arrow that goes round a play triangle. ui/Intro.kt draws the same shapes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M79,54 A25,25 0 1 1 74.28,39.38" android:strokeWidth="6" android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="30" android:startY="78" android:endX="80" android:endY="30"
+                android:startColor="@color/logo_violet" android:endColor="@color/logo_mint" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="@color/logo_mint" android:pathData="M68,33 L80,36.5 L76,48 Z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M47,42.5 Q47,40 49.2,41.2 L65,51.6 Q67,53 65,54.4 L49.2,64.8 Q47,66 47,63.5 Z" />
+</vector>

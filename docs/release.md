@@ -1,0 +1,48 @@
+# Building, testing and releasing
+
+What a build needs and its commands are in the [README](../README.md#building). What no device has proven yet, and which devices the app was tried
+on, is in [differences.md](differences.md).
+
+## MPV's FFmpeg
+
+`native/ffmpeg` builds the FFmpeg that libmpv uses: with the filters that measure the sound and mix it down, a patch for SRT, and the Dolby Digital
+and Dolby Digital Plus encoders that ExoPlayer's sound uses too (`player/SurroundConverter.kt`). Its output is outside git: run
+`native/ffmpeg/build.sh` once per checkout (Docker, about half an hour on an ARM Mac) or copy `native/ffmpeg/out` from another one. The APK isn't built
+with any other files (`SHA256SUMS`). With a new version of libmpv-android, check that the major versions of its FFmpeg's libraries are still the same.
+
+## Testing
+
+- `./gradlew :app:testDebugUnitTest :app:lintDebug` runs on the computer alone. Tests that need a server or a file from outside skip themselves
+  without it; the comment on top of each says how to run it.
+- Debug and perf builds are **Replayer dev**, beside a released Replayer and with data of its own.
+- **Logs:** `adb logcat -s replayer.tracks replayer.dv replayer.display replayer.http replayer.sync`.
+- **The catalog:** on a debug build, copy `files/nebula.sqlite` with `adb exec-out run-as com.replayer.app.dev cat …` and query it with `sqlite3`.
+- **An emulator's picture** says little of a real device: its hardware decoding may be broken, and it usually has a 60 Hz mode alone.
+- **An emulator's clock** goes back to an old date when it starts from a snapshot, and TLS then fails with "Chain validation failed". Start it cold, or run
+  `adb shell cmd network_time_update_service force_refresh`. Never work around it by relaxing TLS.
+- **Android 7 as a TV:** Google has no ARM image of Android TV older than 12. Create a device from
+  `system-images;android-24;google_apis;arm64-v8a` (1920x1080, 320 dpi), start it with `-writable-system`, then `adb root`, `adb remount`, and push an XML
+  to `/system/etc/permissions/` that declares the features `android.hardware.type.television` and `android.software.leanback`; restart the framework
+  (`adb shell "stop; start"`). It starts in touch mode: the first key only leaves it.
+
+## Releasing
+
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, and write the version in `CHANGELOG.md`.
+2. The whole check passes: `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease`, signed with the `TRVL_KEYSTORE*` properties (README).
+   Android refuses an update signed with another key.
+3. The tag is `vX.Y.Z` and the APK's asset `replayer-X.Y.Z.apk`: installed apps look for exactly those. They show the release's notes as plain text, up to
+   `**Instalación**`.
+4. The source goes beside the APK, below. Without it the release isn't published.
+
+### Source beside the APK
+
+LGPL-2.1 (section 6d), GPL-3.0 (section 6d) and the standard (B490) ask for it. These are assets of the same GitHub release:
+
+- Replayer's own source at that tag (`git archive`), which has the build of every native part it builds: `native/`.
+- The exact source archives of each LGPL or GPL part as built, at the versions and commits of `ui/Notices.kt`: libnfs and libsmb2 (the
+  archives that `app/build.gradle.kts` fetches), libmpv-android with its build scripts, mpv, FFmpeg 9.0.3 with Mbed TLS, dav1d and libxml2 (the archives
+  that `native/ffmpeg/Dockerfile` fetches; its patch, its scripts and the wrapper of its encoders, `ddp.c`, are in Replayer's own source), libplacebo
+  with its submodules, FriBidi (both), libass-android with libass-cmake, Jellyfin's decoder with its Media3 and FFmpeg 6.0, and desugar_jdk_libs.
+- The sources of the other parts of `libmpv.so` and `libass.so`: GPL-3.0 and LGPL-2.1 ask for all that rebuilds each file.
+
+The repository that About names is public by then, as `licences_help` says.

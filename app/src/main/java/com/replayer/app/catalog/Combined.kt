@@ -1,0 +1,529 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright the Replayer authors
+package com.replayer.app.catalog
+
+import com.replayer.app.network.wordsOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.replayer.app.data.Playback
+import com.replayer.app.data.askedLanguage
+import com.replayer.app.data.titleKey
+import com.replayer.app.data.TmdbLogos
+import com.replayer.app.net.checkInterrupted
+import com.replayer.app.network.NetworkTitles
+import com.replayer.app.network.folded
+import com.replayer.app.network.titleIdOf
+import com.replayer.app.player.FileFactsStore
+import com.replayer.app.reborn.*
+import org.json.JSONObject
+import org.json.JSONArray
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.channels.Channel
+
+internal fun mergeRanks(vararg lists: List<TitleCard>): List<TitleCard> {
+    val seen = HashSet<Pair<MediaType, Long>>()
+    return buildList {
+        for (i in 0 until lists.maxOf { it.size }) {
+            for (c in lists.mapNotNull { it.getOrNull(i) }.sortedByDescending { it.tmdbId }) {
+                if (c.tmdbId <= 0 || seen.add(c.type to c.tmdbId)) add(c)
+            }
+        }
+    }
+}
+
+/** Two lists in the same order of [sort], as one that is truly in it (B264). */
+internal fun mergeSorted(a: List<TitleCard>, b: List<TitleCard>, sort: Sort): List<TitleCard> {
+    val order: Comparator<TitleCard> = when (sort) {
+        // As SQLite's NOCASE, in which both come.
+        Sort.TITLE -> compareBy { c -> String(CharArray(c.title.length) { c.title[it].let { ch -> if (ch in 'A'..'Z') ch + 32 else ch } }) }
+        Sort.RATING -> compareByDescending { it.rating ?: 0.0 }
+        Sort.NEWEST -> compareByDescending { it.year ?: 0 }
+        Sort.POPULAR, Sort.RECENTLY_ADDED -> return mergeRanks(a, b)
+    }
+    val seen = HashSet<Pair<MediaType, Long>>()
+    var i = 0
+    var j = 0
+    return buildList {
+        while (i < a.size || j < b.size) {
+            val c = if (j == b.size || i < a.size && order.compare(a[i], b[j]) <= 0) a[i++] else b[j++]
+            if (c.tmdbId <= 0 || seen.add(c.type to c.tmdbId)) add(c)
+        }
+    }
+}
+
+/** One that a search found, with what orders it (B352). */
+internal data class Found(val card: TitleCard, val original: String, val popularity: Double) {
+    fun begins(words: String) = listOf(card.title, original).any { wordsOf(it).joinToString(" ").startsWith(words) }
+}
+
+/** One card for each title of [found], which may come from several providers, in the order of B352. */
+internal fun ordered(found: List<Found>, query: String): List<TitleCard> {
+    val words = wordsOf(query).joinToString(" ")
+    return found.groupBy { if (it.card.tmdbId > 0) it.card.type to it.card.tmdbId else it.card.titleId }.values
+        .map { same -> Triple(same.first().card, same.any { it.begins(words) }, same.maxOf { it.popularity }) }
+        .sortedWith(compareByDescending<Triple<TitleCard, Boolean, Double>> { it.second }.thenByDescending { it.third }.thenByDescending { it.first.tmdbId })
+        .map { it.first }
+}
+
+private fun JSONObject.text(k: String) = optString(k).takeUnless { it.isBlank() || it == "null" }
+private fun JSONObject.poster() = text("poster")?.substringAfterLast('/')?.let { "/$it" }?.takeIf { TmdbImages.poster(it) != null }
+
+class CatalogRepository internal constructor(
+    private val nebula: NebulaReader?, private val api: Reborn?, file: File?, private val network: NetworkTitles? = null,
+) : AutoCloseable {
+    companion object {
+        /** What Nebula's catalog is written in. */
+        private const val NEBULA_LANGUAGE = "es-ES"
+
+        fun open(file: File) = NebulaReader.open(file)?.let { CatalogRepository(it, null, null) }
+
+        internal fun combined(file: File): CatalogRepository? {
+            val secrets = Playback.secrets
+            val api = secrets.reborn()
+            val network = NetworkTitles.shared?.takeIf { it.shows }
+            val n = if (secrets.nebulaEnabled) runCatching { NebulaReader.open(file) }.getOrElse {
+                if (api == null && network == null) throw it else null
+            } else null
+            if (n == null && api == null && network == null) return null
+            return CatalogRepository(n, api, File(file.parentFile, "catalog.sqlite"), network)
+        }
+
+        const val TOP_RATED_POOL = NebulaReader.TOP_RATED_POOL
+        const val RECENT_LINKS = NebulaReader.RECENT_LINKS
+        const val ROW_PAGE = 30
+
+        /** Reborn's lists by order. None by title or rating, and nothing says what its "new" goes by, so none by date either (B264). */
+        private val REBORN_LISTS = mapOf(Sort.POPULAR to "popular", Sort.RECENTLY_ADDED to "recent")
+    }
+
+    val hasNebula get() = nebula != null
+    /** Titles of the user's own servers (B916). */
+    val hasNetwork get() = network != null
+
+    /** The orders that some provider has a list for. */
+    val sorts: List<Sort> get() = Sort.entries.filter { nebula != null || network != null || it in REBORN_LISTS }
+
+    private val db = file?.let { BundledSQLiteDriver().open(it.path) }
+    private val origin = api?.base.orEmpty()
+    @Volatile var isClosed = false
+        private set
+
+    /** Something each time there may be titles to [learn] of; it ends with the catalog. */
+    internal val news = Channel<Unit>(Channel.CONFLATED).apply { trySend(Unit) }
+    /** Another one when genres and sagas may be more than they were. Compose state. */
+    val learned = mutableIntStateOf(0)
+    /** Whether there is a TMDB key. */
+    internal var hasKey: () -> Boolean = { Playback.secrets.hasTmdbKey() }
+    /** As [TmdbLogos.ask]. */
+    internal var askTmdb: (path: String, key: String) -> JSONObject? = TmdbLogos::ask
+
+    init {
+        execute("PRAGMA busy_timeout=5000")
+        execute("CREATE TABLE IF NOT EXISTS titles(kind TEXT, tmdb INTEGER, origin TEXT, data TEXT, PRIMARY KEY(kind,tmdb,origin))")
+        execute("CREATE TABLE IF NOT EXISTS pages(origin TEXT, list TEXT, kind TEXT, pos INTEGER, tmdb INTEGER, PRIMARY KEY(origin,list,kind,pos))")
+        execute("CREATE TABLE IF NOT EXISTS metadata(kind TEXT, tmdb INTEGER, language TEXT, season INTEGER, data TEXT, PRIMARY KEY(kind,tmdb,language,season))")
+    }
+
+    @Synchronized private fun execute(sql: String, vararg args: Any): List<String> {
+        if (isClosed || db == null) return emptyList()
+        return db.prepare(sql).use { st ->
+            args.forEachIndexed { i, v -> if (v is Number) st.bindLong(i+1, v.toLong()) else st.bindText(i+1, v.toString()) }
+            buildList { while (st.step()) add(st.getText(0)) }
+        }
+    }
+
+    @Synchronized override fun close() {
+        if (isClosed) return
+        isClosed = true
+        news.close()
+        db?.close()
+        nebula?.close()
+    }
+
+    private fun saved(type: MediaType, id: Long) = if (api == null) null else
+        execute("SELECT data FROM titles WHERE kind=? AND tmdb=? AND origin=?", type.db, id, origin).firstOrNull()?.let(::JSONObject)
+
+    private fun remoteCard(type: MediaType, t: JSONObject): TitleCard {
+        val id = t.getLong("tmdbid")
+        val n = nebula?.card(type, id)
+        val title = t.text("title")
+        return n?.copy(posterPath = n.posterPath ?: t.poster(), title = listOfNotNull(n.title, title).maxBy { it.length })
+            ?.let { c -> rebornsBest(t).let { (quality, hdr) -> c.copy(best = maxOf(c.best, quality), hasHdr = c.hasHdr || hdr) } }
+            ?: TitleCard(titleIdOf(type, id), id, type, title.orEmpty(), t.optInt("year").takeIf { it > 0 },
+                t.poster(), null, null, Quality.of(t.optString("quality")), t.optBoolean("hdr"))
+    }
+
+    /** What Reborn says of a title's files, by their releases' names. */
+    private fun rebornsBest(t: JSONObject) = Quality.of(t.optString("quality")) to t.optBoolean("hdr")
+
+    /** [c] with the best of what every provider that is on has of it (F117). */
+    private fun best(c: TitleCard): TitleCard {
+        if (c.tmdbId <= 0) return c
+        val all = listOfNotNull(c.best to c.hasHdr, saved(c.type, c.tmdbId)?.let(::rebornsBest), network?.card(c.type, c.tmdbId)?.let { it.best to it.hasHdr })
+        return c.copy(best = all.maxOf { it.first }, hasHdr = all.any { it.second })
+    }
+
+    /** One of [network]'s as the catalog shows it: a title has one card, with the best of its files. */
+    private fun joined(c: TitleCard): TitleCard {
+        val other = nebula?.card(c.type, c.tmdbId) ?: saved(c.type, c.tmdbId)?.let { remoteCard(c.type, it) } ?: return c
+        return other.copy(posterPath = other.posterPath ?: c.posterPath, best = maxOf(other.best, c.best), hasHdr = other.hasHdr || c.hasHdr)
+    }
+
+    /** Asks Reborn for part of a list and keeps it. Null if it didn't answer. */
+    private fun fetch(type: MediaType, list: String, offset: Int, limit: Int): List<JSONObject>? {
+        if (api == null || isClosed) return null
+        val fresh = runCatching { requireNotNull(api).page(list, type, offset, limit) }.getOrNull() ?: return null
+        synchronized(this) {
+            execute("BEGIN IMMEDIATE")
+            try {
+                execute("DELETE FROM pages WHERE origin=? AND list=? AND kind=? AND pos>=? AND pos<?", origin, list, type.db, offset, offset+limit)
+                fresh.forEachIndexed { i, t ->
+                    val id = t.getLong("tmdbid")
+                    execute("INSERT OR REPLACE INTO titles VALUES(?,?,?,?)", type.db, id, origin, t)
+                    execute("INSERT OR REPLACE INTO pages VALUES(?,?,?,?,?)", origin, list, type.db, offset+i, id)
+                }
+                execute("COMMIT")
+            } catch (e: Exception) { execute("ROLLBACK"); throw e }
+        }
+        news.trySend(Unit)
+        return fresh
+    }
+
+    /** Something of Reborn's lists was kept. */
+    internal fun hasKept() = execute("SELECT 1 FROM pages WHERE origin=? LIMIT 1", origin).isNotEmpty()
+
+    /** Whether Reborn answers now. Blocking. */
+    internal fun answers() = runCatching { fetch(MediaType.MOVIE, "popular", 0, ROW_PAGE) }.getOrNull() != null
+
+    private fun page(type: MediaType, list: String, offset: Int, limit: Int, refresh: Boolean): List<TitleCard> {
+        if (api == null || isClosed) return emptyList()
+        val fresh = if (refresh) fetch(type, list, offset, limit) else null
+        val items = fresh ?: execute("SELECT data FROM pages JOIN titles USING(kind,tmdb,origin) WHERE origin=? AND list=? AND kind=? AND pos>=? AND pos<? ORDER BY pos",
+            origin, list, type.db, offset, offset+limit).map(::JSONObject)
+        return items.map { remoteCard(type, it) }
+    }
+
+    /** The first [limit] titles of a row, with what was kept of Reborn's: it asks nobody. */
+    fun row(kind: RowKind, type: MediaType, limit: Int = ROW_PAGE): List<TitleCard> {
+        val list = when(kind) { RowKind.NEW_RELEASES -> "new"; RowKind.RECENTLY_ADDED -> "recent"; else -> "popular" }
+        val local = nebula?.row(kind, type, limit).orEmpty()
+        // Reborn has no list by rating: only its first popular ones take part.
+        val remote = page(type, list, 0, if (kind == RowKind.TOP_RATED) ROW_PAGE else limit, false)
+        return mergeRanks(local, if (kind == RowKind.TOP_RATED) remote.filter { it.rating != null }.sortedByDescending { it.rating } else remote, network?.row(kind, type, limit).orEmpty().map(::joined)).take(limit).map(::best)
+    }
+
+    fun refreshRow(kind: RowKind, type: MediaType) {
+        if (api == null || kind == RowKind.TOP_RATED) return
+        page(type, when(kind) { RowKind.NEW_RELEASES -> "new"; RowKind.RECENTLY_ADDED -> "recent"; else -> "popular" }, 0, ROW_PAGE, true)
+    }
+
+    /**
+     * The titles of a row after its first [offset], one page of them; none: that was the end. Null if a provider didn't answer
+     * and nothing of its page was kept.
+     */
+    fun rowPage(kind: RowKind, type: MediaType, offset: Int): List<TitleCard>? {
+        val list = when(kind) { RowKind.NEW_RELEASES -> "new"; RowKind.RECENTLY_ADDED -> "recent"; else -> "popular" }
+        if (api != null && kind != RowKind.TOP_RATED && fetch(type, list, offset, ROW_PAGE) == null && page(type, list, offset, ROW_PAGE, false).isEmpty()) return null
+        return row(kind, type, offset + ROW_PAGE).drop(offset)
+    }
+
+    fun category(category: String, limit: Int = ROW_PAGE, offset: Int = 0) = nebula?.category(category, limit, offset).orEmpty().map(::best)
+    fun categories() = nebula?.categories().orEmpty()
+
+    /** Those in use, most common first: Nebula's, and then those that only other titles have. */
+    fun genres(type: MediaType) = (nebula?.genres(type).orEmpty() + genresOf(type)).distinctBy(::folded)
+    fun allGenres() = (nebula?.allGenres().orEmpty() + MediaType.entries.flatMap(::genresOf)).distinctBy(::folded)
+
+    /** The titles of the user's servers and of Reborn: neither says their genres or saga, so they are TMDB's (B264, B917). */
+    private fun others(): Map<MediaType, Set<Long>> {
+        val own = network?.ids().orEmpty()
+        return MediaType.entries.associateWith { type ->
+            own[type].orEmpty() + if (api == null) emptySet() else execute("SELECT tmdb FROM titles WHERE origin=? AND kind=?", origin, type.db).map { it.toLong() }
+        }
+    }
+
+    /** [column] of what TMDB said of the [others] of [type], in the app's language. Without the user's key, nothing. */
+    private fun told(type: MediaType, column: String, from: String = "metadata", where: String = "1", vararg args: Any): List<String> {
+        val ids = others()[type].orEmpty().ifEmpty { return emptyList() }
+        if (!hasKey()) return emptyList()
+        return execute("SELECT $column FROM $from WHERE metadata.kind=? AND language=? AND season=-1 AND tmdb IN (${ids.joinToString(",")}) AND $where", type.db, askedLanguage(Playback.language()), *args)
+    }
+
+    /** The title and the genre of each genre that TMDB says, by the name it has here. */
+    private fun genresTold(type: MediaType): List<Pair<Long, String>> {
+        val told = told(type, "json_array(tmdb, json_extract(g.value,'$.id'), json_extract(g.value,'$.name'))", "metadata, json_each(metadata.data,'$.genres') g", "json_extract(g.value,'$.name') != ''").map(::JSONArray)
+        if (told.isEmpty()) return emptyList()
+        val named = genreNames(type)
+        return told.map { it.getLong(0) to (named[it.optLong(1)] ?: it.getString(2)).let { name -> ownGenres[folded(name)] ?: it.getString(2) } }
+    }
+
+    /** Nebula's genres, which come by name alone. */
+    private val ownGenres by lazy { nebula?.allGenres().orEmpty().associateBy(::folded) }
+
+    /** TMDB's genres in the language of Nebula's, by TMDB's id: in an app in another one, that is how the same genre is known. */
+    private fun genreNames(type: MediaType): Map<Long, String> =
+        execute("SELECT json_array(json_extract(g.value,'$.id'), json_extract(g.value,'$.name')) FROM metadata, json_each(metadata.data,'$.genres') g WHERE metadata.kind=? AND language=?", "genres-${type.db}", NEBULA_LANGUAGE)
+            .map(::JSONArray).associate { it.optLong(0) to it.optString(1) }
+
+    private fun learnGenreNames(key: String) {
+        if (nebula == null || askedLanguage(Playback.language()) == NEBULA_LANGUAGE) return
+        for (type in MediaType.entries) if (genreNames(type).isEmpty()) {
+            val names = askTmdb("genre/${if (type == MediaType.SERIES) "tv" else "movie"}/list?language=$NEBULA_LANGUAGE", key) ?: continue
+            execute("INSERT OR REPLACE INTO metadata VALUES(?,0,?,-1,?)", "genres-${type.db}", NEBULA_LANGUAGE, names)
+        }
+    }
+
+    private fun genresOf(type: MediaType) = genresTold(type).groupingBy { it.second }.eachCount().entries.sortedByDescending { it.value }.map { it.key }
+
+    private fun ofGenre(genre: String): Map<MediaType, Set<Long>> =
+        MediaType.entries.associateWith { type -> genresTold(type).filter { folded(it.second) == folded(genre) }.map { it.first }.toSet() }
+
+    /** A film of a saga, as TMDB says it. */
+    private class Member(val saga: String, val id: Long, val date: String, val popularity: Double)
+    private fun members() = told(MediaType.MOVIE, "json_array(json_extract(data,'$.belongs_to_collection.name'), tmdb, json_extract(data,'$.release_date'), json_extract(data,'$.popularity'))",
+        where = "json_extract(data,'$.belongs_to_collection.name') != ''").map { JSONArray(it) }.map { Member(it.getString(0), it.getLong(1), it.optString(2), it.optDouble(3, 0.0)) }
+
+    private fun sagaKey(name: String) = CollectionInfo.displayName(name).lowercase()
+
+    /** One saga, in release order. */
+    fun collection(name: String) = collection(name, members())
+    private fun collection(name: String, members: List<Member>): List<TitleCard> {
+        val own = nebula?.collection(name).orEmpty()
+        val here = own.map { it.tmdbId }.toSet()
+        val more = members.filter { sagaKey(it.saga) == sagaKey(name) && it.id !in here }.sortedBy { it.date }.mapNotNull { card(MediaType.MOVIE, it.id) }
+        return (if (more.isEmpty()) own else (own + more).sortedBy { it.year ?: Int.MAX_VALUE }).map(::best)
+    }
+
+    /** Sagas with two titles or more: Nebula's, with what the others add to them, and then those it hasn't. */
+    fun collections(offset: Int, limit: Int): List<CollectionInfo> {
+        val members = members()
+        if (members.isEmpty()) return nebula?.collections(offset, limit).orEmpty()
+        val sagas = members.groupBy { sagaKey(it.saga) }
+        val own = nebula?.collections(0, offset + limit).orEmpty().map { c -> if (sagaKey(c.name) in sagas) c.copy(count = collection(c.name, members).size) else c }
+        val here = own.map { sagaKey(it.name) }.toSet()
+        val more = sagas.filterKeys { it !in here }.values.sortedByDescending { s -> s.sumOf { it.popularity } }.mapNotNull { s ->
+            val name = s.first().saga
+            val cards = collection(name, members)
+            val face = s.maxBy { it.popularity }.id
+            if (cards.size < 2) null else CollectionInfo(name, cards.size, (cards.firstOrNull { it.tmdbId == face } ?: cards.first()).posterPath)
+        }
+        return (own + more).drop(offset).take(limit)
+    }
+
+    /** What TMDB doesn't know. */
+    private val unknown = HashSet<Pair<MediaType, Long>>()
+
+    /** Asks TMDB about each of the [others] that nothing is kept of, one by one; those of Nebula have its own genres. Blocking. */
+    internal fun learn() {
+        val key = Playback.secrets.tmdbKey() ?: return
+        val language = askedLanguage(Playback.language())
+        var more = false
+        try {
+            val others = others()
+            if (others.values.any { it.isNotEmpty() }) learnGenreNames(key)
+            for ((type, ids) in others) {
+                val kept = execute("SELECT tmdb FROM metadata WHERE kind=? AND language=? AND season=-1", type.db, language).map { it.toLong() }.toSet()
+                for (id in ids - kept) {
+                    checkInterrupted()
+                    if (isClosed) return
+                    if (type to id in unknown || nebula?.card(type, id) != null) continue
+                    if (askAbout(type, id, language, -1, key) != null) more = true else unknown += type to id
+                }
+            }
+        } catch (_: IOException) {
+            // It doesn't answer: the rest, the next time.
+        } finally {
+            if (more) learned.intValue++
+        }
+    }
+
+    fun browse(f: BrowseFilter, offset: Int, limit: Int): List<TitleCard> = listed(f, offset, limit).map(::best)
+
+    private fun listed(f: BrowseFilter, offset: Int, limit: Int): List<TitleCard> {
+        val list = REBORN_LISTS[f.sort]
+        // In an order Reborn has no list for, the others' titles alone: truly in it, and nothing shown moves (B264). So with a sound,
+        // which it doesn't say.
+        val alone = api == null || f.category != null || f.sound != null || list == null
+        val among = f.genre?.let(::ofGenre)
+        // The user's own servers have a list in every order.
+        val own = network?.browse(f, offset + limit, among).orEmpty()
+        if (alone && own.isEmpty()) return nebula?.browse(f, offset, limit).orEmpty()
+        val local = nebula?.browse(f, 0, offset+limit).orEmpty()
+        if (alone || list == null) return mergeSorted(local, if (f.sort in REBORN_LISTS) own.map(::joined) else own, f.sort).drop(offset).take(limit)
+        val filtered = f.minYear != null || f.maxYear != null || f.uhdOnly || f.hdrOnly || among != null
+        val remote = if (filtered) matching(f, list, local, own, among?.get(f.type), offset, limit) else page(f.type, list, 0, offset, false) + page(f.type, list, offset, limit, true)
+        return mergeRanks(local, remote, own.map(::joined)).drop(offset).take(limit)
+    }
+
+    /** How far each of Reborn's lists was asked for since a filtered grid began with it: up to there, what was kept is read. */
+    private val asked = java.util.concurrent.ConcurrentHashMap<Pair<MediaType, String>, Int>()
+
+    /**
+     * Reborn's titles that pass [f], as many as decide the page of [limit] after [offset]: its list knows no filters, and one title
+     * missing would leave all those after it out of place (B264). [among]: those of the genre, if there is one, which TMDB only says of
+     * titles that are here already: no more of the list is asked for.
+     */
+    private fun matching(f: BrowseFilter, list: String, local: List<TitleCard>, own: List<TitleCard>, among: Set<Long>?, offset: Int, limit: Int): List<TitleCard> {
+        val key = f.type to list
+        if (offset == 0) asked.remove(key)
+        val found = ArrayList<TitleCard>()
+        var at = 0
+        var answers = among == null
+        while (mergeRanks(local.take(found.size), found, own.take(found.size)).size < offset + limit) {
+            if (answers && at >= (asked[key] ?: 0)) {
+                answers = fetch(f.type, list, at, limit) != null
+                if (answers) asked[key] = at + limit
+            }
+            val part = page(f.type, list, at, limit, false).ifEmpty { break }
+            part.filterTo(found) {
+                (f.minYear == null || (it.year ?: 0) >= f.minYear) && (f.maxYear == null || (it.year ?: Int.MAX_VALUE) <= f.maxYear) &&
+                    (!f.uhdOnly || it.best == Quality.UHD) && (!f.hdrOnly || it.hasHdr) && (among == null || it.tmdbId in among)
+            }
+            at += limit
+        }
+        return found
+    }
+
+    @Volatile internal var unmatched: Pair<String, List<Release>> = "" to emptyList()
+        private set
+
+    /**
+     * Titles of every provider with each word of [query] at the beginning of one of theirs: first those that begin with it, and by TMDB's
+     * popularity (B352). What only Reborn has has the popularity that TMDB told of it, if it was asked already.
+     */
+    fun search(query: String, filter: SearchFilter = SearchFilter(), limit: Int = 40): List<TitleCard> {
+        val among = filter.genre?.let(::ofGenre)
+        val local = nebula?.search(query, filter, limit).orEmpty() + network?.search(query, filter, limit, among).orEmpty().map { it.copy(card = joined(it.card)) }
+        if (api == null || query.isBlank()) return ordered(local, query).take(limit).map(::best)
+        val hits = runCatching { requireNotNull(api).search(query) }.getOrDefault(emptyList())
+        unmatched = query to hits.filter { it.type == null || it.tmdb == null }
+        val here = local.map { it.card.type to it.card.tmdbId }.toSet()
+        val remote = hits.filter { it.type != null && it.tmdb != null }.groupBy { it.type!! to it.tmdb!! }.map { (title, releases) ->
+            val (type, id) = title
+            val files = releases.map { it.source(0) }
+            val t = saved(type, id) ?: releases.first().let { r ->
+                JSONObject().put("tmdbid", id).put("title", r.attrs["tvtitle"] ?: r.name).put("year", r.attrs["year"])
+                    .put("quality", files.maxOf { it.quality }.name).put("hdr", files.any { it.hdr })
+            }
+            execute("INSERT OR IGNORE INTO titles VALUES(?,?,?,?)", type.db, id, origin, t)
+            val meta = execute("SELECT data FROM metadata WHERE kind=? AND tmdb=? AND language=? AND season=-1", type.db, id, askedLanguage(Playback.language())).firstOrNull()?.let(::JSONObject)
+            // What was kept of it may be from another search, with fewer of its releases.
+            val card = best(remoteCard(type, t)).let { c -> c.copy(best = maxOf(c.best, files.maxOf { it.quality }), hasHdr = c.hasHdr || files.any { it.hdr }) }
+            Found(card, (meta?.text("original_title") ?: meta?.text("original_name")).orEmpty(), meta?.optDouble("popularity", 0.0) ?: 0.0)
+        }.filter { (c) -> (filter.minYear == null || (c.year ?: 0) >= filter.minYear) &&
+            (filter.maxYear == null || (c.year ?: Int.MAX_VALUE) <= filter.maxYear) &&
+            (!filter.uhdOnly || c.best == Quality.UHD) && (!filter.hdrOnly || c.hasHdr) &&
+            (c.type to c.tmdbId in here || filter.sound == null && (among == null || c.tmdbId in among[c.type].orEmpty())) }
+        if (hits.isNotEmpty()) news.trySend(Unit)
+        return ordered(local + remote, query).take(limit).map(::best)
+    }
+
+    fun card(type: MediaType, tmdbId: Long): TitleCard? = (nebula?.card(type, tmdbId) ?: saved(type, tmdbId)?.let { remoteCard(type, it) } ?: network?.card(type, tmdbId))?.let(::best)
+    fun card(titleId: Long): TitleCard? = if (titleId >= 0) nebula?.card(titleId)?.let(::best)
+        else card(MediaType.entries[(-titleId % 2).toInt()], -titleId / 2)
+
+    /**
+     * The title of a card that may be a saved one, or from the catalog before a sync: its row id is only believed if the
+     * title that has it now is still the same.
+     */
+    fun find(card: TitleCard): TitleCard? {
+        val key = titleKey(card)
+        if (card.titleId != 0L) card(card.titleId)?.takeIf { titleKey(it) == key }?.let { return it }
+        return if (card.tmdbId > 0) card(card.type, card.tmdbId)
+        else nebula?.nameless(card.type, card.title)?.firstOrNull { titleKey(it) == key }
+    }
+
+    /** [card] with the best of its files now, by the headers that were read of them, or else by the catalog's word or their names (F117, F121). Blocking. */
+    fun corrected(card: TitleCard): TitleCard {
+        val here = find(card) ?: return card
+        val known = nebula?.named(here.titleId).orEmpty() + files(here.titleId)
+        if (known.none { FileFactsStore.of(it.uri) != null }) return card.copy(best = here.best.takeIf { it != Quality.UNKNOWN } ?: card.best, hasHdr = here.hasHdr)
+        val read = known.map(FileFactsStore::apply)
+        // Reborn says the best of its files before listing them.
+        val unlisted = if (read.none { it.uri.startsWith("reborn:") }) saved(here.type, here.tmdbId)?.let(::rebornsBest) else null
+        return card.copy(best = maxOf(read.maxOf { it.quality }, unlisted?.first ?: Quality.UNKNOWN), hasHdr = read.any { it.hdr } || unlisted?.second == true)
+    }
+
+    /**
+     * The title of a saved card with its files read, from the providers that are on (standard F7): Reborn is asked too for one that
+     * none of its lists has brought here, and then it is kept as if it had. Blocking; throws if Reborn doesn't answer about that one.
+     */
+    fun lookUp(card: TitleCard): TitleDetail? {
+        if (find(card) == null && api != null && card.tmdbId > 0 && api.files(card.type, card.tmdbId).isNotEmpty())
+            execute("INSERT OR IGNORE INTO titles VALUES(?,?,?,?)", card.type.db, card.tmdbId, origin,
+                JSONObject().put("tmdbid", card.tmdbId).put("title", card.title).put("year", card.year).put("poster", card.posterPath))
+        return find(card)?.let { detail(it.titleId) }
+    }
+
+    private fun metadata(c: TitleCard, season: Int = -1): JSONObject? {
+        if (db == null || c.tmdbId <= 0) return null
+        val language = askedLanguage(Playback.language())
+        val key = Playback.secrets.tmdbKey()
+        val cached = execute("SELECT data FROM metadata WHERE kind=? AND tmdb=? AND language=? AND season=?", c.type.db, c.tmdbId, language, season)
+            .firstOrNull()?.let(::JSONObject)
+        if (key == null || (cached != null && System.currentTimeMillis()-cached.optLong("_at") < 86400000)) return cached
+        return runCatching { askAbout(c.type, c.tmdbId, language, season, key) }.getOrNull() ?: cached
+    }
+
+    /** What TMDB says now, kept. Null: it doesn't know it. Blocking; throws if it doesn't answer. */
+    private fun askAbout(type: MediaType, id: Long, language: String, season: Int, key: String): JSONObject? {
+        val kind = if (type == MediaType.SERIES) "tv" else "movie"
+        val data = askTmdb("$kind/$id" + (if (season < 0) "" else "/season/$season") + "?language=$language", key) ?: return null
+        data.put("_at", System.currentTimeMillis())
+        execute("INSERT OR REPLACE INTO metadata VALUES(?,?,?,?,?)", type.db, id, language, season, data)
+        return data
+    }
+
+    /** ISO 639-1, from TMDB: null without the user's key. Blocking. */
+    fun originalLanguage(c: TitleCard): String? = metadata(c)?.text("original_language")
+
+    private val opened = object : LinkedHashMap<Long, List<Source>>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, List<Source>>?) = size > 4
+    }
+    fun detail(titleId: Long): TitleDetail? {
+        val n = nebula?.detail(titleId)
+        val c = n?.card ?: card(titleId) ?: return null
+        val r = saved(c.type, c.tmdbId)
+        val answer = runCatching { api?.files(c.type, c.tmdbId) }
+        synchronized(opened) { opened[titleId] = answer.getOrNull().orEmpty().mapIndexed { i, f -> f.source(i) } }
+        val releases = files(titleId)
+        val own = network?.title(c.type, c.tmdbId)
+        val meta = metadata(c)
+        val seasons = n?.seasons.orEmpty().associateBy { it.number }.toMutableMap()
+        releases.groupBy { it.season }.forEach { (s, files) ->
+            if (s != null && s !in seasons) seasons[s] = SeasonInfo(s, "", null, files.mapNotNull { it.episode }.distinct().size, null)
+        }
+        val genres = meta?.optJSONArray("genres") ?: JSONArray()
+        val title = meta?.text("title") ?: meta?.text("name") ?: c.title
+        return TitleDetail(c.copy(title = title, posterPath = meta?.text("poster_path") ?: c.posterPath,
+            backdropPath = meta?.text("backdrop_path") ?: c.backdropPath,
+            rating = meta?.optDouble("vote_average")?.takeIf { it > 0 } ?: c.rating),
+            meta?.text("original_title") ?: meta?.text("original_name") ?: n?.originalTitle ?: own?.original.orEmpty(),
+            meta?.text("overview") ?: listOfNotNull(n?.overview, r?.text("overview"), own?.overview).maxByOrNull { it.length }.orEmpty(),
+            meta?.text("release_date") ?: meta?.text("first_air_date") ?: n?.releaseDate ?: r?.text("release_date") ?: own?.date,
+            meta?.optInt("runtime")?.takeIf { it > 0 }?.times(60) ?: n?.durationSec,
+            (0 until genres.length()).mapNotNull { genres.optJSONObject(it)?.text("name") }.ifEmpty { n?.genres.orEmpty() },
+            n?.category.orEmpty(), if (n != null) n.collection else meta?.optJSONObject("belongs_to_collection")?.text("name"), n?.imdbId, seasons.values.sortedBy { it.number }, meta?.text("original_language"),
+            filesFailed = answer.isFailure && if (c.type == MediaType.MOVIE) nebula?.movieSources(titleId).isNullOrEmpty() && releases.isEmpty() else seasons.isEmpty())
+    }
+
+    /** Reborn's of a title that was opened, and those of the user's servers. */
+    private fun files(id: Long): List<Source> =
+        synchronized(opened) { opened[id].orEmpty() } + (if (network == null) null else card(id)?.let { network.sources(it.type, it.tmdbId) }).orEmpty()
+    fun packs(id: Long, season: Int) = files(id).filter { it.season == season && it.episode == null }
+    fun movieSources(titleId: Long) = (nebula?.movieSources(titleId).orEmpty() + files(titleId)).map(FileFactsStore::apply)
+    fun episodes(titleId: Long, season: Int): List<Episode> {
+        val all = nebula?.episodes(titleId, season).orEmpty().flatMap { it.sources } + files(titleId).filter { it.season == season }
+        return all.filter { it.episode != null }.groupBy { it.episode!! }.toSortedMap().map { (e, s) -> Episode(season, e, s.map(FileFactsStore::apply)) }
+    }
+
+    /** The next season with files of episodes, whatever its number (B660). */
+    fun seasonAfter(titleId: Long, season: Int): Int? =
+        (listOfNotNull(nebula?.seasonAfter(titleId, season)) + files(titleId).filter { it.episode != null }.mapNotNull { it.season }.filter { it > season }).minOrNull()
+
+    fun episodeNames(id: Long, season: Int): Map<Int, String> {
+        val data = card(id)?.let { metadata(it, season) }?.optJSONArray("episodes") ?: return emptyMap()
+        return (0 until data.length()).mapNotNull { data.optJSONObject(it) }.associate { it.optInt("episode_number") to it.optString("name") }
+    }
+}

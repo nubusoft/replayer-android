@@ -1,0 +1,468 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright the Replayer authors
+package com.replayer.app.ui
+
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.launch
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.replayer.app.R
+import com.replayer.app.catalog.BrowseFilter
+import com.replayer.app.catalog.CatalogRepository
+import com.replayer.app.catalog.MediaType
+import com.replayer.app.catalog.Sort
+import com.replayer.app.catalog.SoundChoice
+import com.replayer.app.catalog.TitleCard
+import com.replayer.app.catalog.TmdbImages
+import com.replayer.app.data.titleKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** A year filter: each of the last years on its own, then decades, then everything older (as replayer-movil). */
+data class YearRange(val label: String, val min: Int?, val max: Int?)
+
+fun yearRanges(allLabel: String, olderLabel: String): List<YearRange> {
+    val now = java.time.Year.now().value
+    return listOf(YearRange(allLabel, null, null)) +
+        (now downTo 2020).map { YearRange("$it", it, it) } +
+        listOf(2010, 2000, 1990, 1980).map { YearRange("$it–${it + 9}", it, it + 9) } +
+        YearRange(olderLabel, null, 1979)
+}
+
+/**
+ * Movies or Series: every playable title of [type] as a poster grid, filtered and sorted on the device (the whole
+ * catalog is local; the slowest combination measured 58 ms on the Mac's copy of 30 000 titles).
+ */
+@Composable
+fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: BarEntry = remember { BarEntry() }) {
+    var chosenSort by rememberSaveable(type) { mutableStateOf(Sort.POPULAR) }
+    // The one chosen may have gone with its provider (B264).
+    val sort = chosenSort.takeIf { it in repo.sorts } ?: Sort.POPULAR
+    var genre by rememberSaveable(type) { mutableStateOf<String?>(null) }
+    var yearIndex by rememberSaveable(type) { mutableStateOf(0) }
+    var uhd by rememberSaveable(type) { mutableStateOf(false) }
+    var hdr by rememberSaveable(type) { mutableStateOf(false) }
+    var sound by rememberSaveable(type) { mutableStateOf<SoundChoice?>(null) }
+    // Movies only: the sagas (collections) instead of the single titles.
+    var sagas by rememberSaveable(type) { mutableStateOf(false) }
+    val years = yearRanges(stringResource(R.string.filter_all_years), stringResource(R.string.filter_older))
+    val filter = BrowseFilter(type, genre = genre, minYear = years[yearIndex].min, maxYear = years[yearIndex].max, uhdOnly = uhd, hdrOnly = hdr, sound = sound, sort = sort)
+    val pages = remember(filter) { Pages(filter) }
+    // After the first page: the catalog answers one query at a time, and the posters matter more than the menu.
+    var genres by remember(type) { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(repo, type, pages.items.isNotEmpty() || pages.done, repo.learned.intValue) {
+        if (pages.items.isNotEmpty() || pages.done) genres = withContext(Dispatchers.IO) { runCatching { repo.genres(type) }.getOrDefault(emptyList()) }
+    }
+    val grid = remember(filter) { LazyGridState() }
+    // Down from the toolbar goes to the poster focus last rested on (Compose's own search lands on the rail instead).
+    val restore = key(sagas) { rememberFocusRestore() }
+    // The sagas have the screen, and [restore], to themselves.
+    LaunchedEffect(pages, repo, sagas) { if (!sagas) pages.read(repo) { fresh, show -> restore.swap(grid, pages.items, fresh, ::titleKey, show) } }
+
+    // From the bar: the chip or the poster that had the focus last, else the first chip (standard B107).
+    val chips = if (sagas) listOf("sagas") else listOf("sort", "genre", "year", "4k", "hdr", "sound") + listOfNotNull("sagas".takeIf { type == MediaType.MOVIE })
+    var lastChip by remember { mutableStateOf<String?>(null) }
+    val chipRow = rememberLazyListState()
+    val barChip = remember { FocusRequester() }
+    val target = lastChip?.takeIf { it in chips } ?: chips.first()
+    // What the system focuses by itself as the tab comes back doesn't count.
+    fun chip(id: String) = Modifier.onFocusChanged { if (it.isFocused && restore.restoreTo < 0) { lastChip = id; restore.rested = false } }.then(if (id == target) Modifier.focusRequester(barChip) else Modifier)
+    val scope = rememberCoroutineScope()
+    SideEffect {
+        bar.enter = {
+            fun FocusRequester.take() = runCatching { requestFocus() }.getOrDefault(false)
+            if (!(restore.rested && (restore.requester.take() || restore.entry.take())) && !barChip.take()) scope.launch {
+                chipRow.scrollToItem(chips.indexOf(target) + 1) // After the name.
+                withFrameNanos { }
+                barChip.take()
+            }
+        }
+    }
+    DisposableEffect(bar) { onDispose { bar.enter = null } }
+
+    Box(Modifier.fillMaxSize()) {
+        // The grid fills the screen and scrolls under the toolbar, which fades over it.
+        if (sagas && type == MediaType.MOVIE) CollectionsScreen(repo, nav, topInset = LocalStatusInset.current + Specs.Toolbar.rowHeight(), restore = restore)
+        else TitleGrid(pages.items, pages.done, grid, nav, Modifier.fillMaxSize(), onNearEnd = pages::loadMore, restore = restore, topInset = LocalStatusInset.current + Specs.Toolbar.rowHeight())
+        LazyRow(
+            Modifier.fillMaxWidth().fadeBar().padding(top = LocalStatusInset.current)
+                .onPreviewKeyEvent { e ->
+                    e.key == Key.DirectionDown && e.type == KeyEventType.KeyDown && (runCatching { restore.requester.requestFocus() }.getOrDefault(false) || runCatching { restore.entry.requestFocus() }.getOrDefault(false))
+                }
+                .height(Specs.Toolbar.rowHeight() + Tokens.s4).padding(start = (if (isTv()) Tokens.s1 else Tokens.s2) + LocalContentStart.current),
+            chipRow,
+            horizontalArrangement = Arrangement.spacedBy(Tokens.s1), verticalAlignment = Alignment.CenterVertically,
+            // The row sits in the solid part of the bar; the bottom s4 is left to the fade.
+            contentPadding = PaddingValues(end = (if (isTv()) Tokens.s1 else Tokens.s2) + LocalContentEnd.current, bottom = Tokens.s4),
+        ) {
+            // The screen names itself here (the TV rail has no labels).
+            item {
+                Text(
+                    stringResource(if (type == MediaType.MOVIE) R.string.nav_movies else R.string.nav_series),
+                    style = androidx.compose.material3.MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(end = Tokens.s2),
+                )
+            }
+            // The sagas are one list, without these.
+            if (!sagas) {
+                item {
+                    FilterMenu(stringResource(sort.label), repo.sorts.map { it to stringResource(it.label) }, sort, sort != Sort.POPULAR, chip("sort")) { chosenSort = it }
+                }
+                item {
+                    FilterMenu(genre ?: stringResource(R.string.filter_all_genres), listOf<Pair<String?, String>>(null to stringResource(R.string.filter_all_genres)) + genres.map { it to it }, genre, genre != null, chip("genre")) { genre = it }
+                }
+                item {
+                    FilterMenu(years[yearIndex].label, years.indices.map { it to years[it].label }, yearIndex, yearIndex != 0, chip("year")) { yearIndex = it }
+                }
+                item { SelectChip("4K", uhd, { uhd = !uhd }, chip("4k")) }
+                item { SelectChip("HDR", hdr, { hdr = !hdr }, chip("hdr")) }
+                item { SoundMenu(sound, chip("sound")) { sound = it } }
+            }
+            if (type == MediaType.MOVIE) item(key = "sagas") { SelectChip(stringResource(R.string.nav_collections), sagas, { sagas = !sagas }, chip("sagas")) }
+        }
+    }
+}
+
+/** How the bar enters Movies or Series, while they are there. */
+class BarEntry { var enter: (() -> Unit)? = null }
+
+/** The sound filter of Movies, Series and Search. */
+@Composable
+fun SoundMenu(selected: SoundChoice?, chipModifier: Modifier = Modifier, onSelect: (SoundChoice?) -> Unit) {
+    val name: @Composable (SoundChoice?) -> String = { if (it == null) stringResource(R.string.filter_all_sounds) else it.label ?: stringResource(R.string.filter_any_atmos) }
+    FilterMenu(name(selected), (listOf<SoundChoice?>(null) + SoundChoice.entries).map { it to name(it) }, selected, selected != null, chipModifier, onSelect)
+}
+
+private val Sort.label get() = when (this) {
+    Sort.POPULAR -> R.string.sort_popular
+    Sort.RATING -> R.string.sort_rating
+    Sort.NEWEST -> R.string.sort_newest
+    Sort.RECENTLY_ADDED -> R.string.sort_recently_added
+    Sort.TITLE -> R.string.sort_title
+}
+
+/** The titles of [filter], [PAGE] at a time. Another catalog is read as far as the one on screen went, which stays until then (B259). */
+private class Pages(private val filter: BrowseFilter) {
+    val items = mutableStateListOf<TitleCard>()
+    var done by mutableStateOf(false)
+    private var repo: CatalogRepository? = null
+    private val one = Mutex()
+
+    /** [swap] gets the new list and what puts it on screen. */
+    suspend fun read(from: CatalogRepository, swap: suspend (List<TitleCard>, () -> Unit) -> Unit) = one.withLock {
+        if (repo === from) return@withLock
+        val fresh = mutableListOf<TitleCard>()
+        var end: Boolean
+        do {
+            val before = fresh.size
+            end = page(from, fresh)
+        } while (!end && fresh.size < items.size && fresh.size > before)
+        // Another sync closed it meanwhile: the next catalog is on its way.
+        if (from.isClosed) return@withLock
+        swap(fresh) {
+            repo = from
+            items.clear()
+            items += fresh
+            done = end
+        }
+    }
+
+    suspend fun loadMore() = one.withLock {
+        val from = repo ?: return@withLock
+        if (done) return@withLock
+        val all = items.toMutableList()
+        val end = page(from, all)
+        if (from.isClosed) return@withLock
+        items += all.drop(items.size)
+        done = end
+    }
+
+    /** Adds the page after [list] to it; true if it was the last one. */
+    private suspend fun page(from: CatalogRepository, list: MutableList<TitleCard>): Boolean {
+        val page = withContext(Dispatchers.IO) { from.browse(filter, list.size, PAGE) }
+        val known = list.mapTo(HashSet()) { it.type to it.titleId }
+        list += page.filter { known.add(it.type to it.titleId) }
+        return page.size < PAGE
+    }
+
+    companion object { const val PAGE = 60 }
+}
+
+/**
+ * Tells posters apart in a grid; a repeated one closes the app. Both ids: a saved card (My List) has no row id,
+ * and a catalog's card may have no TMDB id.
+ */
+internal fun gridKey(c: TitleCard) = "${c.type}:${c.tmdbId}:${c.titleId}"
+
+/**
+ * Titles as a poster grid (Movies, Series, Search, My List, a collection). [done]: nothing more to load; until then
+ * [onNearEnd] is called as the last rows come into view. Focus starts on the first poster when [autofocus].
+ */
+@Composable
+fun TitleGrid(
+    items: List<TitleCard>, done: Boolean, grid: LazyGridState, nav: Navigator, modifier: Modifier = Modifier,
+    autofocus: Boolean = false, empty: String = stringResource(R.string.nothing_here), onNearEnd: suspend () -> Unit = {},
+    restore: FocusRestore = rememberFocusRestore(),
+    /** Room at the top for a [fadeBar] overlaying the grid. */
+    topInset: Dp = 0.dp,
+) {
+    val tv = isTv()
+    val nearEnd by remember(grid) {
+        derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= grid.layoutInfo.totalItemsCount - 12 }
+    }
+    val firstVisible by remember(grid) { derivedStateOf { grid.firstVisibleItemIndex } }
+    LaunchedEffect(nearEnd, items.size, done) { if (nearEnd && !done) onNearEnd() }
+    PrefetchPosters(grid, items.map { TmdbImages.poster(it.posterPath) })
+    when {
+        items.isEmpty() && done -> Box(modifier) { EmptyView(empty) }
+        items.isEmpty() -> Box(modifier) { LoadingView() }
+        else -> LazyVerticalGrid(
+            columns = GridCells.Adaptive(Specs.Poster.gridWidth()),
+            state = grid,
+            contentPadding = posterGridPadding(topInset),
+            horizontalArrangement = Arrangement.spacedBy(Specs.Poster.gap()),
+            verticalArrangement = Arrangement.spacedBy(Tokens.s2),
+            modifier = modifier.fillMaxSize().onFocusChanged { restore.inGrid = it.hasFocus },
+        ) {
+            itemsIndexed(items, key = { _, it -> gridKey(it) }) { i, card ->
+                PosterCard(
+                    card.title, card.year?.toString(), TmdbImages.poster(card.posterPath), onClick = { nav.open(Route.Title(card)) },
+                    modifier = if (i == firstVisible) Modifier.focusRequester(restore.entry) else Modifier,
+                    focusRequester = restore.requesterFor(i),
+                    onFocused = { restore.focused(i); if (tv) HomeFocus.value = card },
+                    onLongClick = { CardMenu.value = MenuFor(card) },
+                )
+            }
+            if (!done) item(span = { GridItemSpan(maxLineSpan) }) {
+                Box(Modifier.fillMaxWidth().height(Specs.Toolbar.height * 2), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Tokens.accentFill)
+                }
+            }
+        }
+    }
+    if (autofocus) FocusOnce(restore.requester, items.isNotEmpty())
+}
+
+/** Loads the posters of the next [Tokens.PREFETCH_ROWS] rows below the visible ones (docs/ui.md, "Image prefetch"). */
+@Composable
+fun PrefetchPosters(grid: LazyGridState, urls: List<String?>) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val latest by androidx.compose.runtime.rememberUpdatedState(urls)
+    LaunchedEffect(grid) {
+        androidx.compose.runtime.snapshotFlow {
+            val visible = grid.layoutInfo.visibleItemsInfo
+            val columns = visible.count { it.offset.y == visible.firstOrNull()?.offset?.y }.coerceAtLeast(1)
+            Triple(visible.lastOrNull()?.index ?: -1, columns, visible.firstOrNull()?.size)
+        }.collect { (last, columns, cell) ->
+            val loader = coil3.SingletonImageLoader.get(context)
+            for (i in last + 1..last + Tokens.PREFETCH_ROWS * columns) {
+                val url = latest.getOrNull(i) ?: continue
+                // At the cell's size, as the cards ask for it, so they find it in the memory cache.
+                loader.enqueue(coil3.request.ImageRequest.Builder(context).data(url).apply { cell?.let { size(it.width, it.width * 3 / 2) } }.build())
+            }
+        }
+    }
+}
+
+/** A chip naming the current choice; it opens the choices. [active]: the choice isn't the default one. */
+@Composable
+fun <T> FilterMenu(label: String, options: List<Pair<T, String>>, selected: T, active: Boolean, chipModifier: Modifier = Modifier, onSelect: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val chip = remember { FocusRequester() }
+    // Back on the chip once the menu closes: otherwise focus is lost and the remote's next press goes nowhere.
+    var opened by remember { mutableStateOf(false) }
+    LaunchedEffect(open) { if (open) opened = true else if (opened) runCatching { chip.requestFocus() } }
+    var bottom by remember { mutableStateOf(0) }
+    Box(Modifier.onGloballyPositioned { bottom = it.boundsInWindow().bottom.toInt() }) {
+        SelectChip(label, active, { open = true }, chipModifier.focusRequester(chip), open = open)
+        if (open) ChoiceMenu(options, selected, bottom, { open = false }) { onSelect(it); open = false }
+    }
+}
+
+/**
+ * The choices of a [FilterMenu], under its chip and inside the screen. It scrolls when they don't fit; focus starts on [selected],
+ * and Back or a tap outside closes it. [chipBottom]: in the window, in pixels.
+ */
+@Composable
+private fun <T> ChoiceMenu(options: List<Pair<T, String>>, selected: T, chipBottom: Int, onDismiss: () -> Unit, onSelect: (T) -> Unit) {
+    val density = LocalDensity.current
+    val safe = WindowInsets.safeDrawing.asPaddingValues()
+    val side = if (isTv()) Specs.NavBar.margin - Tokens.s1 else Tokens.s2
+    val foot = safe.calculateBottomPadding() + if (isTv()) Tokens.overscanV else Tokens.s2
+    val place = remember(density, side) { UnderChip(with(density) { side.roundToPx() }) }
+    val chosen = remember { FocusRequester() }
+    val below = with(density) { (LocalWindowInfo.current.containerSize.height - chipBottom).toDp() } - foot
+    Popup(place, onDismiss, PopupProperties(focusable = true)) {
+        // A popup is a window of its own and starts from the system's density, without the TV scale.
+        CompositionLocalProvider(LocalDensity provides density) {
+            val scroll = rememberScrollState()
+            Column(
+                Modifier.heldKeys().widthIn(Specs.Menu.minWidth, Specs.Menu.maxWidth).width(IntrinsicSize.Max)
+                    .heightIn(max = below.coerceAtLeast(Specs.Menu.item + Tokens.s1 * 2))
+                    .clip(Tokens.shapePanel).background(Tokens.surface).border(Tokens.hairline, Tokens.outline, Tokens.shapePanel)
+                    .padding(vertical = Tokens.s1).fadeCut(scroll).verticalScroll(scroll),
+            ) {
+                options.forEach { (value, text) ->
+                    val control = if (value == selected) rememberControl(Tokens.onAccent, Tokens.accentFill) else rememberControl()
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = Specs.Menu.item)
+                            .then(if (value == selected) Modifier.focusRequester(chosen) else Modifier)
+                            .then(control.pressable(Tokens.shapeLabel) { onSelect(value) })
+                            .padding(horizontal = Tokens.sMid),
+                        horizontalArrangement = Arrangement.spacedBy(Tokens.s1), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (value == selected) Icon(Icons.Rounded.Check, null, Modifier.size(Specs.Chip.icon), control.content())
+                        else Spacer(Modifier.size(Specs.Chip.icon))
+                        val weight = if (value == selected) FontWeight.Bold else FontWeight.Normal
+                        Label(text, control.content(), MaterialTheme.typography.labelLarge.copy(fontWeight = weight), Modifier.scrollIfCut())
+                    }
+                }
+            }
+            FocusOnce(chosen, true)
+        }
+    }
+}
+
+/** Right under the chip and from its left edge, moved in where the screen ends less [side] pixels. */
+private class UnderChip(private val side: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
+        IntOffset(anchorBounds.left.coerceAtMost(windowSize.width - side - popupContentSize.width).coerceAtLeast(0), anchorBounds.bottom)
+}
+
+
+/**
+ * The cell the remote last rested on takes focus back when a screen opened over this one is closed: the system drops
+ * focus while the tabs are hidden and hands it out as they return, usually to another cell. Give each cell
+ * [requesterFor] and report focus with [focused].
+ */
+class FocusRestore {
+    val requester = FocusRequester()
+    /** On the first visible cell: where Down from a toolbar lands when [requester]'s cell has scrolled out of the grid. */
+    val entry = FocusRequester()
+    var last by mutableStateOf(0)
+    /** The index to return to while a restore is pending; stray focus the system hands out meanwhile is ignored. */
+    var restoreTo by mutableStateOf(-1)
+    /** The grid has the focus now. */
+    var inGrid = false
+    /** A cell had the focus last, not the toolbar over the grid. */
+    var rested = false
+
+    fun requesterFor(i: Int): FocusRequester? = if (i == last) requester else null
+    fun focused(i: Int) { if (restoreTo < 0) { last = i; rested = true } }
+
+    /**
+     * [show] puts [new] in place of [old], the same list read again: the focus stays on its title or, if it has gone, on the
+     * one that takes its place, at the same height on the screen (B259).
+     */
+    suspend fun <T> swap(grid: LazyGridState, old: List<T>, new: List<T>, id: (T) -> Any, show: () -> Unit) {
+        val from = if (restoreTo >= 0) restoreTo else last
+        val title = old.getOrNull(from)?.let(id)
+        val to = new.indexOfFirst { id(it) == title }.takeIf { it >= 0 } ?: from.coerceAtMost(new.lastIndex).coerceAtLeast(0)
+        val cell = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == from }
+        val had = inGrid
+        show()
+        last = to
+        if (cell != null && old.isNotEmpty() && new.isNotEmpty()) grid.requestScrollToItem(to, -cell.offset.y)
+        // Under another screen: it comes back to it later.
+        if (restoreTo >= 0) restoreTo = to
+        else if (had && new.isNotEmpty()) try {
+            restoreTo = to
+            repeat(2) { androidx.compose.runtime.withFrameNanos { } }
+            runCatching { requester.requestFocus() }
+        } finally { restoreTo = -1 }
+    }
+}
+
+@Composable
+fun rememberFocusRestore(restore: FocusRestore = remember { FocusRestore() }): FocusRestore {
+    val shown = LocalScreenShown.current
+    LaunchedEffect(shown) {
+        if (!shown) restore.restoreTo = restore.last
+        else if (restore.restoreTo >= 0) {
+            restore.last = restore.restoreTo
+            // The system may hand out focus again after the first request: ask a few times.
+            for (wait in longArrayOf(0, 120, 300)) {
+                kotlinx.coroutines.delay(wait)
+                androidx.compose.runtime.withFrameNanos { }
+                runCatching { restore.requester.requestFocus() }
+            }
+            restore.restoreTo = -1
+        }
+    }
+    return restore
+}

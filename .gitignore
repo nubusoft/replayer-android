@@ -1,0 +1,25 @@
+.gradle/
+build/
+local.properties
+.env
+.idea/
+*.iml
+.DS_Store
+captures/
+.kotlin/
+*.keystore
+*.jks
+*.p12
+
+# Local APKs (the perf build carries the debug resolver values)
+/dist/
+
+# Working notes, kept on the maintainer's computer
+/docs/HANDOFF.md
+
+# Rust build output (native/*)
+/native/dovi/target/
+/native/mpvstream/target/
+
+# FFmpeg for libmpv, built by native/ffmpeg/build.sh
+/native/ffmpeg/out/
