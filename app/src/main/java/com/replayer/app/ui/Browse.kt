@@ -303,8 +303,8 @@ fun TitleGrid(
             horizontalArrangement = Arrangement.spacedBy(Specs.Poster.gap()),
             verticalArrangement = Arrangement.spacedBy(Tokens.s2),
             modifier = modifier.fillMaxSize().onFocusChanged { restore.inGrid = it.hasFocus; if (!it.hasFocus) details?.focused = -1 },
-            // The next row is made while nothing moves, not in the frame that shows it.
-            cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.5f) },
+            // The next rows are made while nothing moves, not in the frame that shows it.
+            cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) },
         ) {
             itemsIndexed(items, key = { _, it -> gridKey(it) }) { i, card ->
                 val place = restore.placeOf(i, grid)
