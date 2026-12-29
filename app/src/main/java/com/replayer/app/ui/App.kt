@@ -455,7 +455,7 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
                 }
                 Tab.MOVIES -> catalog.repo()?.let { BrowseScreen(it, MediaType.MOVIE, nav, moviesBar) } ?: noCatalog()
                 Tab.SERIES -> catalog.repo()?.let { BrowseScreen(it, MediaType.SERIES, nav, seriesBar) } ?: noCatalog()
-                Tab.MY_LIST -> MyListScreen(nav)
+                Tab.MY_LIST -> MyListScreen(nav, catalog.repo())
                 Tab.NETWORK -> NetworkScreen(nav, opened = tab == Tab.NETWORK, onBar = wide && barFocused, networkList, onAdd = { addServer.value = true; tab = Tab.SETTINGS }, onEdit = { editServer.value = it; fromNetwork = true; tab = Tab.SETTINGS }, overArt = tv && hasArt && HomeFocus.value != null)
                 Tab.RANDOM -> catalog.repo()?.let { RandomScreen(it, nav) } ?: noCatalog()
                 Tab.SEARCH -> catalog.repo()?.let { SearchScreen(it, nav, opened = tab == Tab.SEARCH) } ?: noCatalog()

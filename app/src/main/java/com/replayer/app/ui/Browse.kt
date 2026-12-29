@@ -158,7 +158,7 @@ fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: 
     Box(Modifier.fillMaxSize()) {
         // The grid fills the screen and scrolls under the toolbar, which fades over it.
         if (sagas && type == MediaType.MOVIE) CollectionsScreen(repo, nav, topInset = LocalStatusInset.current + Specs.Toolbar.rowHeight(), restore = restore)
-        else TitleGrid(pages.items, pages.done, grid, nav, Modifier.fillMaxSize(), onNearEnd = pages::loadMore, restore = restore, topInset = LocalStatusInset.current + Specs.Toolbar.rowHeight())
+        else TitleGrid(pages.items, pages.done, grid, nav, Modifier.fillMaxSize(), onNearEnd = pages::loadMore, restore = restore, topInset = LocalStatusInset.current + Specs.Toolbar.rowHeight(), beside = true, repo = repo)
         LazyRow(
             Modifier.fillMaxWidth().fadeBar().padding(top = LocalStatusInset.current)
                 .onPreviewKeyEvent { e ->
@@ -280,8 +280,11 @@ fun TitleGrid(
     restore: FocusRestore = rememberFocusRestore(),
     /** Room at the top for a [fadeBar] overlaying the grid. */
     topInset: Dp = 0.dp,
+    /** On a TV, says beside the focused poster what the title is ([PosterDetails]), with what [repo] knows of it. */
+    beside: Boolean = false, repo: CatalogRepository? = null,
 ) {
     val tv = isTv()
+    val details = if (beside && tv && com.replayer.app.BuildConfig.DEBUG) remember(grid) { PosterDetails(grid) } else null
     val nearEnd by remember(grid) {
         derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= grid.layoutInfo.totalItemsCount - 12 }
     }
@@ -297,16 +300,19 @@ fun TitleGrid(
             contentPadding = posterGridPadding(topInset),
             horizontalArrangement = Arrangement.spacedBy(Specs.Poster.gap()),
             verticalArrangement = Arrangement.spacedBy(Tokens.s2),
-            modifier = modifier.fillMaxSize().onFocusChanged { restore.inGrid = it.hasFocus },
+            modifier = modifier.fillMaxSize().onFocusChanged { restore.inGrid = it.hasFocus; if (!it.hasFocus) details?.focused = -1 }.then(if (details != null) Modifier.detailsSwitch() else Modifier),
         ) {
             itemsIndexed(items, key = { _, it -> gridKey(it) }) { i, card ->
-                PosterCard(
-                    card.title, card.year?.toString(), TmdbImages.poster(card.posterPath), onClick = { nav.open(Route.Title(card)) },
-                    modifier = if (i == firstVisible) Modifier.focusRequester(restore.entry) else Modifier,
-                    focusRequester = restore.requesterFor(i),
-                    onFocused = { restore.focused(i); if (tv) HomeFocus.value = card },
-                    onLongClick = { CardMenu.value = MenuFor(card) },
-                )
+                val poster = @Composable {
+                    PosterCard(
+                        card.title, card.year?.toString(), TmdbImages.poster(card.posterPath), onClick = { nav.open(Route.Title(card)) },
+                        modifier = if (i == firstVisible) Modifier.focusRequester(restore.entry) else Modifier,
+                        focusRequester = restore.requesterFor(i),
+                        onFocused = { restore.focused(i); details?.focused = i; if (tv) HomeFocus.value = card },
+                        onLongClick = { CardMenu.value = MenuFor(card) },
+                    )
+                }
+                if (details == null) poster() else BesidePoster(i, card, repo, details, poster)
             }
             if (!done) item(span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.fillMaxWidth().height(Specs.Toolbar.height * 2), contentAlignment = Alignment.Center) {

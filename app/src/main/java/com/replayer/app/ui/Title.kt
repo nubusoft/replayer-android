@@ -798,7 +798,7 @@ private fun filterLabel(f: SourceFilter) = when (f) {
     SourceFilter.ENGLISH -> stringResource(R.string.filter_english)
 }
 
-private fun qualityLabel(q: Quality) = when (q) {
+internal fun qualityLabel(q: Quality) = when (q) {
     Quality.UHD -> "4K"
     Quality.FHD -> "1080p"
     Quality.HD -> "720p"

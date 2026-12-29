@@ -126,8 +126,8 @@ fun SearchScreen(repo: CatalogRepository, nav: Navigator, opened: Boolean = fals
         // Up from the first row goes to the first filter, not to the nearest one (standard B254).
         Box(Modifier.fillMaxSize().focusProperties { onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Up && hasFilters) toFilters() } }.focusGroup()) {
         if (query.isBlank()) Box(Modifier.fillMaxSize()) { EmptyView(stringResource(R.string.search_prompt)) }
-        else if (answer.first == query && answer.second == filter) TitleGrid(answer.third, done = true, grid = rememberLazyGridState(), nav = nav, restore = results, topInset = fieldInset, empty = stringResource(R.string.search_none, query.trim()))
-        else if (answer.third.isNotEmpty()) TitleGrid(answer.third, done = true, grid = rememberLazyGridState(), nav = nav, topInset = fieldInset)
+        else if (answer.first == query && answer.second == filter) TitleGrid(answer.third, done = true, grid = rememberLazyGridState(), nav = nav, restore = results, topInset = fieldInset, empty = stringResource(R.string.search_none, query.trim()), beside = true, repo = repo)
+        else if (answer.third.isNotEmpty()) TitleGrid(answer.third, done = true, grid = rememberLazyGridState(), nav = nav, topInset = fieldInset, beside = true, repo = repo)
         }
         Column(Modifier.fillMaxWidth().fadeBar().padding(start = LocalContentStart.current, end = LocalContentEnd.current, top = LocalStatusInset.current, bottom = Tokens.s4)) {
         OutlinedTextField(
@@ -188,10 +188,10 @@ fun SearchScreen(repo: CatalogRepository, nav: Navigator, opened: Boolean = fals
 
 /** My List, newest first. Titles are added from their page. */
 @Composable
-fun MyListScreen(nav: Navigator) {
+fun MyListScreen(nav: Navigator, repo: CatalogRepository?) {
     val library = LocalLibrary.current
     @Suppress("UNUSED_VARIABLE") val rev = library.revision.intValue
-    TitleGrid(library.myList(), done = true, grid = rememberLazyGridState(), nav = nav, topInset = LocalStatusInset.current, empty = stringResource(R.string.my_list_empty))
+    TitleGrid(library.myList(), done = true, grid = rememberLazyGridState(), nav = nav, topInset = LocalStatusInset.current, empty = stringResource(R.string.my_list_empty), beside = true, repo = repo)
 }
 
 /** The sagas with at least two titles, as a poster grid; one opens its own list. */
