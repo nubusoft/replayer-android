@@ -50,3 +50,20 @@ one. Keep the list in step with `ui/Notices.kt`. GitHub and GitLab make an archi
 then compare what is inside before writing the new checksum. The list and the checksums of everything go in the release as `SHA256SUMS` and `SOURCES.tsv`.
 
 The repository that About names is public by then, as `licences_help` says.
+
+## Moving from trvl
+
+The rules are the standard's F144 to F149. What they leave open, and trvl has to match (`trvl/Handover.kt`; `FakeTrvl` in the tests is an example):
+
+- trvl opens the action `com.replayer.app.action.IMPORT_FROM_TRVL` in Replayer's package, with nothing in it. Replayer never takes data from an intent.
+- The packages are `com.trvl.app` and `com.replayer.app`, each with `.dev` in a development build. Both signed with the same certificate.
+- The provider's authority is trvl's package and `.handover`. `openFile` gives `/manifest.json`, `/settings.json`, `/secrets.json`, `/library.json` and
+  `/themes/<name>`; `query` of `/themes` lists the names, one to a row, in `_display_name`: `imported-<uuid>.tokens.json`, as they are stored.
+- `settings.json`: each stored name with its value, a text, a number or a yes or no.
+- `secrets.json`: each stored name with its value opened, always a text (`usenet`, `network` and `catalogSettings` are JSON inside a text), but for
+  `usenetLimit`, a number. One that is stored and can't be opened is `null`: that is how it gets named. One that isn't stored isn't there.
+- `library.json`: the stored JSON itself, `{}` if there is none.
+- 256 KiB at most for the manifest and each theme, 2 MiB for the settings and the secrets, 32 MiB for the library. A stream that is cut short is refused.
+
+Replayer writes all of it, the secrets sealed, in one file (`handover.json`), which is the moment it is taken. It is put in place at the next start,
+before anything reads the app's data, and done again if that was cut short.

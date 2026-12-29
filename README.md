@@ -114,6 +114,7 @@ again yourself.
 - Keys are sealed with the Android Keystore and never logged.
 - The phone configuration page runs over HTTPS with a one-time key carried in the QR code. Its passwords are write-only.
 - Nebula's catalog updates are signed, verified and applied only when complete.
+- Data moves here only from trvl, the app Replayer replaces, and only if it is signed with the same key. Its keys are sealed again before they are written.
 - An app update is installed only if it matches the SHA-256 GitHub publishes, and Android checks its signature.
 
 ## Building
