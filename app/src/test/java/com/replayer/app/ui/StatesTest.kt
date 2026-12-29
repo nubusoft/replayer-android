@@ -21,6 +21,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.media3.common.Player
@@ -1331,6 +1332,24 @@ class StatesTest {
             assertEquals(column, left(), 1f)
             wait("120 min")
         }
+    }
+
+    /** B265: a mouse or an air remote, whose pointer gives no focus. */
+    @Test fun `a pointer over a poster opens nothing beside it`() {
+        open { CatalogState.Ready(repo()) }
+        wait("Padre")
+        rule.waitUntil(5_000) { focusedText().isNotEmpty() }
+        press(text(R.string.nav_movies))
+        wait(text(R.string.filter_all_genres))
+        fun posters() = rule.onAllNodes(hasText("Avatar 1") and hasClickAction())
+        rule.waitUntil(10_000) { posters().fetchSemanticsNodes().isNotEmpty() }
+        val before = focusedText()
+        posters().run { get(fetchSemanticsNodes().lastIndex) }.performMouseInput { enter(center); moveBy(androidx.compose.ui.geometry.Offset(5f, 5f)) }
+        rule.mainClock.advanceTimeBy(2 * DETAILS_REST_MS)
+        settle()
+        assertFalse("the focus stays", focused("Avatar 1"))
+        assertEquals(before, focusedText())
+        for (said in listOf("TrueHD Atmos", "120 min")) assertEquals(0, rule.onAllNodes(hasText(said, substring = true)).fetchSemanticsNodes().size)
     }
 
     /** B265: with a keyboard, which gives a phone or tablet a focus too. */

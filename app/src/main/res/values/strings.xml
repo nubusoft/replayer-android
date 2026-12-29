@@ -474,6 +474,7 @@
     <string name="update_source">Releases repository</string>
     <string name="update_source_help">The https address of a Forgejo, Gitea or GitHub repository that holds Replayer\'s releases. Empty: the official one.</string>
     <string name="update_source_warning">Whoever controls that repository decides what gets installed.</string>
+    <string name="update_source_invalid">That isn\'t the address of a repository. It looks like https://host/owner/repository.</string>
     <string name="update_no_sums">The download couldn\'t be checked: the release has no SHA256SUMS for it.</string>
     <string name="info_decoded">Decoded</string>
     <string name="info_level">Sound level</string>
@@ -657,13 +658,14 @@
     <string name="import_why_newer">Update Replayer first.</string>
     <string name="import_why_unreadable">trvl\'s data couldn\'t be read.</string>
     <string name="import_why_space">The device is out of space.</string>
-    <string name="import_needs_update">trvl is on this device. To bring your data, trvl has to be updated one last time. Android will ask your permission.</string>
+    <string name="import_needs_update">trvl is on this device. To bring your data, trvl has to be updated one last time.</string>
     <string name="import_offer">trvl is on this device. Replayer can bring everything you have in it.</string>
     <string name="import_update">Update trvl and bring my data</string>
     <string name="import_why_download">The download failed. Check the connection and try again.</string>
     <string name="import_why_damaged">What was downloaded doesn\'t match what the release says. Try again later.</string>
     <string name="import_why_not_trvl">What was downloaded isn\'t a newer version of trvl.</string>
     <string name="import_why_declined">trvl\'s update wasn\'t accepted, or Android doesn\'t allow it.</string>
+    <string name="install_permission_hint">Android will ask you to let Replayer install apps. Then press Back to come back here.</string>
     <string name="seasons_count_one">1 season</string>
     <string name="seasons_count">%1$d seasons</string>
     <string name="minutes_left_one">1 min left</string>

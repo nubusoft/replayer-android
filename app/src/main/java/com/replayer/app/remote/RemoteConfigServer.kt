@@ -792,7 +792,7 @@ class RemoteConfigServer private constructor(
         doc.optJSONObject("app")?.let { a ->
             if (a.has("updateCheck")) { val v = bool(a, "updateCheck", "app"); saves += { prefs.updateCheck = v } }
             if (a.has("updateSource")) {
-                val v = a.text("updateSource", "app").takeIf { it.isNotBlank() }?.let { Releases.address(it) ?: throw invalid("app.updateSource") }
+                val v = a.text("updateSource", "app").takeIf { it.isNotBlank() }?.let { Releases.address(it) ?: throw SettingsRejected(R.string.update_source_invalid) }
                 saves += { app.updates.lookIn(v) }
             }
             if (a.has("textSize")) {

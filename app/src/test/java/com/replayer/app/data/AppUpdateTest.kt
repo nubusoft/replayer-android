@@ -85,12 +85,16 @@ class AppUpdateTest {
         for ((typed, address) in listOf(
             "https://git.example.org/me/replayer" to "https://git.example.org/me/replayer", " https://GitHub.com/Me/Replayer.android/ " to "https://github.com/Me/Replayer.android",
             "https://git.example.org:3000/me/re_play-er" to "https://git.example.org:3000/me/re_play-er", "HTTPS://192.0.2.1/me/replayer" to "https://192.0.2.1/me/replayer",
+            "https://git.example.org/me/replayer.git" to "https://git.example.org/me/replayer", "\thttps://git.example.org/me/replayer.git/ \n" to "https://git.example.org/me/replayer",
+            "https://nas:3000/me/replayer" to "https://nas:3000/me/replayer", "https://[2001:DB8::1]:3000/me/replayer" to "https://[2001:db8::1]:3000/me/replayer",
         )) assertEquals(address, Releases.address(typed))
         for (bad in listOf(
             "", "git.example.org/me/replayer", "http://git.example.org/me/replayer", "https://git.example.org/me", "https://git.example.org/me/replayer/releases", "https://git.example.org//replayer",
             "https://me@git.example.org/me/replayer", "https://me:word@git.example.org/me/replayer", "https://git.example.org/me/replayer?a=b", "https://git.example.org/me/replayer#a",
             "https://git.example.org/../replayer", "https://git.example.org/me/..", "https://git.example.org/me/re%2Fplayer", "https://git.example.org:/me/replayer", "https://git.example.org:70000/me/replayer",
             "https://git.example.org\\@example.com/me/replayer", "https://git.example.org/me/replayer\r\nX: y", "https://git.example.org/me/re player", "https:///me/replayer",
+            "https://git.example.org/me/replayer//", "https://git.example.org/me/.git", "https://git.example.org/replayer.git", "https://git..example.org/me/replayer", "https://-git.example.org/me/replayer",
+            "https://192.0.2.999/me/replayer", "https://[2001:db8::1/me/replayer", "https://[1:2]/me/replayer", "https://git.example.org:0/me/replayer", "ssh://git.example.org/me/replayer",
         )) assertNull(bad, Releases.address(bad))
     }
 

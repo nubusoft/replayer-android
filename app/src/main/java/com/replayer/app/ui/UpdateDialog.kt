@@ -22,11 +22,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.replayer.app.R
 import com.replayer.app.data.AppRelease
 import com.replayer.app.data.AppUpdates
 import com.replayer.app.data.UpdateDeclined
+import com.replayer.app.data.mayInstall
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -43,6 +45,12 @@ internal fun updateErrorText(e: Exception): Int {
 internal fun InstallProgress(progress: Float) {
     Text(stringResource(if (progress < 1f) R.string.update_downloading else R.string.update_installing))
     LinearProgressIndicator({ progress }, Modifier.fillMaxWidth(), color = Tokens.accentFill, trackColor = Tokens.surfaceHigh)
+}
+
+/** Before an install: how to come back from the page that Android opens where the app may not install yet. */
+@Composable
+internal fun InstallHint() {
+    if (!mayInstall(LocalContext.current)) Text(stringResource(R.string.install_permission_hint))
 }
 
 /** A new version: what it brings, and Update. It stays open until Android takes over; closing it cancels the download. */
@@ -83,7 +91,7 @@ fun UpdateDialog(updates: AppUpdates, release: AppRelease) {
                 Tokens.textSecondary, style = MaterialTheme.typography.bodySmall,
             )
             error?.let { Text(stringResource(R.string.update_failed, stringResource(it)), color = Tokens.danger) }
-            if (job != null) InstallProgress(progress)
+            if (job != null) InstallProgress(progress) else InstallHint()
             val first = remember(job != null) { FocusRequester() }
             Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s1)) {
                 if (job == null) {

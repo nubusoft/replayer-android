@@ -46,6 +46,7 @@ fun ImportScreen(step: ImportStep, onBring: () -> Unit, onCancel: () -> Unit, on
                     ImportStep.Working -> Unit
                     is ImportStep.Offer -> {
                         Text(stringResource(if (step.update) R.string.import_needs_update else R.string.import_offer))
+                        if (step.update) InstallHint()
                         Buttons {
                             TvButton(onBring, Modifier.focusRequester(first)) { Text(stringResource(if (step.update) R.string.import_update else R.string.import_title)) }
                             TvOutlinedButton(onClose) { Text(stringResource(R.string.update_later)) }

@@ -987,6 +987,7 @@ internal fun UpdateSection(updates: AppUpdates = (LocalContext.current.applicati
         }
         TextInput(source, { source = it }, stringResource(R.string.provider_url), Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
+        if (source.isNotBlank() && address == null) Text(stringResource(R.string.update_source_invalid), color = Tokens.danger)
         TvButton({ message = null; updates.lookIn(address) }, enabled = (source.isBlank() || address != null) && address != prefs.updateSource) {
             Text(stringResource(R.string.save))
         }
