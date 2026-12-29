@@ -77,9 +77,9 @@ object TmdbLogos {
 
     /**
      * Fetches and caches the logo for this title if it is not already known and fresh. Blocking (one HTTP call):
-     * call from a background dispatcher. Safe to call every time a card gains focus.
+     * call from a background dispatcher. Safe to call every time a card gains focus. [ask] false: only what is already kept.
      */
-    fun ensure(type: MediaType, tmdbId: Long) {
+    fun ensure(type: MediaType, tmdbId: Long, ask: Boolean = true) {
         val id = "${type.db}:$tmdbId"
         if (tmdbId <= 0 || memory.containsKey(id)) return
         val key = Playback.secrets.tmdbKey() ?: return
@@ -89,6 +89,7 @@ object TmdbLogos {
             val o = runCatching { JSONObject(stored) }.getOrNull()
             if (o != null) { memory[id] = LogoKind.entries.filter { o.has(it.name) }.associateWith { o.getString(it.name) }; return }
         }
+        if (!ask) return
         val result = fetch(type, tmdbId, key) ?: return // request failed: don't cache, retry next focus
         memory[id] = result
         prefs.edit { putString(id, JSONObject(result.mapKeys { it.key.name }).toString()); putLong("$id.at", System.currentTimeMillis()) }

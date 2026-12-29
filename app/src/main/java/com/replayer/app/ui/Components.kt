@@ -137,7 +137,7 @@ fun Modifier.focusCard(onClick: () -> Unit, focusRequester: FocusRequester? = nu
  * left edge (the row pins the focused card there), pushing the next cards aside.
  * [icon]: in place of the poster, for what has no title to have one.
  */
-fun PosterCard(title: String, subtitle: String?, poster: String?, onClick: () -> Unit, modifier: Modifier = Modifier, focusRequester: FocusRequester? = null, onFocused: () -> Unit = {}, progress: Float? = null, progressLabel: String? = null, rowZoom: Boolean = false, caption: Boolean = true, onLongClick: (() -> Unit)? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
+fun PosterCard(title: String, subtitle: String?, poster: String?, onClick: () -> Unit, modifier: Modifier = Modifier, focusRequester: FocusRequester? = null, onFocused: () -> Unit = {}, progress: Float? = null, progressLabel: String? = null, rowZoom: Boolean = false, caption: Boolean = true, captionHidden: Boolean = false, onLongClick: (() -> Unit)? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
     var focused by remember { mutableStateOf(false) }
     val scale = animateFloatAsState(if (rowZoom && focused) Tokens.rowZoom else 1f, label = "rowZoom")
     val slot = remember { SlotBounds() }
@@ -214,15 +214,17 @@ fun PosterCard(title: String, subtitle: String?, poster: String?, onClick: () ->
         // and a row is as tall as its tallest built card, so scrolling one in would bump everything below.
         // [caption] off where the screen already shows the focused title's details (the TV browse grid).
         if (!caption || !Tokens.captions) return@Column
+        // [captionHidden]: not drawn, but the row keeps its height ([PosterDetails]).
+        val seen = if (captionHidden) Modifier.alpha(0f) else Modifier
         // On the artwork in Home and the grids (B10).
         val titleStyle = MaterialTheme.typography.bodyMedium.copy(shadow = Tokens.textShadow)
         val subtitleStyle = MaterialTheme.typography.bodySmall.copy(shadow = Tokens.textShadow)
         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = titleStyle,
-            modifier = Modifier.padding(top = Tokens.s1).height(titleStyle.line()))
+            modifier = seen.padding(top = Tokens.s1).height(titleStyle.line()))
         // Always takes its line, even empty: a row is as tall as its tallest built card, so a card without a
         // year scrolling in or out would resize the row and bump everything below it.
         Text(subtitle ?: "", maxLines = 1, color = Tokens.textMuted, style = subtitleStyle,
-            modifier = Modifier.height(subtitleStyle.line()))
+            modifier = seen.height(subtitleStyle.line()))
     }
 }
 
@@ -726,7 +728,7 @@ internal sealed interface LogoLook {
 
 /** A title's logo over artwork, with its [logoShadow]; a dark one in white, or with a light glow of its shape if it has several colours (standard B304). */
 @Composable
-fun TitleLogo(url: String, name: String, modifier: Modifier, alignment: Alignment = Alignment.Center, shadow: Boolean = true, onError: () -> Unit = {}) {
+fun TitleLogo(url: String, name: String, modifier: Modifier, alignment: Alignment = Alignment.Center, shadow: Boolean = true, onLoaded: () -> Unit = {}, onError: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var image by remember(url) { mutableStateOf<coil3.Image?>(null) }
     // Null until its pixels are read.
@@ -744,7 +746,7 @@ fun TitleLogo(url: String, name: String, modifier: Modifier, alignment: Alignmen
     AsyncImage(
         remember(url) { coil3.request.ImageRequest.Builder(context).data(url).build() }, name, contentScale = ContentScale.Fit, alignment = alignment,
         colorFilter = if (now == LogoLook.White) androidx.compose.ui.graphics.ColorFilter.tint(Tokens.logoWhite) else null,
-        onSuccess = { image = it.result.image }, onError = { onError() }, modifier = modifier.then(behind),
+        onSuccess = { image = it.result.image; onLoaded() }, onError = { onError() }, modifier = modifier.then(behind),
     )
 }
 
