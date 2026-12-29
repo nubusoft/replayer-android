@@ -94,7 +94,8 @@ internal class PosterDetails(private val grid: LazyGridState) {
 @Composable
 internal fun BesidePoster(i: Int, card: TitleCard, repo: CatalogRepository?, details: PosterDetails, poster: @Composable () -> Unit) {
     val shift by remember(i, details) { derivedStateOf { details.shift(i) } }
-    val open by remember(i, details) { derivedStateOf { details.openingAt(i) } }
+    // A plain value: measured while the grid scrolls, before this is composed again, a state would already be another's 0.
+    val open = remember(i, details) { derivedStateOf { details.openingAt(i) } }.value
     val moved = animateFloatAsState(shift.toFloat(), tween(Tokens.ROW_SCROLL_MS), label = "aside")
     val gap = with(LocalDensity.current) { Specs.Poster.gap().toPx() }
     Box(
