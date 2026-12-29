@@ -50,7 +50,7 @@ internal fun InstallProgress(progress: Float) {
 /** Before an install: how to come back from the page that Android opens where the app may not install yet. */
 @Composable
 internal fun InstallHint() {
-    if (!mayInstall(LocalContext.current)) Text(stringResource(R.string.install_permission_hint), style = MaterialTheme.typography.bodySmall, color = Tokens.textSecondary)
+    if (!mayInstall(LocalContext.current)) Text(stringResource(R.string.install_permission_hint))
 }
 
 /** A new version: what it brings, and Update. It stays open until Android takes over; closing it cancels the download. */
