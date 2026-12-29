@@ -1270,18 +1270,35 @@ class StatesTest {
             val film = checkNotNull(repo.card(1))
             com.replayer.app.data.movieKey(film).let { library.notePlaying(it, com.replayer.app.data.Playing(film, "nebula://1")); library.savePosition(it, 72 * 60_000L, 120 * 60_000L) }
         }) }
+        wait("Avatar")
+        // Home takes the focus once it is up.
+        rule.waitUntil(5_000) { focusedText().isNotEmpty() }
         press(text(R.string.nav_movies))
-        wait("Avatar 1")
+        // Home has the same title: the chips tell that the grid's page is there.
+        wait(text(R.string.filter_all_genres))
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
-        // Home has the same title: the grid is there once Down reaches it.
-        rule.waitUntil(10_000) { focused("Avatar 1") || run { key(KeyEvent.KEYCODE_DPAD_DOWN); false } }
+        fun first() = rule.onAllNodes(isFocused() and hasText("Avatar 1")).fetchSemanticsNodes().isNotEmpty()
+        rule.waitUntil(10_000) { first() || run { key(KeyEvent.KEYCODE_DPAD_DOWN); false } }
         wait("Quedan 48 min")
+        // It closes at once as the focus moves on, and opens again once it rests.
+        rule.mainClock.autoAdvance = false
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        rule.mainClock.advanceTimeBy(100)
+        assertEquals(0, rule.onAllNodes(hasText("Quedan 48 min")).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodes(hasText("TrueHD Atmos")).fetchSemanticsNodes().size)
+        rule.mainClock.autoAdvance = true
         wait("TrueHD Atmos")
         // The grid scrolls under the text as it opens and closes.
         for (arrow in listOf(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP)) repeat(6) { key(arrow) }
         for (width in listOf(KeyEvent.KEYCODE_B, KeyEvent.KEYCODE_A)) { key(width); repeat(8) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }; repeat(4) { key(KeyEvent.KEYCODE_DPAD_LEFT) } }
         wait("120 min")
+        // From a row's end, whose posters have moved, Down stays in the column.
+        repeat(9) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        wait("120 min")
+        fun left() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().single().boundsInRoot.left
+        val column = left()
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals(column, left(), 1f)
     }
 
     /** B30 */
