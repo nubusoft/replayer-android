@@ -1290,7 +1290,7 @@ class StatesTest {
         wait("TrueHD Atmos")
         // The grid scrolls under the text as it opens and closes.
         for (arrow in listOf(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP)) repeat(6) { key(arrow) }
-        for (width in listOf(KeyEvent.KEYCODE_B, KeyEvent.KEYCODE_A)) { key(width); repeat(8) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }; repeat(4) { key(KeyEvent.KEYCODE_DPAD_LEFT) } }
+        repeat(2) { key(KeyEvent.KEYCODE_O); repeat(8) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }; repeat(4) { key(KeyEvent.KEYCODE_DPAD_LEFT) } }
         wait("120 min")
         // From a row's end, whose posters have moved, Down stays in the column.
         repeat(9) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }

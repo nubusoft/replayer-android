@@ -66,8 +66,8 @@ import kotlinx.coroutines.withContext
  * PosterCard's captionHidden and CatalogRepository.glance.
  */
 
-/** How many posters wide the text is: 2 (A), 3 (B) or 0, off. With the focus on a poster, the keys A, B and O of a keyboard change it. */
-internal val detailsWidth = mutableIntStateOf(if (BuildConfig.DEBUG) 2 else 0)
+/** With the focus on a poster, the key O of a keyboard turns it off and on. */
+internal val detailsOn = mutableStateOf(BuildConfig.DEBUG)
 
 /** Whether the focus must rest before it opens; the key N changes it. */
 internal val detailsRest = mutableStateOf(true)
@@ -76,9 +76,7 @@ private const val REST_MS = 300L
 
 internal fun Modifier.detailsSwitch() = if (!BuildConfig.DEBUG) this else onPreviewKeyEvent { e ->
     val change: () -> Unit = when (e.key) {
-        Key.A -> ({ detailsWidth.intValue = 2 })
-        Key.B -> ({ detailsWidth.intValue = 3 })
-        Key.O -> ({ detailsWidth.intValue = 0 })
+        Key.O -> ({ detailsOn.value = !detailsOn.value })
         Key.N -> ({ detailsRest.value = !detailsRest.value })
         else -> return@onPreviewKeyEvent false
     }
@@ -88,7 +86,10 @@ internal fun Modifier.detailsSwitch() = if (!BuildConfig.DEBUG) this else onPrev
 
 /** More room under the toolbar of Movies and Series: its fade ends above the first row instead of greying the text. */
 @Composable
-internal fun detailsTopRoom(): Dp = if (isTv() && detailsWidth.intValue != 0) Tokens.s4 - Specs.Poster.gap() else 0.dp
+internal fun detailsTopRoom(): Dp = if (isTv() && detailsOn.value) Tokens.s4 - Specs.Poster.gap() else 0.dp
+
+/** How many posters wide the text is in a row of [columns]: narrower when there is no synopsis to fill it. */
+internal fun panelWidth(synopsis: Boolean, columns: Int): Int = minOf(if (synopsis) 3 else 2, columns - 1).coerceAtLeast(0)
 
 /**
  * How many columns the poster in [column] moves while the text, [wide] columns, is open at the right of the one in [focused].
@@ -113,10 +114,11 @@ internal class PosterDetails(private val grid: LazyGridState) {
     var read by mutableStateOf<Read?>(null)
     val columns get() = grid.layoutInfo.maxSpan
 
+    /** Read once, before it opens: what is learnt later shows the next time, so that an open one never changes its width. */
     class Read(val glance: Glance?)
 
     /** How many columns wide the text is, or 0 while closed. */
-    val wide get() = if (read == null) 0 else minOf(detailsWidth.intValue, columns - 1).coerceAtLeast(0)
+    val wide get() = read.let { if (it == null || !detailsOn.value) 0 else panelWidth(!it.glance?.overview.isNullOrBlank(), columns) }
 
     /** How many columns the poster [i] moves aside. */
     fun shift(i: Int): Int {
@@ -214,7 +216,7 @@ private fun DetailsPanel(card: TitleCard, g: Glance?, modifier: Modifier) {
 /** A logo's share of the panel's height, before what the synopsis leaves over. */
 private const val LOGO_SHARE = 0.28f
 
-/** The four parts one under another, down to the bottom edge: [text] gets what the others leave, and what is less than a line of it goes to a logo ([headGrows]) or between the parts. */
+/** The four parts one under another, from the top down to the bottom edge: [text] gets what the others leave, and what is less than a line of it goes to a logo ([headGrows]) or between the parts. */
 @Composable
 private fun FilledColumn(
     modifier: Modifier, headGrows: Boolean, head: @Composable () -> Unit, facts: @Composable () -> Unit, badges: @Composable () -> Unit, text: @Composable () -> Unit,
@@ -230,10 +232,10 @@ private fun FilledColumn(
     var over = room - (synopsis?.height ?: 0)
     val first = written ?: top.first().measure(Constraints.fixed(box.maxWidth, minOf(logo + over, Specs.TitlePage.logoHeight.roundToPx()))).also { over -= it.height - logo }
     val parts = listOf(first) + middle + listOfNotNull(synopsis)
-    // With no synopsis, or one too short to reach the bottom, they stay together in the middle.
+    // With no synopsis, or one too short to reach the bottom, they stay together at the top.
     val extra = if (synopsis != null && parts.size > 1 && over < space * 2 * parts.size) over / (parts.size - 1) else 0
     layout(box.maxWidth, box.maxHeight) {
-        var y = if (extra == 0) over.coerceAtLeast(0) / 2 else 0
+        var y = 0
         parts.forEach { it.place(0, y); y += it.height + space + extra }
     }
 }
