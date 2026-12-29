@@ -140,7 +140,7 @@ unwatched episodes preferred. Over the same dimmed backdrop as the other tabs (T
   Files, the title's other files.
 - **Beside the focused poster** (standard B265, `ui/PosterDetails.kt`; TVs only), in Movies, Series, Search and My List: after `DETAILS_REST_MS` of rest a
   panel says what the title is. The posters move only as they are drawn, so the arrows still go by their real columns. It asks nobody
-  (`CatalogRepository.glance`): it says what is kept, read once as it opens. What the featured title or the title page asks for meanwhile shows the next time, but a logo at once.
+  (`CatalogRepository.glance`): it says what is kept, read once as it opens. What the featured title or the title page asks for meanwhile, a logo too, shows the next time.
 - **The filter menus** of Movies, Series and Search (`FilterMenu`) are the app's own, not Material's dropdown, and look like Replayer for LG's: under
   the chip and inside the screen, 112 to 280 wide, `surface` with a 1-line `outline` and `radius.medium`, items 40 high that fill with the focus colour,
   scrolling when they don't fit (B253b). The current choice is bold, filled as a chosen chip is and with a tick, and focus starts on it. Its chip is filled as a chosen one while it is open, not as a focused one. OK or a tap chooses; Back or a tap outside closes;

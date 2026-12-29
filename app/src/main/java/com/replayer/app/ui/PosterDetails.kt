@@ -155,7 +155,9 @@ private fun DetailsPanel(card: TitleCard, g: Glance?, modifier: Modifier) {
     LaunchedEffect(Unit) { shown.animateTo(1f, tween(Tokens.ROW_SCROLL_MS)) }
     val type = MaterialTheme.typography
     val small = type.bodyMedium
-    val url = TmdbLogos.url(card.type, card.tmdbId, LocalPrefs.current.let { p -> p.revision.intValue; p.logoOrder }).takeIf { Tokens.titleLogos }
+    val order = LocalPrefs.current.logoOrder
+    // The one known as it opens: one that arrives later shows the next time.
+    val url = remember(card) { TmdbLogos.url(card.type, card.tmdbId, order).takeIf { Tokens.titleLogos } }
     var failed by remember(url) { mutableStateOf(false) }
     var loaded by remember(url) { mutableStateOf(false) }
     val logo = url.takeUnless { failed }
@@ -170,7 +172,7 @@ private fun DetailsPanel(card: TitleCard, g: Glance?, modifier: Modifier) {
             }
         },
         facts = {
-            val length = if (card.type == MediaType.MOVIE) g?.durationSec?.let { "${it / 60} min" } else g?.seasons?.takeIf { it > 0 }?.let { countText(R.string.seasons_n, it) }
+            val length = if (card.type == MediaType.MOVIE) g?.durationSec?.let { "${it / 60} min" } else g?.seasons?.takeIf { it > 0 }?.let { countText(R.string.seasons_count, it) }
             Text(
                 listOfNotNull(card.year?.toString(), length, (g?.card ?: card).rating?.let { "★ " + decimal(it) }).joinToString(" · "),
                 style = small, color = Tokens.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -225,5 +227,5 @@ private fun startedText(w: Watching): String? {
     val episode = if (p.season != null && p.episode != null) "S%02dE%02d".format(p.season, p.episode) else null
     if (w.point.positionMs == 0L) return episode?.let { stringResource(R.string.next_episode) + " · " + it }
     val left = w.point.durationMs - w.point.positionMs
-    return listOfNotNull(episode, if (left > 0) countText(R.string.left_n, ((left + 59_999) / 60_000).toInt()) else null).joinToString(" · ").ifEmpty { null }
+    return listOfNotNull(episode, if (left > 0) countText(R.string.minutes_left, ((left + 59_999) / 60_000).toInt()) else null).joinToString(" · ").ifEmpty { null }
 }

@@ -22,11 +22,11 @@ private val ONE = mapOf(
     R.string.info_out_app to R.string.info_out_app_one,
     R.string.info_out_device to R.string.info_out_device_one,
     R.string.info_subtitles_n to R.string.info_subtitles_n_one,
-    R.string.left_n to R.string.left_one,
+    R.string.minutes_left to R.string.minutes_left_one,
     R.string.network_library_exploring to R.string.network_library_exploring_one,
     R.string.network_library_left_out to R.string.network_library_left_out_one,
     R.string.network_library_unread to R.string.network_library_unread_one,
-    R.string.seasons_n to R.string.seasons_one,
+    R.string.seasons_count to R.string.seasons_count_one,
 )
 
 /** Which text says [n] of [id]. */

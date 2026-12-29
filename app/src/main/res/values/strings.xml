@@ -662,8 +662,8 @@
     <string name="import_why_download">The download failed. Check the connection and try again.</string>
     <string name="import_why_not_trvl">What was downloaded isn\'t a newer version of trvl.</string>
     <string name="import_why_declined">trvl\'s update wasn\'t accepted, or Android doesn\'t allow it.</string>
-    <string name="seasons_one">1 season</string>
-    <string name="seasons_n">%1$d seasons</string>
-    <string name="left_one">1 min left</string>
-    <string name="left_n">%1$d min left</string>
+    <string name="seasons_count_one">1 season</string>
+    <string name="seasons_count">%1$d seasons</string>
+    <string name="minutes_left_one">1 min left</string>
+    <string name="minutes_left">%1$d min left</string>
 </resources>
