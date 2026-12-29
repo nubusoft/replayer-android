@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright the Replayer authors
+package com.replayer.app.trvl
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
+import android.util.Log
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import androidx.core.util.AtomicFile
+import com.replayer.app.data.Library
+import com.replayer.app.data.Playback
+import com.replayer.app.data.ProviderField
+import com.replayer.app.data.UserPrefs
+import com.replayer.app.data.cleanKey
+import com.replayer.app.data.readable
+import com.replayer.app.debrid.Debrid
+import com.replayer.app.nebula.Boot
+import com.replayer.app.nebula.ConfigImporter
+import com.replayer.app.network.NetworkServer
+import com.replayer.app.network.parseServers
+import com.replayer.app.network.toJson
+import com.replayer.app.reborn.validBase
+import com.replayer.app.themes.ThemeFile
+import com.replayer.app.usenet.UsenetAccount
+import com.replayer.app.usenet.parseAccounts
+import com.replayer.app.usenet.toJson
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+
+/** What can be left out of what trvl hands over, for the person to enter again. */
+enum class Part { ALLDEBRID, TORBOX, TMDB, NEBULA, REBORN, USENET, NETWORK, THEMES }
+
+/** What one of the two apps holds (standard F148). [providers]: catalogs, accounts and servers, each of them. */
+data class Holding(val providers: Int, val list: Int, val watched: Int, val resume: Int) {
+    val any get() = providers + list + watched + resume > 0
+}
+
+/** All of trvl's, checked, and its secrets already sealed with Replayer's key. */
+class Handed internal constructor(val holds: Holding, val missing: Set<Part>, internal val staged: JSONObject) {
+    override fun toString() = "Handed(redacted)"
+}
+
+/** Nothing can be taken. [what] went wrong, in a word or two: never a value, nor an error's own text, which may quote one. */
+class HandoverRefused(val what: String) : Exception(what)
+
+/**
+ * Takes over the data of trvl, the app Replayer replaces (standard F144 to F149). [read] gets and checks everything; [stage] leaves it whole on
+ * the disk, which is the moment it is taken; [apply] puts it in place when the app starts again, before anything reads it.
+ */
+class Handover(private val context: Context) {
+    /** `com.trvl.app`, and a development build's own. */
+    val trvl = "com.trvl.app" + context.packageName.removePrefix("com.replayer.app")
+    private val authority = "$trvl.handover"
+
+    private val staged = AtomicFile(File(context.filesDir, "handover.json"))
+    private fun prefs(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+
+    fun installed() = context.packageManager.run { checkSignatures(context.packageName, trvl) != PackageManager.SIGNATURE_UNKNOWN_PACKAGE }
+
+    /** trvl itself: its package, signed with Replayer's own certificate, and the provider is its own (F144). */
+    private fun genuine() = context.packageManager.checkSignatures(context.packageName, trvl) == PackageManager.SIGNATURE_MATCH &&
+        @Suppress("DEPRECATION") context.packageManager.resolveContentProvider(authority, 0)?.packageName == trvl
+
+    /** What Replayer has now. */
+    fun own(): Holding {
+        val secrets = Playback.secrets
+        return holding(
+            nebula = UserPrefs(prefs("settings")).catalogBoot != null, reborn = secrets.rebornUrl.isNotEmpty(),
+            accounts = Debrid.entries.count(secrets::has) + if (secrets.hasTmdbKey()) 1 else 0,
+            servers = secrets.usenetAccounts.size + secrets.networkServers.size, library = Library(prefs("library").getString("json", null)) {},
+        )
+    }
+
+    private fun holding(nebula: Boolean, reborn: Boolean, accounts: Int, servers: Int, library: Library): Holding {
+        val (list, watched, resume) = library.counts()
+        return Holding(listOf(nebula, reborn).count { it } + accounts + servers, list, watched, resume)
+    }
+
+    /** Everything trvl has, checked. Nothing of Replayer's changes. Blocking. Throws [HandoverRefused]. */
+    fun read(): Handed {
+        if (!genuine()) throw HandoverRefused(trvl)
+        val manifest = json("manifest.json", SMALL)
+        if (manifest.opt("format") != FORMAT) throw HandoverRefused("format ${manifest.opt("format") as? Int ?: "?"}")
+        val settings = settings(json("settings.json", MEDIUM))
+        val secrets = json("secrets.json", MEDIUM)
+        val library = Library(json("library.json", LARGE).toString()) {}
+        val missing = sortedSetOf<Part>()
+        val themes = themes { missing += Part.THEMES }
+
+        val sealed = JSONObject()
+        fun seal(name: String, clear: String) = sealed.put(name, try { Playback.secrets.encrypt(clear) } catch (_: Exception) { throw HandoverRefused("AndroidKeyStore") })
+        /** A secret that trvl has: null, with [part] missing, if trvl couldn't open it or [valid] refuses it. */
+        fun <T : Any> secret(name: String, part: Part, valid: (String) -> T?): T? {
+            if (!secrets.has(name)) return null
+            return (secrets.opt(name) as? String)?.let { runCatching { valid(it) }.getOrNull() }.also { if (it == null) missing += part }
+        }
+        fun key(name: String, part: Part) = secret(name, part) { cleanKey(it).takeIf { k -> k.length in 1..MAX_KEY } }?.also { seal(name, it) }
+        fun <T : Any> servers(name: String, part: Part, most: Int, id: (T) -> String, read: (JSONArray) -> T?, write: (T) -> JSONObject): List<T> {
+            val stored = secret(name, part) { JSONArray(it) } ?: return emptyList()
+            val good = stored.readable(name, id, read).take(most)
+            if (good.size < stored.length()) missing += part
+            if (good.isNotEmpty()) seal(name, JSONArray(good.map(write)).toString())
+            return good
+        }
+
+        val accounts = listOfNotNull(key(Debrid.ALLDEBRID.pref, Part.ALLDEBRID), key(Debrid.TORBOX.pref, Part.TORBOX), key("tmdb_api_key", Part.TMDB)).size
+        val usenet = servers("usenet", Part.USENET, UsenetAccount.MAX_CONNECTIONS, UsenetAccount::id, { parseAccounts(it).single() }) { it.toJson(includePassword = true) }
+        val network = servers("network", Part.NETWORK, NetworkServer.MAX, NetworkServer::id, { parseServers(it).single() }) { it.toJson(includePassword = true) }
+        (secrets.opt("usenetLimit") as? Int)?.let { sealed.put("usenetLimit", it) }
+
+        val catalogs = secret("catalogSettings", Part.REBORN) { JSONObject(it) }
+        val address = catalogs?.optString("url").orEmpty()
+        val reborn = validBase(address)
+        if (address.isNotEmpty() && !reborn) missing += Part.REBORN
+        if (catalogs != null) sealed.put("catalogSettings", catalogs.toString())
+        if (reborn) secret("rebornKey", Part.REBORN) { it.takeIf { k -> k.length in 1..512 && k.all { c -> c in '!'..'~' } } }?.let { seal("rebornKey", it) }
+
+        val boot = settings.opt("catalog_boot")
+        val nebula = boot != null && runCatching { Boot.parse(JSONObject(boot as String)) }.isSuccess
+        if (boot != null && !nebula) { settings.remove("catalog_boot"); missing += Part.NEBULA }
+        if (nebula) {
+            secret(ProviderField.URL.pref, Part.NEBULA) { it.also(ConfigImporter::validateResolverUrl) }?.let { seal(ProviderField.URL.pref, it) }
+            secret(ProviderField.SECRET.pref, Part.NEBULA) { it.takeIf { s -> s.length in 1..4096 } }?.let { seal(ProviderField.SECRET.pref, it) }
+        }
+
+        val all = JSONObject().put("settings", settings).put("secrets", sealed).put("library", library.encode()).put("themes", themes)
+            .put("servers", JSONArray(network.map { it.id })).put("missing", JSONArray(missing.map { it.name }))
+        return Handed(holding(nebula, reborn, accounts, usenet.size + network.size, library), missing, all)
+    }
+
+    /** The settings as they are stored, but for what was only about trvl's own version and its downloaded catalog (F145). */
+    private fun settings(stored: JSONObject) = JSONObject().apply {
+        for (name in stored.keys()) if (name.removePrefix("x_") !in NOT_TAKEN) stored.get(name).let { if (it is String || it is Boolean || it is Int || it is Long) put(name, it) }
+    }
+
+    /** By their file's name. [lost]: one of them isn't a theme. */
+    private fun themes(lost: () -> Unit): JSONObject {
+        val names = asked("themes") {
+            context.contentResolver.query("content://$authority/themes".toUri(), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c -> buildList<String> { while (c.moveToNext() && size < MAX_THEMES) add(c.getString(0)) } }
+        }
+        return JSONObject().apply {
+            for (name in names) runCatching {
+                require(THEME.matches(name))
+                put(name, text("themes/$name", SMALL).also { ThemeFile.read(it, name.removeSuffix(ThemeFile.EXTENSION)) })
+            }.onFailure { lost() }
+        }
+    }
+
+    private fun json(name: String, most: Int): JSONObject = text(name, most).let { try { JSONObject(it) } catch (_: Exception) { throw HandoverRefused(name) } }
+
+    /** One of trvl's files, [most] bytes at most, from its stream. */
+    private fun text(name: String, most: Int): String = asked(name) {
+        val from: Uri = "content://$authority/$name".toUri()
+        context.contentResolver.openFileDescriptor(from, "r")?.let { pipe ->
+            ParcelFileDescriptor.AutoCloseInputStream(pipe).use { stream ->
+                val all = ByteArrayOutputStream()
+                val buffer = ByteArray(16 * 1024)
+                while (true) {
+                    val n = stream.read(buffer)
+                    if (n < 0) break
+                    if (all.size() + n > most) throw IOException()
+                    all.write(buffer, 0, n)
+                }
+                // Whether trvl got to the end, where it can say so.
+                if (pipe.canDetectErrors()) pipe.checkError()
+                all.toByteArray().toString(Charsets.UTF_8)
+            }
+        }
+    }
+
+    private fun <T : Any> asked(what: String, ask: () -> T?): T = try { ask() } catch (_: Exception) { null } ?: throw HandoverRefused(what)
+
+    /** From here on it is taken, whatever happens: [apply] finishes it at the next start. Until this returns, nothing changed. Throws [HandoverRefused]. */
+    fun stage(handed: Handed) {
+        val out = try { staged.startWrite() } catch (_: IOException) { throw HandoverRefused(NO_SPACE) }
+        try {
+            out.write(handed.staged.toString().toByteArray())
+            staged.finishWrite(out)
+        } catch (_: IOException) {
+            staged.failWrite(out)
+            throw HandoverRefused(NO_SPACE)
+        }
+        // finishWrite only logs when it fails.
+        if (runCatching { JSONObject(staged.readFully().toString(Charsets.UTF_8)) }.isFailure) { staged.delete(); throw HandoverRefused(NO_SPACE) }
+    }
+
+    /** At start, before anything is read: what was staged takes the place of Replayer's own. Cut short, it is done again at the next one. */
+    fun apply() {
+        if (!staged.baseFile.exists()) return
+        val all = try { JSONObject(staged.readFully().toString(Charsets.UTF_8)) } catch (_: Exception) { return staged.delete() }
+        try {
+            replace(prefs("settings"), all.getJSONObject("settings"))
+            replace(prefs("secrets"), all.getJSONObject("secrets"))
+            replace(prefs("library"), JSONObject().put("json", all.getString("library")))
+            // A folder goes with its server (F139), and trvl's may not have come.
+            UserPrefs(prefs("settings")).keepServers(all.getJSONArray("servers").texts().toSet())
+            val dir = File(context.filesDir, "themes").apply { mkdirs() }
+            dir.listFiles().orEmpty().forEach { it.delete() }
+            val themes = all.getJSONObject("themes")
+            for (name in themes.keys()) File(dir, name).writeText(themes.getString(name))
+            // Read from the catalogs and the servers that were here before: it is all fetched again.
+            context.filesDir.listFiles().orEmpty().filter { it.name == "pack" || it.name.startsWith("nebula.sqlite") || it.name.startsWith("network.sqlite") }.forEach { it.deleteRecursively() }
+            replace(prefs("links"), JSONObject())
+            replace(prefs(RESULT), JSONObject().put(MISSING, all.getJSONArray("missing").texts().joinToString(",")))
+            staged.delete()
+        } catch (e: Exception) {
+            Log.w("replayer.handover", "not finished: ${e.javaClass.simpleName}")
+        }
+    }
+
+    private fun replace(stored: SharedPreferences, with: JSONObject) {
+        val change = stored.edit().clear()
+        for (name in with.keys()) when (val v = with.get(name)) {
+            is String -> change.putString(name, v); is Boolean -> change.putBoolean(name, v); is Int -> change.putInt(name, v); is Long -> change.putLong(name, v)
+        }
+        if (!change.commit()) throw IOException()
+    }
+
+    /** What was missing of what was taken, until the person has been told; null if there is nothing to tell. */
+    fun result(): Set<Part>? = prefs(RESULT).getString(MISSING, null)?.let { names -> Part.entries.filterTo(LinkedHashSet()) { it.name in names.split(',') } }
+    fun told() = prefs(RESULT).edit { clear() }
+
+    private fun JSONArray.texts() = List(length()) { getString(it) }
+
+    private companion object {
+        const val FORMAT = 1
+        const val SMALL = 256 * 1024
+        const val MEDIUM = 2 * 1024 * 1024
+        const val LARGE = 32 * 1024 * 1024
+        const val MAX_KEY = 2048
+        const val MAX_THEMES = 100
+        const val RESULT = "handover"
+        const val MISSING = "missing"
+        const val NO_SPACE = "handover.json"
+        val THEME = Regex("""imported-[0-9a-f-]{36}\.tokens\.json""")
+        val NOT_TAKEN = setOf("update_found", "update_declined", "update_reopen", "catalog_updated", "catalog_titles", "catalog_failure")
+    }
+}

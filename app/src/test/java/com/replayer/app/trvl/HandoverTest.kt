@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright the Replayer authors
+package com.replayer.app.trvl
+
+import android.app.Application
+import android.content.Context
+import androidx.core.content.edit
+import androidx.test.core.app.ApplicationProvider
+import com.replayer.app.catalog.MediaType
+import com.replayer.app.catalog.Quality
+import com.replayer.app.catalog.TitleCard
+import com.replayer.app.catalog.TrackCombo
+import com.replayer.app.data.Library
+import com.replayer.app.data.Playback
+import com.replayer.app.data.ProviderField
+import com.replayer.app.data.ResumePoint
+import com.replayer.app.data.Secrets
+import com.replayer.app.data.TestKeyStore
+import com.replayer.app.data.UserPrefs
+import com.replayer.app.debrid.Debrid
+import com.replayer.app.player.Opening
+import com.replayer.app.themes.ThemeFile
+import com.replayer.app.trvl.FakeTrvl.Companion.later
+import com.replayer.app.trvl.FakeTrvl.Companion.released
+import com.replayer.app.ui.InterfaceMode
+import com.replayer.app.ui.importedThemes
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
+import java.io.File
+
+/** F144 to F149 */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [36])
+class HandoverTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val handover = Handover(context)
+    private val trvl = FakeTrvl(context)
+
+    private fun stored(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+    private fun prefs() = UserPrefs(stored("settings"))
+    private fun library() = Library(stored("library").getString("json", null)) {}
+    private fun everything() = listOf("settings", "secrets", "library", "links", "handover").associateWith { stored(it).all } + ("files" to context.filesDir.walk().filter { it.isFile }.associate { it.path to it.readText() })
+    private fun refused() = assertThrows(HandoverRefused::class.java) { handover.read() }.what
+    private fun card(id: Long, type: MediaType) = TitleCard(titleId = 0, tmdbId = id, type = type, title = "t", year = null, posterPath = null, backdropPath = null, rating = null, best = Quality.ofRank(0), hasHdr = false)
+
+    /** Taken, and the app started again. */
+    private fun take(handed: Handed = handover.read()) = handed.also {
+        handover.stage(it)
+        handover.apply()
+        Playback.secrets = Secrets(stored("secrets"))
+    }
+
+    @Before fun start() {
+        TestKeyStore.install()
+        Playback.secrets = Secrets(stored("secrets"))
+    }
+
+    @After fun end() { importedThemes.value = emptyList() }
+
+    /** Replayer with some of everything of its own. */
+    private fun filled() {
+        prefs().volumeBoost = 125
+        Playback.secrets.setKey(Debrid.TORBOX, "own-key")
+        stored("library").edit(commit = true) { putString("json", """{"watched": {"m:1": "2026-12-01T20:00:00Z"}}""") }
+        File(context.filesDir, "themes").mkdirs()
+        File(context.filesDir, "themes/imported-own.tokens.json").writeText("own")
+        listOf("nebula.sqlite", "nebula.sqlite-wal", "network.sqlite").forEach { File(context.filesDir, it).writeText("old") }
+    }
+
+    @Test fun `the released trvl's data is here after the start, under today's names`() {
+        trvl.released().install()
+        filled()
+        val handed = take()
+        assertEquals(emptySet<Part>() to emptySet<Part>(), handed.missing to handover.result())
+        assertEquals(Holding(providers = 6, list = 1, watched = 2, resume = 2), handed.holds)
+        assertEquals("the same said of it once it is Replayer's", handed.holds, handover.own())
+        prefs().run {
+            assertEquals(listOf(InterfaceMode.TV, false, 150, Quality.FHD, true, 130), listOf(interfaceMode, updateCheck, volumeBoost, maxQuality, catalogNotice, subtitleStyle.size))
+            assertEquals(TrackCombo.defaults("en"), trackCombos)
+            assertEquals("0123456789abcdef", catalogBoot?.fingerprint)
+            assertNull("trvl's own versions", updateFound ?: updateDeclined)
+        }
+        assertFalse(stored("settings").all.keys.any { "update_found" in it || "update_declined" in it || "audio_language" == it })
+        Playback.secrets.run {
+            assertEquals(listOf("ad-key-made-up", "tb-key-made-up", "tmdb-key-made-up"), listOf(key(Debrid.ALLDEBRID), key(Debrid.TORBOX), tmdbKey()))
+            assertEquals(listOf("https://resolver.example.org/r", "resolver-secret"), ProviderField.entries.map(::provider))
+            assertEquals("news.example.org" to "news-password", usenetAccounts.single().run { host to password })
+            assertEquals(listOf("https://reborn.example.org", true, true, 30), listOf(rebornUrl, rebornEnabled, nebulaEnabled, usenetLimit))
+            assertTrue(reborn() != null)
+        }
+        library().run {
+            assertEquals(ResumePoint(600_000, 9_000_000), resumePoint("m:19995"))
+            assertEquals(setOf(1 to 1), watchedEpisodes(card(1399, MediaType.SERIES)))
+            assertEquals(2, watching().size)
+            assertEquals(Triple("1:2", "off", true), tracksFor("nebula://1/2")?.run { Triple(audio, subtitle, old) })
+            assertEquals(true, seriesTracksFor(card(1399, MediaType.SERIES))?.subtitleOff)
+            assertEquals(true, softwareAudioFor(card(19995, MediaType.MOVIE), "nebula://1/2"))
+        }
+        assertEquals("only trvl's theme", listOf(FakeTrvl.THEME + ThemeFile.EXTENSION), File(context.filesDir, "themes").list()!!.toList())
+        assertEquals("what was downloaded for the data before", emptyList<String>(), context.filesDir.list()!!.filter { "sqlite" in it || it.startsWith("handover") })
+        handover.told()
+        assertNull(handover.result())
+    }
+
+    @Test fun `the later trvl's data is here as it was`() {
+        trvl.later().install()
+        assertEquals(Holding(providers = 7, list = 1, watched = 2, resume = 2), take().holds)
+        prefs().run {
+            assertEquals(listOf(InterfaceMode.TV, Opening.of("cinema"), false, false), listOf(interfaceMode, opening, updateCheck, networkTitles))
+            assertEquals(listOf(FakeTrvl.NAS), networkFavourites.map { it.server })
+            assertEquals("the catalog is due", 0L, catalogUpdated)
+            assertNull(updateReopen)
+        }
+        assertEquals("nas.example.org" to "nas-password", Playback.secrets.networkServers.single().run { host to password })
+        assertEquals(1.25f, library().seriesTracksFor(card(1399, MediaType.SERIES))?.speed)
+        assertEquals("1" to false, library().tracksFor("nebula://1/2")?.run { audio to old })
+    }
+
+    @Test fun `only trvl signed with Replayer's certificate is asked`() {
+        trvl.released()
+        assertEquals("not there", trvl.name, refused())
+        assertFalse(handover.installed())
+        trvl.install(FakeTrvl.THEIRS)
+        assertTrue(handover.installed())
+        assertEquals("another's", trvl.name to 0, refused() to trvl.asked)
+        trvl.install()
+        assertEquals(6, handover.read().holds.providers)
+    }
+
+    @Test fun `a format of a later trvl is refused`() {
+        trvl.released().install()
+        for ((manifest, said) in listOf("""{"format": 2}""" to "format 2", """{"format": "1"}""" to "format ?", "{}" to "format ?")) {
+            trvl.files["manifest.json"] = manifest
+            assertEquals(said, refused())
+        }
+    }
+
+    @Test fun `what can't be read whole changes nothing`() {
+        trvl.released().install()
+        filled()
+        val before = everything()
+        for (name in listOf("manifest.json", "settings.json", "secrets.json", "library.json")) {
+            val good = trvl.files.getValue(name)
+            for (bad in listOf(null, "", good.dropLast(1), "[]", "x".repeat(40 shl 20))) {
+                if (bad == null) trvl.files.remove(name) else trvl.files[name] = bad
+                assertEquals(name, refused())
+            }
+            trvl.files[name] = good
+        }
+        handover.read()
+        assertEquals("reading isn't taking", before, everything())
+        handover.apply()
+        assertEquals("nor is starting", before, everything())
+    }
+
+    @Test fun `a taking cut short while it was written is none, and one cut short while applied is finished`() {
+        trvl.released().install()
+        filled()
+        val before = everything()
+        val file = File(context.filesDir, "handover.json")
+        handover.stage(handover.read())
+        val whole = file.readText()
+        file.writeText(whole.dropLast(10))
+        handover.apply()
+        assertEquals(before, everything())
+        // As if the app had died after the first of them.
+        stored("settings").edit(commit = true) { clear() }
+        file.writeText(whole)
+        handover.apply()
+        assertEquals(150, prefs().volumeBoost)
+        assertTrue(Secrets(stored("secrets")).has(Debrid.ALLDEBRID))
+    }
+
+    @Test fun `what trvl couldn't open, or isn't valid, is left out and named`() {
+        trvl.later().install()
+        val whole = trvl.files.getValue("secrets.json")
+        val parts = mapOf(
+            "alldebrid.key" to Part.ALLDEBRID, "torbox.key" to Part.TORBOX, "tmdb_api_key" to Part.TMDB, "rebornKey" to Part.REBORN, "usenet" to Part.USENET, "network" to Part.NETWORK,
+            "provider_url" to Part.NEBULA, "provider_secret" to Part.NEBULA,
+        )
+        for ((name, part) in parts) for (bad in listOf(JSONObject.NULL, "", 5)) {
+            trvl.files["secrets.json"] = JSONObject(whole).put(name, bad).toString()
+            val handed = handover.read()
+            assertEquals("$name $bad", setOf(part), handed.missing)
+        }
+        trvl.files["secrets.json"] = JSONObject().apply { parts.keys.forEach { put(it, JSONObject.NULL) } }.toString()
+        trvl.files["themes/${FakeTrvl.THEME}${ThemeFile.EXTENSION}"] = "no theme"
+        take()
+        assertEquals("Reborn has no address there", Part.entries.toSet() - Part.REBORN, handover.result())
+        assertEquals("a folder goes with its server", 0, prefs().networkFavourites.size)
+        assertEquals("the rest came", 150 to 2, prefs().volumeBoost to library().counts().second)
+    }
+
+    @Test fun `one server that can't be read leaves the others`() {
+        trvl.released().install()
+        val secrets = JSONObject(trvl.files.getValue("secrets.json"))
+        trvl.files["secrets.json"] = secrets.put("usenet", JSONArray(secrets.getString("usenet")).put(JSONObject().put("host", "nas.example.org")).toString()).toString()
+        assertEquals(setOf(Part.USENET), take().missing)
+        assertEquals(1, Playback.secrets.usenetAccounts.size)
+    }
+
+    @Test fun `a catalog that isn't one is named, and its secrets stay behind`() {
+        trvl.released().install()
+        trvl.files["settings.json"] = """{"catalog_boot": "{}", "volume_boost": 150}"""
+        assertEquals(setOf(Part.NEBULA), take().missing)
+        assertNull(Playback.secrets.provider(ProviderField.URL))
+    }
+
+    @Test fun `a file's name can't leave the folder of themes`() {
+        trvl.released().install()
+        trvl.files["themes/../${FakeTrvl.THEME}${ThemeFile.EXTENSION}"] = trvl.files.getValue("themes/${FakeTrvl.THEME}${ThemeFile.EXTENSION}")
+        assertEquals(setOf(Part.THEMES), take().missing)
+        assertEquals(1, File(context.filesDir, "themes").list()!!.size)
+    }
+
+    @Test fun `settings alone aren't data, and each of the others is`() {
+        fun any(change: () -> Unit): Boolean {
+            listOf("settings", "secrets", "library").forEach { stored(it).edit(commit = true) { clear() } }
+            Playback.secrets = Secrets(stored("secrets"))
+            change()
+            return handover.own().any
+        }
+        assertFalse(any { prefs().run { volumeBoost = 150; catalogNotice = true } })
+        fun library(json: String) = stored("library").edit(commit = true) { putString("json", json) }
+        assertFalse(any { library("""{"tracks": {"a": {"audio": 1, "updated": "2026-12-01T20:00:00Z"}}}""") })
+        assertTrue(any { library("""{"watched": {"m:1": "2026-12-01T20:00:00Z"}}""") })
+        assertTrue(any { library("""{"resume": {"m:1": {"position": 60000, "duration": 1, "updated": "2026-12-01T20:00:00Z"}}}""") })
+        assertTrue(any { library("""{"myList": [{"card": {"tmdbId": 1, "type": "movie", "title": "t"}, "added": "2026-12-01T20:00:00Z"}]}""") })
+        assertTrue(any { Playback.secrets.setKey(Debrid.TORBOX, "k") })
+        assertTrue(any { Playback.secrets.setTmdbKey("k") })
+        assertTrue(any { Playback.secrets.setCatalogs("https://reborn.example.org", "k", enabled = false, nebula = false) })
+    }
+
+    @Test fun `no secret is in a log, an error or a file`() {
+        fun clean(where: String, text: String) = assertEquals(where, emptyList<String>(), FakeTrvl.SECRETS.filter { it in text })
+        trvl.later().install()
+        ShadowLog.clear()
+        val good = trvl.files.getValue("secrets.json")
+        trvl.files["secrets.json"] = good.dropLast(1)
+        val e = assertThrows(HandoverRefused::class.java) { handover.read() }
+        clean("the error", e.stackTraceToString())
+        trvl.files["secrets.json"] = JSONObject(good).put("usenet", "[\"news-password\"]").put("network", "nas-password").put("alldebrid.key", JSONArray(listOf("ad-key-made-up"))).toString()
+        clean("what is left out", handover.read().run { "$this $missing $holds" })
+        trvl.files["secrets.json"] = good
+        val handed = handover.read()
+        handover.stage(handed)
+        clean("what is staged", File(context.filesDir, "handover.json").readText())
+        handover.apply()
+        clean("what is stored", everything().toString())
+        clean("the log", ShadowLog.getLogs().joinToString("\n") { "${it.tag} ${it.msg} ${it.throwable?.stackTraceToString()}" })
+    }
+}

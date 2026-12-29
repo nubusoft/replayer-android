@@ -120,6 +120,9 @@ class Library(json: String?, private val persist: (String) -> Unit) {
     @Synchronized fun resumePoint(key: String): ResumePoint? = resume[key]?.first?.takeIf { it.positionMs > 0 }
     @Synchronized fun isWatched(key: String) = key in watched
 
+    /** Titles in My List, watched marks and resume points. */
+    @Synchronized fun counts() = Triple(myList.size, watched.size, resume.size)
+
     /** Watched episodes of one series, for the season view. */
     @Synchronized fun watchedEpisodes(series: TitleCard): Set<Pair<Int, Int>> = watched.keys
         .filter { it.startsWith(seriesPrefix(series)) }

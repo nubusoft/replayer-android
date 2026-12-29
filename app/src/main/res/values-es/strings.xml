@@ -637,4 +637,13 @@
     <string name="provider_invalid">La dirección o la clave no son correctas.</string>
     <string name="catalog_unreadable">No se ha podido leer el catálogo.</string>
     <string name="provider_no_link">El proveedor no ha dado un enlace. Inténtalo otra vez.</string>
+    <string name="import_title">Traer tus datos de trvl</string>
+    <string name="import_question">Replayer ya tiene datos. ¿Cuáles quieres conservar?</string>
+    <string name="import_use_trvl">Usar los de trvl</string>
+    <string name="import_keep">Conservar los de Replayer</string>
+    <string name="import_counts">%1$s: %2$d proveedores · %3$d en la lista · %4$d vistos</string>
+    <string name="import_done">Tus datos de trvl ya están en Replayer.</string>
+    <string name="import_missing">No se pudo traer: %1$s. Escríbelo otra vez en Ajustes.</string>
+    <string name="import_failed">No se pudieron traer tus datos de trvl: %1$s</string>
+    <string name="import_uninstall">Desinstalar trvl</string>
 </resources>

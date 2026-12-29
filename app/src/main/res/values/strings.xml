@@ -639,4 +639,13 @@
     <string name="provider_invalid">The address or the key isn\'t right.</string>
     <string name="catalog_unreadable">The catalog couldn\'t be read.</string>
     <string name="provider_no_link">The provider gave no link. Try again.</string>
+    <string name="import_title">Bring your data from trvl</string>
+    <string name="import_question">Replayer already has data. Which do you want to keep?</string>
+    <string name="import_use_trvl">Use trvl\'s</string>
+    <string name="import_keep">Keep Replayer\'s</string>
+    <string name="import_counts">%1$s: %2$d providers · %3$d on the list · %4$d watched</string>
+    <string name="import_done">Your trvl data is now in Replayer.</string>
+    <string name="import_missing">Couldn\'t bring: %1$s. Enter it again in Settings.</string>
+    <string name="import_failed">Couldn\'t bring your data from trvl: %1$s</string>
+    <string name="import_uninstall">Uninstall trvl</string>
 </resources>

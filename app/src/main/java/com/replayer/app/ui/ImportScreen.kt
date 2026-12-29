@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright the Replayer authors
+package com.replayer.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
+import com.replayer.app.R
+import com.replayer.app.debrid.Debrid
+import com.replayer.app.trvl.Holding
+import com.replayer.app.trvl.ImportStep
+import com.replayer.app.trvl.Part
+
+/** Moving from trvl (standard F144 to F149): reading it, the question if Replayer has data too, and what came of it. */
+@Composable
+fun ImportScreen(step: ImportStep, onTake: () -> Unit, onRetry: () -> Unit, onUninstall: () -> Unit, onClose: () -> Unit) {
+    Surface(Modifier.fillMaxSize(), color = Tokens.background, contentColor = Tokens.textPrimary) {
+        if (step == ImportStep.Working) return@Surface LoadingView(stringResource(R.string.import_title))
+        Box(Modifier.fillMaxSize().safeDrawingPadding().tvOverscan().padding(Tokens.s2), contentAlignment = Alignment.Center) {
+            Column(Modifier.widthIn(max = Specs.Dialog.maxWidth).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
+                Text(stringResource(R.string.import_title), style = MaterialTheme.typography.titleLarge)
+                // Another page, another first button.
+                val first = remember(step) { FocusRequester() }
+                when (step) {
+                    ImportStep.Working -> Unit
+                    is ImportStep.Asking -> {
+                        Text(stringResource(R.string.import_question))
+                        Text(counts("trvl", step.trvl), color = Tokens.textSecondary)
+                        Text(counts(APP_NAME, step.own), color = Tokens.textSecondary)
+                        // The focus on what loses nothing.
+                        Buttons {
+                            TvButton(onTake) { Text(stringResource(R.string.import_use_trvl)) }
+                            TvOutlinedButton(onClose, Modifier.focusRequester(first)) { Text(stringResource(R.string.import_keep)) }
+                        }
+                    }
+                    is ImportStep.Failed -> {
+                        Text(stringResource(R.string.import_failed, step.what))
+                        Buttons {
+                            TvButton(onRetry, Modifier.focusRequester(first)) { Text(stringResource(R.string.retry)) }
+                            TvOutlinedButton(onClose) { Text(stringResource(R.string.close)) }
+                        }
+                    }
+                    is ImportStep.Done -> {
+                        Text(stringResource(R.string.import_done))
+                        if (step.missing.isNotEmpty()) Text(stringResource(R.string.import_missing, step.missing.map { it.label() }.joinToString(", ")), color = Tokens.danger)
+                        Buttons {
+                            if (step.trvlInstalled) TvButton(onUninstall, Modifier.focusRequester(first)) { Text(stringResource(R.string.import_uninstall)) }
+                            TvOutlinedButton(onClose, if (step.trvlInstalled) Modifier else Modifier.focusRequester(first)) { Text(stringResource(R.string.close)) }
+                        }
+                    }
+                }
+                key(step) { FocusOnce(first, true) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Buttons(content: @Composable () -> Unit) =
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s1), verticalArrangement = Arrangement.spacedBy(Tokens.s1)) { content() }
+
+@Composable
+private fun counts(app: String, of: Holding) = stringResource(R.string.import_counts, app, of.providers, of.list, of.watched)
+
+@Composable
+private fun Part.label(): String = when (this) {
+    Part.ALLDEBRID -> Debrid.ALLDEBRID.label
+    Part.TORBOX -> Debrid.TORBOX.label
+    Part.TMDB -> stringResource(R.string.tmdb)
+    Part.NEBULA -> "Nebula"
+    Part.REBORN -> "Reborn"
+    Part.USENET -> "Usenet"
+    Part.NETWORK -> stringResource(R.string.network_servers)
+    Part.THEMES -> stringResource(R.string.theme_file)
+}

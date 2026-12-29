@@ -176,7 +176,7 @@ object ConfigImporter {
         return url
     }
 
-    private fun validateResolverUrl(value: String) {
+    internal fun validateResolverUrl(value: String) {
         val uri = try {
             URI(value)
         } catch (e: Exception) {

@@ -21,6 +21,8 @@ import com.replayer.app.ui.App
 import com.replayer.app.ui.HeldKeys
 import com.replayer.app.ui.ReplayerTheme
 import com.replayer.app.ui.appTheme
+import com.replayer.app.trvl.Handover
+import com.replayer.app.trvl.ImportActivity
 import com.replayer.app.ui.opens
 import com.replayer.app.work.HomeRows
 import com.replayer.app.work.TitleRef
@@ -50,6 +52,8 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) requested.value = HomeRows.requested(intent)
         val opening = opens(again = opened || savedInstanceState != null, asked = requested.value != null)
         opened = true
+        // What came from trvl, if the app closed before saying it.
+        if (Handover(this).result() != null) startActivity(Intent(this, ImportActivity::class.java))
         setContent {
             val light = appTheme.value.light
             SideEffect { WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light } }

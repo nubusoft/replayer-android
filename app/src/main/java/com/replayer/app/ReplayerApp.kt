@@ -45,6 +45,7 @@ class ReplayerApp : Application() {
     override fun onCreate() {
         super.onCreate()
         com.replayer.app.data.CrashLog.install(this)
+        com.replayer.app.trvl.Handover(this).apply()
         userPrefs = com.replayer.app.data.UserPrefs(getSharedPreferences("settings", MODE_PRIVATE)) { com.replayer.app.data.appLanguage(this) }
         com.replayer.app.ui.interfaceMode.value = userPrefs.interfaceMode
         com.replayer.app.ui.textSize.intValue = userPrefs.textSize
