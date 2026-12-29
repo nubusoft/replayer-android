@@ -233,6 +233,7 @@ class ImportActivityTest {
         trvl.install()
         openHere()
         focused(R.string.import_title)
+        assertEquals(true, shown(text(R.string.import_offer)))
         assertEquals(0 to 0, restarted to trvl.asked)
         press(R.string.import_title)
         until { restarted == 1 }

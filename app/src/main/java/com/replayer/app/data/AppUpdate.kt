@@ -32,7 +32,7 @@ data class AppRelease(val version: String, val notes: String, val url: String, v
             json.optString("version"), json.optString("notes"), json.optString("url"), json.optLong("size"), json.optString("sha256"),
         ).takeIf {
             VERSION.matches(it.version) && Releases.SHA256.matches(it.sha256) && it.size in 1..Releases.MAX_APK_BYTES &&
-                it.url == releases.address("v${it.version}", "replayer-${it.version}.apk")
+                it.url == releases.file("v${it.version}", "replayer-${it.version}.apk")
         }
 
         /** The notes are Markdown: only its bold and lists are used, and how to install by hand is no news here. */
@@ -64,9 +64,20 @@ class Reopener : BroadcastReceiver() {
  * Updates from Replayer's own releases: looked for each time the app opens, installed only when the user says so. Android itself refuses
  * an APK that isn't signed like the installed one, so this is off in debug and perf builds ([enabled]).
  */
-class AppUpdates(private val context: Context, private val prefs: UserPrefs, private val scope: CoroutineScope, private val releases: Releases = Releases(REPLAYER_REPO)) {
+class AppUpdates(private val context: Context, private val prefs: UserPrefs, private val scope: CoroutineScope, private val official: Releases = Releases(REPLAYER_REPO)) {
     /** The version being offered on screen, over any screen but the player. */
     val offered = mutableStateOf<AppRelease?>(null)
+
+    private val releases get() = prefs.updateSource?.let { Releases(it) } ?: official
+
+    /** Where to look from now on; null: the official one. What was found or turned down was another's. */
+    fun lookIn(repo: String?) {
+        if (repo == prefs.updateSource) return
+        prefs.updateSource = repo
+        prefs.updateFound = null
+        prefs.updateDeclined = null
+        offered.value = null
+    }
 
     private fun found(): AppRelease? = prefs.updateFound?.let { runCatching { AppRelease.stored(JSONObject(it), releases) }.getOrNull() }
         ?.takeIf { it.newerThan(BuildConfig.VERSION_NAME) }

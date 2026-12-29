@@ -197,6 +197,11 @@ class UserPrefs(private val sp: SharedPreferences, private val language: () -> S
         get() = yes("x_update_check", true)
         set(v) = put { putBoolean("x_update_check", v) }
 
+    /** The repository to look in instead of the app's own (standard B810). */
+    var updateSource: String?
+        get() = text("update_source")?.let(Releases::address)
+        set(v) = put { putString("update_source", v) }
+
     var updateFound: String?
         get() = text("x_update_found")
         set(v) = put { putString("x_update_found", v) }

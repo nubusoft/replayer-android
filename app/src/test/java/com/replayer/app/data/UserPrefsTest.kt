@@ -194,6 +194,10 @@ class UserPrefsTest {
     }
 
     /** F42 */
+    @Test fun `a repository that isn't one reads as the official one`() =
+        defaults("update_source", null, "", "http://git.example.org/me/replayer", "https://me:word@git.example.org/me/replayer") { updateSource }
+
+    /** F42 */
     @Test fun `a number outside its values reads as its default`() {
         defaults("volume_boost", 100, 0, 110, 200) { volumeBoost }
         defaults("text_size", 100, 0, 90, 150) { textSize }

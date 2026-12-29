@@ -469,6 +469,10 @@
     <string name="update_downloading">Descargando…</string>
     <string name="update_installing">Instalando…</string>
     <string name="update_failed">No se pudo actualizar: %1$s</string>
+    <string name="update_source">Repositorio de versiones</string>
+    <string name="update_source_help">Dirección https de un repositorio de Forgejo, Gitea o GitHub con las versiones de Replayer. Vacío: el oficial.</string>
+    <string name="update_source_warning">Quien controle ese repositorio decide qué se instala.</string>
+    <string name="update_no_sums">No se pudo comprobar la descarga: la versión no trae su SHA256SUMS.</string>
     <string name="info_decoded">Decodificado</string>
     <string name="info_level">Nivel de sonido</string>
     <string name="info_level_value">%1$d dB (pico)</string>
@@ -651,7 +655,9 @@
     <string name="import_why_unreadable">No se pudieron leer los datos de trvl.</string>
     <string name="import_why_space">No queda espacio en el dispositivo.</string>
     <string name="import_needs_update">Para traer tus datos hay que actualizar trvl una última vez. Android te pedirá permiso.</string>
+    <string name="import_offer">trvl está en este dispositivo. Replayer puede traer todo lo que tienes en él.</string>
     <string name="import_update">Actualizar trvl y traer mis datos</string>
     <string name="import_why_download">La descarga ha fallado. Comprueba la conexión y prueba otra vez.</string>
+    <string name="import_why_not_trvl">Lo descargado no es una versión más nueva de trvl.</string>
     <string name="import_why_declined">No se ha aceptado la actualización de trvl, o Android no la permite.</string>
 </resources>

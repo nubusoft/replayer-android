@@ -605,6 +605,10 @@ object RemotePage {
 
           if (doc.app.updateCheck !== undefined) put(${js(R.string.update_section)}, card(${js(R.string.update_section)}, ${js(R.string.update_check_help)},
             check(${js(R.string.update_check)}, doc.app.updateCheck, v => save({app: {updateCheck: v}})),
+            ...about(${js(R.string.update_source)}, ${js(R.string.update_source_help)}),
+            input('updateSource', doc.app.updateSource, {placeholder: 'https://…', inputMode: 'url', autocapitalize: 'none', ariaLabel: ${js(R.string.update_source)}}),
+            el('p', {className: 'hint'}, ${js(R.string.update_source_warning)}),
+            el('button', {onclick: () => save({app: {updateSource: document.getElementById('updateSource').value}}, ['updateSource'])}, ${js(R.string.save)}),
           ));
 
           if (groups[section]) {

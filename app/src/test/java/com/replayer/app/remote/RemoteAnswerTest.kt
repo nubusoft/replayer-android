@@ -58,6 +58,7 @@ class RemoteAnswerTest {
         fun set(name: String, value: Any) = ReplayerApp::class.java.getDeclaredField(name).apply { isAccessible = true }.set(app, value)
         val prefs = UserPrefs(context.getSharedPreferences("settings-test", Context.MODE_PRIVATE))
         set("userPrefs", prefs)
+        set("updates", com.replayer.app.data.AppUpdates(context, prefs, MainScope()))
         set("themes", ThemeStore(context, prefs, File(context.cacheDir, "themes-test")))
         set("catalog", CatalogStore(context.filesDir, "test", MainScope()))
         Kept.init(context.cacheDir) { 1L shl 30 }
@@ -98,6 +99,14 @@ class RemoteAnswerTest {
         assertEquals(200 to "", send("""{"tmdb": {"key": ""}, "catalog": {"refresh": false}}"""))
     }
 
+    /** B810 */
+    @Test fun `another repository to look in is kept, and none is the official one`() {
+        assertEquals(200 to "", send("""{"app": {"updateSource": "https://git.example.org/me/replayer/"}}"""))
+        assertEquals("https://git.example.org/me/replayer", app.userPrefs.updateSource)
+        assertEquals(200 to "", send("""{"app": {"updateSource": ""}}"""))
+        assertEquals(null, app.userPrefs.updateSource)
+    }
+
     /** B485b, F28 */
     @Test fun `the text size is one of its four`() {
         for (bad in listOf("90", "\"115\"", "null", "115.5")) assertEquals(bad, 400 to "Invalid field: app.textSize", send("""{"app": {"textSize": $bad}}"""))
@@ -113,6 +122,8 @@ class RemoteAnswerTest {
     @Test fun `a refusal says why in the app's language`() {
         for ((body, why) in listOf(
             "{" to "La solicitud no es JSON válido",
+            """{"app": {"updateSource": "http://git.example.org/me/replayer"}}""" to "Campo no válido: app.updateSource",
+            """{"app": {"updateSource": null}}""" to "Campo no válido: app.updateSource",
             """{"app": 1}""" to "app debe ser un objeto",
             """{"app": {"diskLimit": 1}}""" to "Campo no válido: app.diskLimit",
             """{"check": {"service": "TMDB"}}""" to "No hay ninguna clave guardada",

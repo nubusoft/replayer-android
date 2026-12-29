@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -363,6 +364,27 @@ class NetworkSettingsTest {
             fun top(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
             assertTrue(top("Nebula") < top("Updated today") && top("Updated today") < top(why) && top(why) < top("Reborn"))
         } finally { catalog.current?.close() }
+    }
+
+    /** B810 */
+    @Test fun `only a repository's address can be saved as the place to look for versions`() {
+        val updates = com.replayer.app.data.AppUpdates(ApplicationProvider.getApplicationContext(), prefs, kotlinx.coroutines.MainScope())
+        show { UpdateSection(updates) }
+        waitFor("Whoever controls that repository decides what gets installed.")
+        val field = rule.onNode(androidx.compose.ui.test.hasSetTextAction())
+        fun type(text: String) = field.performTextReplacement(text)
+        val save = rule.onNode(hasText("Save"))
+        save.assertIsNotEnabled()
+        type("http://git.example.org/me/replayer")
+        save.assertIsNotEnabled()
+        type("https://git.example.org/me/replayer")
+        press("Save")
+        rule.waitForIdle()
+        assertEquals("https://git.example.org/me/replayer", prefs.updateSource)
+        type("")
+        press("Save")
+        rule.waitForIdle()
+        assertEquals(null, prefs.updateSource)
     }
 
     /** B490 */

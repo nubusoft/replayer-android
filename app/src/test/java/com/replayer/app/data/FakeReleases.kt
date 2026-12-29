@@ -22,8 +22,11 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A Forgejo of the test's own with one release, [tag], of the repository [name], over TLS: its answers are as version 15 gives them. [stop] it at the end. */
-class FakeForgejo(private val name: String, private val tag: String) : NanoHTTPD("localhost", 0) {
+/**
+ * A Forgejo of the test's own with one release, [tag], of the repository [name], over TLS: its answers are as version 15 gives them. Or a [github]:
+ * its API elsewhere, and its files after a redirection. [stop] it at the end.
+ */
+class FakeReleases(private val name: String, private val tag: String, private val github: Boolean = false) : NanoHTTPD("localhost", 0) {
     private val trusting: javax.net.ssl.SSLSocketFactory = HttpsURLConnection.getDefaultSSLSocketFactory()
     val files = linkedMapOf<String, ByteArray>()
     /** The file `SHA256SUMS`; null: the release has none. */
@@ -32,7 +35,8 @@ class FakeForgejo(private val name: String, private val tag: String) : NanoHTTPD
     var release: JSONObject.() -> Unit = {}
     var answer: () -> String? = { json().toString() }
     val repo get() = "https://localhost:$listeningPort/Hammr7/$name"
-    val releases by lazy { Releases(repo) }
+    private val api = if (github) "/repos/Hammr7/$name" else "/api/v1/repos/Hammr7/$name"
+    val releases by lazy { if (github) Releases(repo, "https://localhost:$listeningPort$api") else Releases(repo) }
 
     fun json(): JSONObject {
         val sizes = files.mapValues { it.value.size } + (sums?.let { mapOf("SHA256SUMS" to it().length) } ?: emptyMap())
@@ -46,9 +50,12 @@ class FakeForgejo(private val name: String, private val tag: String) : NanoHTTPD
     }
 
     override fun serve(session: IHTTPSession): Response {
-        val file = session.uri.removePrefix("/Hammr7/$name/releases/download/$tag/")
+        val page = "/Hammr7/$name/releases/download/$tag/"
+        if (github && session.uri.startsWith(page)) return newFixedLengthResponse(Response.Status.REDIRECT, "text/plain", "")
+            .apply { addHeader("Location", "https://localhost:$listeningPort/objects/${session.uri.removePrefix(page)}?signed=1") }
+        val file = session.uri.removePrefix(if (github) "/objects/" else page)
         val bytes = when {
-            session.uri == "/api/v1/repos/Hammr7/$name/releases/latest" -> answer()?.toByteArray()
+            session.uri == "$api/releases/latest" -> answer()?.toByteArray()
             file == "SHA256SUMS" -> sums?.invoke()?.toByteArray()
             else -> files[file]
         } ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, "application/json", """{"message":"The target couldn't be found."}""")

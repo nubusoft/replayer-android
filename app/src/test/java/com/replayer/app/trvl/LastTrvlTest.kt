@@ -9,7 +9,7 @@ import android.content.pm.PackageInstaller
 import android.content.pm.Signature
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import com.replayer.app.data.FakeForgejo
+import com.replayer.app.data.FakeReleases
 import com.replayer.app.data.INSTALL_STATUS
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +44,7 @@ class LastTrvlTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var progress = 0f
 
-    private val forgejo = FakeForgejo("trvl-android", "v0.8.0")
+    private val forgejo = FakeReleases("trvl-android", "v0.8.0")
     private val last by lazy { LastTrvl(context, forgejo.releases) }
     private val downloaded get() = File(context.cacheDir, "trvl.apk")
     private val sessions get() = context.packageManager.packageInstaller.mySessions
@@ -139,7 +139,7 @@ class LastTrvlTest {
         fun trvl(change: JSONObject.() -> Unit) = forgejo.asset("trvl-0.8.0.apk", change)
         val bad = listOf<JSONObject.() -> Unit>(
             { remove("assets") }, trvl { put("name", "trvl-old.apk") }, trvl { put("name", "trvl-0.9.0.apk") }, trvl { put("size", 0) }, trvl { put("size", 300 shl 20) },
-            { put("draft", true) }, { put("prerelease", true) }, { put("tag_name", "v0.9.0") }, { put("tag_name", "../v0.8.0") }, trvl { put("browser_download_url", "https://example.org/trvl-0.8.0.apk") },
+            { put("draft", true) }, { put("prerelease", true) }, { put("tag_name", "v0.9.0") }, { put("tag_name", "../v0.8.0") },
         )
         for ((i, b) in bad.withIndex()) {
             forgejo.release = b

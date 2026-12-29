@@ -61,9 +61,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.replayer.app.R
 import com.replayer.app.catalog.Quality
+import com.replayer.app.data.AppUpdates
 import com.replayer.app.data.Kept
 import com.replayer.app.data.KeptStore
+import com.replayer.app.data.NoSums
 import com.replayer.app.data.Playback
+import com.replayer.app.data.Releases
 import com.replayer.app.data.ServiceCheck
 import com.replayer.app.data.ServiceChecks
 import com.replayer.app.data.decimal
@@ -901,7 +904,7 @@ internal fun AboutSection() {
         stringResource(R.string.version_line, com.replayer.app.BuildConfig.VERSION_NAME),
         style = MaterialTheme.typography.bodySmall, color = Tokens.textSecondary, modifier = Modifier.padding(horizontal = Tokens.s1),
     )
-    if (com.replayer.app.data.AppUpdates.enabled) UpdateSection()
+    if (AppUpdates.enabled) UpdateSection()
     // Plain text, the licences too, so a TV remote never needs to open a link.
     var reading by remember { mutableStateOf<Notice?>(null) }
     reading?.let { LicenceDialog(it) { reading = null } }
@@ -943,10 +946,9 @@ internal fun licenceParagraphs(context: android.content.Context, notice: Notice)
 }
 
 @Composable
-private fun UpdateSection() {
+internal fun UpdateSection(updates: AppUpdates = (LocalContext.current.applicationContext as com.replayer.app.ReplayerApp).updates) {
     val prefs = LocalPrefs.current
     @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
-    val updates = (LocalContext.current.applicationContext as com.replayer.app.ReplayerApp).updates
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -969,7 +971,7 @@ private fun UpdateSection() {
                             throw e
                         } catch (e: Exception) {
                             failed = true
-                            String.format(failedTemplate, resources.getString(updateErrorText(e)))
+                            if (e is NoSums) resources.getString(R.string.update_no_sums) else String.format(failedTemplate, resources.getString(updateErrorText(e)))
                         } finally {
                             checking = false
                         }
@@ -978,6 +980,16 @@ private fun UpdateSection() {
             }
         }
         message?.let { Text(it, Modifier.showItself(it), color = if (failed) Tokens.danger else Tokens.textSecondary) }
+        var source by remember(prefs.updateSource) { mutableStateOf(prefs.updateSource.orEmpty()) }
+        val address = Releases.address(source)
+        SettingRow(stringResource(R.string.update_source), stringResource(R.string.update_source_help)) {
+            Text(stringResource(R.string.update_source_warning), color = Tokens.textSecondary)
+        }
+        TextInput(source, { source = it }, stringResource(R.string.provider_url), Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
+        TvButton({ message = null; updates.lookIn(address) }, enabled = (source.isBlank() || address != null) && address != prefs.updateSource) {
+            Text(stringResource(R.string.save))
+        }
     }
 }
 

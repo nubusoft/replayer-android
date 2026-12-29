@@ -34,7 +34,7 @@ with any other files (`SHA256SUMS`). With a new version of libmpv-android, check
    `**Instalación**`.
 4. The source goes beside the APK, below. Without it the release isn't published.
 5. It is published on the project's Forgejo, below. The addresses are in `data/Releases.kt` and go into every APK: apps already installed go on asking
-   there.
+   there, but where a person has put another repository (standard B810), which trvl's address doesn't follow.
 
 ### Publishing on Forgejo
 

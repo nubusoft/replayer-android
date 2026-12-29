@@ -45,7 +45,7 @@ fun ImportScreen(step: ImportStep, onBring: () -> Unit, onCancel: () -> Unit, on
                 when (step) {
                     ImportStep.Working -> Unit
                     is ImportStep.Offer -> {
-                        if (step.update) Text(stringResource(R.string.import_needs_update))
+                        Text(stringResource(if (step.update) R.string.import_needs_update else R.string.import_offer))
                         Buttons {
                             TvButton(onBring, Modifier.focusRequester(first)) { Text(stringResource(if (step.update) R.string.import_update else R.string.import_title)) }
                             TvOutlinedButton(onClose) { Text(stringResource(R.string.update_later)) }
@@ -104,8 +104,8 @@ private val Why.text: Int get() = when (this) {
     Why.NEWER -> R.string.import_why_newer
     Why.UNREADABLE -> R.string.import_why_unreadable
     Why.SPACE -> R.string.import_why_space
-    // The standard has no words of its own yet for the second.
-    Why.DOWNLOAD, Why.NOT_LAST -> R.string.import_why_download
+    Why.DOWNLOAD -> R.string.import_why_download
+    Why.NOT_LAST -> R.string.import_why_not_trvl
     Why.DECLINED -> R.string.import_why_declined
 }
 

@@ -16,9 +16,14 @@ const val TRVL_REPO = "$PROJECT/trvl-android"
 
 internal val RELEASE_HEADERS = mapOf("User-Agent" to "replayer-android/${BuildConfig.VERSION_NAME}")
 
-/** The latest release of the repository at [repo], `https://<server>/<owner>/<name>`, as Forgejo's API gives it. */
-class Releases(private val repo: String) {
-    private val latest = repo.split('/').let { it.dropLast(2) + listOf("api", "v1", "repos") + it.takeLast(2) }.joinToString("/", postfix = "/releases/latest")
+/** The release has no `SHA256SUMS` that says what the file is. */
+class NoSums : IOException("no usable SHA256SUMS")
+
+/**
+ * The latest release of the repository at [repo], as [address] gives it (standard B810). Its answer and its files' addresses are alike on a
+ * Forgejo and on GitHub; only where [api] is differs.
+ */
+class Releases(private val repo: String, private val api: String = apiOf(repo)) {
 
     /** A file of a release, its [size] as the server says it and its [sha256] as `SHA256SUMS` does. */
     class Asset(val url: String, val size: Long, val sha256: String)
@@ -28,30 +33,28 @@ class Releases(private val repo: String) {
         val version = tag.removePrefix("v")
         val notes: String = json.optString("body")
 
-        /** Only at the release's own address, whatever the server says. */
-        private fun file(name: String, most: Long): Pair<String, Long>? {
+        private fun size(name: String, most: Long): Long? {
             val all = json.optJSONArray("assets") ?: return null
-            val a = (0 until all.length()).mapNotNull { all.optJSONObject(it) }.singleOrNull { it.optString("name") == name } ?: return null
-            return (a.optString("browser_download_url") to a.optLong("size")).takeIf { (url, size) -> size in 1..most && url == address(tag, name) }
+            return (0 until all.length()).mapNotNull { all.optJSONObject(it) }.singleOrNull { it.optString("name") == name }?.optLong("size")?.takeIf { it in 1..most }
         }
 
         /**
-         * Null if the release has no such file that can be installed. Throws if there is no telling what is in it: without its line in
-         * `SHA256SUMS` it isn't used. Blocking.
+         * Null if the release has no such file that can be installed. Throws [NoSums] if there is no telling what is in it: without its line
+         * in `SHA256SUMS` it isn't used. It comes from the release's own address, whatever address the server gives. Blocking.
          */
         fun apk(name: String): Asset? {
-            val (url, size) = file(name, MAX_APK_BYTES) ?: return null
-            val sums = file(SUMS, MAX_SUMS_BYTES)?.first ?: throw IOException("the release has no $SUMS")
-            val sha256 = sha256Of(name, get(sums, MAX_SUMS_BYTES)) ?: throw IOException("$SUMS doesn't have the file")
-            return Asset(url, size, sha256)
+            val size = size(name, MAX_APK_BYTES) ?: return null
+            size(SUMS, MAX_SUMS_BYTES) ?: throw NoSums()
+            val sha256 = sha256Of(name, get(file(tag, SUMS), MAX_SUMS_BYTES)) ?: throw NoSums()
+            return Asset(file(tag, name), size, sha256)
         }
     }
 
-    fun address(tag: String, name: String) = "$repo/releases/download/$tag/$name"
+    fun file(tag: String, name: String) = "$repo/releases/download/$tag/$name"
 
     /** Null if it isn't a version `vX.Y.Z`, or is a draft or a pre-release, which the server shouldn't give. Blocking. */
     fun latest(): Release? {
-        val json = try { JSONObject(get(latest, 1L shl 20)) } catch (_: JSONException) { throw IOException("not JSON") }
+        val json = try { JSONObject(get("$api/releases/latest", 1L shl 20)) } catch (_: JSONException) { throw IOException("not JSON") }
         return if (json.optBoolean("draft") || json.optBoolean("prerelease")) null else Release(json).takeIf { TAG.matches(it.tag) }
     }
 
@@ -64,7 +67,22 @@ class Releases(private val repo: String) {
     companion object {
         const val MAX_APK_BYTES = 200L * 1024 * 1024
         private val TAG = Regex("""v\d{1,4}\.\d{1,4}\.\d{1,4}""")
-        const val SUMS = "SHA256SUMS"
+        private const val SUMS = "SHA256SUMS"
+        private val REPO = Regex("""https://([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::(\d{1,5}))?/([a-z0-9_.-]+)/([a-z0-9_.-]+)""", RegexOption.IGNORE_CASE)
+
+        /** The address of a repository as it was [typed], `https://host/owner/repo`; null if it is anything else. */
+        fun address(typed: String): String? {
+            val (host, port, owner, name) = REPO.matchEntire(typed.trim().removeSuffix("/"))?.destructured ?: return null
+            if (listOf(owner, name).any { it == "." || it == ".." } || port.isNotEmpty() && port.toInt() !in 1..65535) return null
+            return "https://${host.lowercase()}${if (port.isEmpty()) "" else ":$port"}/$owner/$name"
+        }
+
+        /** GitHub's API has a host of its own; a Forgejo's or a Gitea's is on the server itself. */
+        internal fun apiOf(repo: String): String {
+            val (host, path) = repo.removePrefix("https://").split('/', limit = 2)
+            return if (host == "github.com") "https://api.github.com/repos/$path" else "https://$host/api/v1/repos/$path"
+        }
+
         private const val MAX_SUMS_BYTES = 256L * 1024
         internal val SHA256 = Regex("[0-9a-f]{64}")
 

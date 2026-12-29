@@ -32,7 +32,7 @@ field, so a TV never needs the remote's keyboard. Code: `remote/RemoteConfigServ
 - **Services are asked** (`data/ServiceCheck.kt`): a new debrid, TMDB or Reborn key, or a new login of a Usenet server that is on, is shown to its service before anything is
   saved; one it refuses is a 400, and without a clear answer it is saved. `check` (`service`, and `server` for Usenet, as
   typed) asks about what is saved and saves nothing. Both answers carry `checked` (`service`, `result`), put into words by the page.
-- **Updates:** `app.updateCheck`, absent in builds that can't update themselves.
+- **Updates:** `app.updateCheck`, and `app.updateSource`, the repository to look in, empty for the official one; both absent in builds that can't update themselves.
 - **Opening sound:** `app.opening` is one of `app.openings`; only on TVs, absent elsewhere.
 - **Storage:** `app.diskLimit` is one of `app.diskLimits`, in bytes; `app.emptyStorage` empties it: `true`, all of it, or one kind, `"artwork"`,
   `"nzb"` or `"parts"`; `app.diskUsed` (all) and `app.diskUsedBy` (by kind) are read-only.

@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 class AppUpdateTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val prefs = UserPrefs(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
-    private val forgejo = FakeForgejo("replayer-android", "v1.2.0")
+    private val forgejo = FakeReleases("replayer-android", "v1.2.0")
     private val updates by lazy { AppUpdates(context, prefs, CoroutineScope(Dispatchers.Unconfined), forgejo.releases) }
     private val apk = "replayer-1.2.0.apk"
 
@@ -42,7 +42,7 @@ class AppUpdateTest {
 
     @Test fun aReleaseIsReadAndStored() {
         val r = read()!!
-        assertEquals(AppRelease("1.2.0", "Novedades\n• Una", "${forgejo.repo}/releases/download/v1.2.0/$apk", 5, FakeForgejo.sha256(ByteArray(5))), r)
+        assertEquals(AppRelease("1.2.0", "Novedades\n• Una", "${forgejo.repo}/releases/download/v1.2.0/$apk", 5, FakeReleases.sha256(ByteArray(5))), r)
         assertEquals(r, AppRelease.stored(JSONObject(r.toJson().toString()), forgejo.releases))
         assertNull("one found where the releases were before", AppRelease.stored(r.toJson().put("url", "https://github.com/Hammr7/replayer-android/releases/download/v1.2.0/$apk"), forgejo.releases))
     }
@@ -50,7 +50,7 @@ class AppUpdateTest {
     @Test fun anythingUnexpectedIsNoUpdate() {
         for ((i, bad) in listOf<JSONObject.() -> Unit>(
             { put("tag_name", "nightly") }, { put("tag_name", "1.2.0") }, forgejo.asset(apk) { put("name", "other.apk") }, forgejo.asset(apk) { put("size", 0) },
-            forgejo.asset(apk) { put("size", Releases.MAX_APK_BYTES + 1) }, forgejo.asset(apk) { put("browser_download_url", "https://example.com/$apk") },
+            forgejo.asset(apk) { put("size", Releases.MAX_APK_BYTES + 1) },
             { put("prerelease", true) }, { put("draft", true) }, { remove("assets") },
         ).withIndex()) {
             forgejo.release = bad
@@ -58,10 +58,73 @@ class AppUpdateTest {
         }
     }
 
+    @Test fun itComesFromTheReleasesOwnAddressWhateverTheServerSays() {
+        forgejo.release = forgejo.asset(apk) { put("browser_download_url", "https://example.com/$apk") }
+        assertEquals("${forgejo.repo}/releases/download/v1.2.0/$apk", read()?.url)
+    }
+
+    @Test fun aGitHubIsReadTheSame() {
+        val github = FakeReleases("replayer-android", "v1.2.0", github = true)
+        github.files += mapOf(apk to ByteArray(5))
+        github.start(5_000, true)
+        try {
+            val r = AppRelease.of(github.releases.latest()!!)!!
+            assertEquals(FakeReleases.sha256(ByteArray(5)) to 5L, r.sha256 to r.size)
+            val got = java.io.ByteArrayOutputStream()
+            downloadExactly(r.url, r.size, r.sha256, got) {}
+            assertEquals(5, got.size())
+            github.sums = null
+            assertThrows(NoSums::class.java) { AppRelease.of(github.releases.latest()!!) }
+        } finally {
+            github.stop()
+        }
+    }
+
+    /** B810 */
+    @Test fun aRepositorysAddressIsHttpsWithAnOwnerAndAName() {
+        for ((typed, address) in listOf(
+            "https://git.example.org/me/replayer" to "https://git.example.org/me/replayer", " https://GitHub.com/Me/Replayer.android/ " to "https://github.com/Me/Replayer.android",
+            "https://git.example.org:3000/me/re_play-er" to "https://git.example.org:3000/me/re_play-er", "HTTPS://192.0.2.1/me/replayer" to "https://192.0.2.1/me/replayer",
+        )) assertEquals(address, Releases.address(typed))
+        for (bad in listOf(
+            "", "git.example.org/me/replayer", "http://git.example.org/me/replayer", "https://git.example.org/me", "https://git.example.org/me/replayer/releases", "https://git.example.org//replayer",
+            "https://me@git.example.org/me/replayer", "https://me:word@git.example.org/me/replayer", "https://git.example.org/me/replayer?a=b", "https://git.example.org/me/replayer#a",
+            "https://git.example.org/../replayer", "https://git.example.org/me/..", "https://git.example.org/me/re%2Fplayer", "https://git.example.org:/me/replayer", "https://git.example.org:70000/me/replayer",
+            "https://git.example.org\\@example.com/me/replayer", "https://git.example.org/me/replayer\r\nX: y", "https://git.example.org/me/re player", "https:///me/replayer",
+        )) assertNull(bad, Releases.address(bad))
+    }
+
+    @Test fun onlyGitHubHasItsApiElsewhere() {
+        assertEquals("https://api.github.com/repos/me/replayer", Releases.apiOf("https://github.com/me/replayer"))
+        for (host in listOf("git.example.org:3000", "notgithub.com", "github.com.example.org")) assertEquals("https://$host/api/v1/repos/me/replayer", Releases.apiOf("https://$host/me/replayer"))
+        assertEquals("https://git.nebula.sarl/api/v1/repos/Hammr7/replayer-android", Releases.apiOf(REPLAYER_REPO))
+    }
+
+    @Test fun anotherRepositoryIsAskedInsteadAndTheOldOnesAnswerIsForgotten() {
+        runBlocking { updates.check() }
+        assertEquals(true, prefs.updateFound != null)
+        val other = FakeReleases("fork", "v9.9.9")
+        other.files += mapOf("replayer-9.9.9.apk" to ByteArray(7))
+        other.start(5_000, true)
+        try {
+            prefs.updateDeclined = "9.9.9"
+            updates.lookIn(other.repo)
+            assertEquals(listOf(null, null, null), listOf(prefs.updateFound, prefs.updateDeclined, updates.offered.value))
+            assertEquals("${other.repo}/releases/download/v9.9.9/replayer-9.9.9.apk", runBlocking { updates.check() }?.url)
+            other.sums = null
+            assertThrows(NoSums::class.java) { runBlocking { updates.check() } }
+        } finally {
+            other.stop()
+        }
+        updates.lookIn(null)
+        assertNull(prefs.updateFound)
+        assertNull(prefs.updateSource)
+    }
+
     @Test fun withoutItsChecksumItIsRefused() {
         for (none in listOf(null, { "" }, { "${"a".repeat(64)}  replayer-1.2.0-source.tar.gz\n" }, { "xyz  $apk\n" })) {
             forgejo.sums = none
-            assertThrows(IOException::class.java) { read() }
+            assertThrows(NoSums::class.java) { read() }
         }
     }
 

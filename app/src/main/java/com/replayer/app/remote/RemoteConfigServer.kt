@@ -7,6 +7,7 @@ import com.replayer.app.data.Kept
 import com.replayer.app.data.KeptStore
 import com.replayer.app.data.LogoKind
 import com.replayer.app.data.Playback
+import com.replayer.app.data.Releases
 import com.replayer.app.data.ServiceCheck
 import com.replayer.app.data.ServiceChecks
 import com.replayer.app.data.mustBeAsked
@@ -531,7 +532,7 @@ class RemoteConfigServer private constructor(
                 "app", JSONObject().put("diskLimit", prefs.diskLimit ?: JSONObject.NULL).put("diskLimits", JSONArray(KeptStore.LIMITS)).put("diskUsed", Kept.store.used)
                     .put("diskUsedBy", JSONObject(KeptStore.KINDS.associateWith(Kept.store::used)))
                     .put("textSize", prefs.textSize).put("textSizes", JSONArray(TEXT_SIZES))
-                    .apply { if (com.replayer.app.data.AppUpdates.enabled) put("updateCheck", prefs.updateCheck) }
+                    .apply { if (com.replayer.app.data.AppUpdates.enabled) put("updateCheck", prefs.updateCheck).put("updateSource", prefs.updateSource.orEmpty()) }
                     .apply { if (isTv(app)) put("opening", prefs.opening.id).put("openings", JSONArray(Opening.entries.map { it.id })) },
             )
             .put("interface", JSONObject().put("mode", prefs.interfaceMode.name))
@@ -790,6 +791,10 @@ class RemoteConfigServer private constructor(
         }
         doc.optJSONObject("app")?.let { a ->
             if (a.has("updateCheck")) { val v = bool(a, "updateCheck", "app"); saves += { prefs.updateCheck = v } }
+            if (a.has("updateSource")) {
+                val v = a.text("updateSource", "app").takeIf { it.isNotBlank() }?.let { Releases.address(it) ?: throw invalid("app.updateSource") }
+                saves += { app.updates.lookIn(v) }
+            }
             if (a.has("textSize")) {
                 val v = a.opt("textSize").takeIf { it in TEXT_SIZES } as Int? ?: throw invalid("app.textSize")
                 saves += { prefs.textSize = v; android.os.Handler(android.os.Looper.getMainLooper()).post { textSize.intValue = v } }
