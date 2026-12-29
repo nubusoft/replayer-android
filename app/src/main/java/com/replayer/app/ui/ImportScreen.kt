@@ -32,7 +32,7 @@ import com.replayer.app.trvl.Why
 
 /** Moving from trvl (standard F144 to F150): updating trvl, reading it, the question if Replayer has data too, and what came of it. */
 @Composable
-fun ImportScreen(step: ImportStep, onBring: () -> Unit, onCancel: () -> Unit, onTake: () -> Unit, onRetry: () -> Unit, onUninstall: () -> Unit, onClose: () -> Unit) {
+fun ImportScreen(step: ImportStep, onBring: () -> Unit, onCancel: () -> Unit, onTake: () -> Unit, onRetry: () -> Unit, onKeep: () -> Unit, onUninstall: () -> Unit, onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = Tokens.background, contentColor = Tokens.textPrimary) {
         if (step == ImportStep.Working) return@Surface LoadingView(stringResource(R.string.import_title))
         Box(Modifier.fillMaxSize().safeDrawingPadding().tvOverscan().padding(Tokens.s2), contentAlignment = Alignment.Center) {
@@ -62,7 +62,7 @@ fun ImportScreen(step: ImportStep, onBring: () -> Unit, onCancel: () -> Unit, on
                         // The focus on what loses nothing.
                         Buttons {
                             TvButton(onTake) { Text(stringResource(R.string.import_use_trvl)) }
-                            TvOutlinedButton(onClose, Modifier.focusRequester(first)) { Text(stringResource(R.string.import_keep)) }
+                            TvOutlinedButton(onKeep, Modifier.focusRequester(first)) { Text(stringResource(R.string.import_keep)) }
                         }
                     }
                     is ImportStep.Failed -> {
@@ -71,6 +71,11 @@ fun ImportScreen(step: ImportStep, onBring: () -> Unit, onCancel: () -> Unit, on
                             TvButton(onRetry, Modifier.focusRequester(first)) { Text(stringResource(R.string.retry)) }
                             TvOutlinedButton(onClose) { Text(stringResource(R.string.close)) }
                         }
+                    }
+                    // Its data goes with it, and Replayer didn't take it: the focus isn't on that.
+                    ImportStep.Kept -> Buttons {
+                        TvOutlinedButton(onUninstall) { Text(stringResource(R.string.import_uninstall)) }
+                        TvButton(onClose, Modifier.focusRequester(first)) { Text(stringResource(R.string.close)) }
                     }
                     is ImportStep.Done -> {
                         Text(stringResource(R.string.import_done))

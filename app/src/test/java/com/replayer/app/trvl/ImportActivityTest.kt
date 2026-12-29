@@ -92,7 +92,7 @@ class ImportActivityTest {
         assertEquals("not in place yet", emptyList<String>(), trvl.calls)
     }
 
-    @Test fun `with data in Replayer it asks, saying what each holds, and Keep changes nothing`() {
+    @Test fun `with data in Replayer it asks, saying what each holds, and Keep changes nothing but offers to uninstall trvl`() {
         trvl.install()
         Playback.secrets.setKey(Debrid.TORBOX, "own")
         open()
@@ -101,6 +101,17 @@ class ImportActivityTest {
         focused(R.string.import_keep)
         started()
         press(R.string.import_keep)
+        focused(R.string.close)
+        press(R.string.import_uninstall)
+        val asked = started()
+        assertEquals(Intent.ACTION_DELETE to "package:${trvl.name}", asked?.action to asked?.dataString)
+        activity.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        focused(R.string.close)
+        assertEquals("not uninstalled", true, shown(text(R.string.import_uninstall)))
+        activity.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        trvl.uninstall()
+        activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         until { started()?.component?.className == MainActivity::class.java.name }
         assertEquals(0 to false, restarted to staged)
         assertEquals("own", Playback.secrets.key(Debrid.TORBOX))

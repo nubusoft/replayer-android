@@ -38,6 +38,8 @@ sealed interface ImportStep {
     data class Updating(val progress: Float) : ImportStep
     class Asking(val trvl: Holding, val own: Holding) : ImportStep
     class Failed(val why: Why) : ImportStep
+    /** Replayer's own data stays, and trvl isn't needed for it (F148). */
+    data object Kept : ImportStep
     class Done(val missing: Set<Part>, val trvlInstalled: Boolean) : ImportStep
 }
 
@@ -54,7 +56,7 @@ class ImportActivity : ComponentActivity() {
         setContent {
             val light = appTheme.value.light
             SideEffect { WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light } }
-            ReplayerTheme { ImportScreen(step, onBring = ::bring, onCancel = ::cancel, onTake = { handed?.let(::take) }, onRetry = ::bring, onUninstall = ::uninstall, onClose = ::close) }
+            ReplayerTheme { ImportScreen(step, onBring = ::bring, onCancel = ::cancel, onTake = { handed?.let(::take) }, onRetry = ::bring, onKeep = { step = ImportStep.Kept }, onUninstall = ::uninstall, onClose = ::close) }
         }
         if (handover.result() == null) { if (intent.action == ASKED && handover.provides()) read() else offer() }
     }
@@ -84,6 +86,7 @@ class ImportActivity : ComponentActivity() {
     /** Also on coming back from Android's own question, answered or not. */
     override fun onResume() {
         super.onResume()
+        if (step == ImportStep.Kept && !handover.installed()) return close()
         val missing = handover.result() ?: return
         step = ImportStep.Done(missing, handover.installed())
         lifecycleScope.launch(Dispatchers.IO) { handover.tell() }
