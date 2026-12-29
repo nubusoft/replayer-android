@@ -73,11 +73,11 @@ Home, Movies, Series, My List, Network, Search, Random and Settings are **tabs**
 - **Phones draw edge to edge.** System bars are not padded away; `LocalStatusInset` / `LocalNavInset` (`Device.kt`)
   give their heights, and bars and lists pad themselves by them. Tablets and TV use `safeDrawingPadding()`.
 - **The orders of Movies and Series** (standard B264): "Top rated", "Newest" and "A–Z" are Nebula's list as it gives it, page by page, so the
-  order is exact and nothing shown moves. Reborn takes no part in them: it has no list by title or rating, and nothing says what its "new" goes by.
+  order is exact and nothing shown moves. Origin takes no part in them: it has no list by title or rating, and nothing says what its "new" goes by.
   Without Nebula the menu offers only "Popular" and "Recently added" (`CatalogRepository.sorts`).
-  Those two join both lists, also under a filter: with a year, 4K or HDR, Reborn's list, which knows no filters, is read until the page is decided, so
-  a rare year takes several requests; a sound, which Reborn doesn't say, leaves its titles out.
-- **Genres and sagas** (B264, B917): Nebula says its own, by name and in Spanish; those of Reborn's titles and of the user's servers are TMDB's, in the app's language, and there
+  Those two join both lists, also under a filter: with a year, 4K or HDR, Origin's list, which knows no filters, is read until the page is decided, so
+  a rare year takes several requests; a sound, which Origin doesn't say, leaves its titles out.
+- **Genres and sagas** (B264, B917): Nebula says its own, by name and in Spanish; those of Origin's titles and of the user's servers are TMDB's, in the app's language, and there
   are none without a TMDB key. `CatalogRepository.learn` asks for them one title at a time in the background, once each, and keeps them with the rest of
   TMDB's answers; under a genre only the titles that are known here already show. In another language, TMDB's own list of genres in Spanish tells which are the same.
 - **Fade bars.** A bar that content scrolls under (status bar, phone header, Movies/Series toolbar, Search box, bottom
@@ -96,7 +96,7 @@ Home, Movies, Series, My List, Network, Search, Random and Settings are **tabs**
 ## Home
 Rows: Continue watching first (only when something is in progress), then Popular / Recent / New x Movies / Series.
 Rows that fail or are empty are hidden; with none at all it says so (`home_empty`). A first download that failed shows the error and Retry on
-every tab that needs the catalog, and so does Reborn when it is the only one with something to show and doesn't answer, or can't be read
+every tab that needs the catalog, and so does Origin when it is the only one with something to show and doesn't answer, or can't be read
 (standard B154); with no provider switched on they say so (`catalog_not_configured_tv`). On TV and tablet the row cut under the synopsis fades out (`fadeCut`): up to `fadeBarFade`, never into the
 next row nor more than is cut. Under a title's logo there is `s2`, under a written title `s1`.
 **Rows go on** (standard B224): each starts with `ROW_PAGE` (30) titles and the next page is read when `NEAR_END` (12) or fewer are left ahead,
@@ -118,7 +118,7 @@ What a file sounds like (`SourceInfo.audio`, standard F122 and F123): the catalo
 "Atmos" goes to TrueHD or DD+ if the file has only one of them, else nobody says which kind it is. `Sound` has the names and is the only place that
 tells them apart: tags, the filters of the file list and the sound menu of Movies, Series and Search (`SoundChoice`, with "any Atmos").
 Lists filter through a table with each title's sounds, built by the sync and, for a catalog from before, the first time it is opened
-(`CatalogDb.rebuildSounds`; raise the number in its name when the rules change). Titles only Reborn has don't pass: it doesn't tell their sounds.
+(`CatalogDb.rebuildSounds`; raise the number in its name when the rules change). Titles only Origin has don't pass: it doesn't tell their sounds.
 
 ## Random
 Tab (dice icon). Three buttons: **Random** (a film or series at 50/50, opens its page), **Random movie**, **Random
@@ -193,7 +193,7 @@ Rules B225 to B233 of the shared standard. One second on a Continue watching car
   (`otherCut`; lengths are remembered until the app starts anew). Never one in 3D (B328)
   nor of a provider that is off: for a title left on one (F7), the file that OK would play from a provider that is on takes the place of the
   one left, and the same rule goes on from there (`choose`).
-- **Another file from Usenet comes last** (B228), even after one above 1080p. Reborn is only asked for its files when no other will do, or
+- **Another file from Usenet comes last** (B228), even after one above 1080p. Origin is only asked for its files when no other will do, or
   when what was left is a release of its own that nothing is known about.
 - The file's own header has the last word, read before anything is decoded (`normalPicture`); HDR that only the decoder tells is stopped
   before its first frame (`PreviewVideoRenderer`). One that turns out not to fit, or that needs extraction, isn't chosen again until the app
@@ -578,7 +578,7 @@ stay visible). On tablets and TV the cards run from the rail to the right margin
 margin. The list fills the screen and takes the bars' heights as content padding (`LocalStatusInset` on top, pill +
 `LocalNavInset` at the bottom on phones), so it scrolls under the fade bars and the last row clears the pill.
 Dates (`dayText`, B485d) are in the app's language, never the device's: "27 dic 2026", "Dec 27, 2026", "hoy", "ayer". Three are shown: when a folder of
-the catalog was last explored and when Nebula's was last updated, with its titles (B408; both also on the phone page; Reborn is asked each time, so it has no
+the catalog was last explored and when Nebula's was last updated, with its titles (B408; both also on the phone page; Origin is asked each time, so it has no
 such date), and, with its time and never as "hoy", when Replayer last closed by itself (`ClosingDialog`).
 Sizes on disk (`diskAmount`, B32), the limits too, count in 1024s: whole KB below 1000, whole MB below 1000, then GB with a decimal unless it is 0. An empty file has none; an empty kind of what is kept is 0 KB.
 
@@ -642,14 +642,14 @@ The user's own servers, with or without a catalog: the list of servers, then one
   as it goes (`found`), so any number of files fits in memory; a link back to a folder above is known by holding just the same; a folder inside that can't be
   read is counted and named and keeps what it had (B934), unless the first one doesn't answer either: then the server has gone, and nothing changes (B918). What each
   file is by its name (`Recognise.kt`, F140), and TMDB for the title (`TitleSearch`). What it finds is in `NetworkTitles`, a database of its own
-  (`network.sqlite`), and `CatalogRepository` joins it as it joins Nebula and Reborn: position by position (a search instead by what begins with it and by popularity, `ordered`, B352), and truly in order by title, rating and
+  (`network.sqlite`), and `CatalogRepository` joins it as it joins Nebula and Origin: position by position (a search instead by what begins with it and by popularity, `ordered`, B352), and truly in order by title, rating and
   year, as every one of its titles is known here. A category leaves it out: only Nebula
   has them. The sound is what its files' names say, or their headers once read (`NetworkTitles.correct`, F121).
 - A file that is of a title is that title's wherever it is opened from (B917): `playRequest` makes it so, and `Library.adopt` moves under the title
   what was kept by its address before. When it ends, one opened from its folder goes back to the folder all the same.
 - "Recently added" goes by the day a file was first found: servers' own dates aren't asked for.
 - `FocusHold`: while a folder is read there is nothing to focus, and Compose would give the focus to the bar; an invisible spot of the page keeps it.
-- A file that isn't in the catalog is of no title (`isLoose`): it goes by its address `net:<id>/<path>` in the library, as a release of Reborn's found by name goes by its
+- A file that isn't in the catalog is of no title (`isLoose`): it goes by its address `net:<id>/<path>` in the library, as a release of Origin's found by name goes by its
   own. `networkLink` reads its folder again before playing, which tells what is wrong in the words of F134 and finds the subtitles beside it.
 - A file replaced on its server under the same name is noticed by its size and date (F120): `FileFactsStore.listed` compares what each listing says
   (the tab, exploring, opening it) with what there was when the file was last opened, and forgets its header and its resume point. That is why the

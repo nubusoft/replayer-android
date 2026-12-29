@@ -132,7 +132,7 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
         val first = rows == null
         val lengths = rows.orEmpty().associate { it.id to it.offset }
         rows = loadRows(repo, labels, lengths) { if (first) rows = it }.map { it.keeping(rows, lengths) }
-        if (com.replayer.app.data.Playback.secrets.rebornEnabled) {
+        if (com.replayer.app.data.Playback.secrets.originEnabled) {
             for (kind in listOf(RowKind.POPULAR, RowKind.NEW_RELEASES, RowKind.RECENTLY_ADDED)) {
                 rows = withContext(Dispatchers.IO) {
                     for (type in MediaType.entries) repo.refreshRow(kind, type)

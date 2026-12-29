@@ -117,7 +117,7 @@ data class PlayRequest(
     /** A Usenet release found by its name: of no title, so without a page. */
     val isLoose: Boolean get() = com.replayer.app.data.isLoose(card, uri)
     /** A release that isn't an episode's nor a film's: which of its files plays says where its place is kept (standard F61). */
-    val picksFile: Boolean get() = nzbFile == null && uri.startsWith("reborn:") && '#' !in uri && key == uri
+    val picksFile: Boolean get() = nzbFile == null && uri.startsWith("origin:") && '#' !in uri && key == uri
     /** To get it ready, from where it was left. */
     fun wanted(library: Library) = Wanted(uri, season, episode, library.resumePoint(key)?.positionMs ?: 0)
     val title: String get() = titled(card, season, episode)
@@ -177,7 +177,7 @@ private fun PickFile(req: PlayRequest, onDone: () -> Unit, onFiles: () -> Unit, 
 
 /** The videos of a release that may be the one to play, never none. */
 private suspend fun releaseVideos(req: PlayRequest): List<NzbFile> = try {
-    runInterruptible(Dispatchers.IO) { (Playback.secrets.reborn() ?: throw NzbUnavailable()).videosAt(req.uri, req.season, req.episode) }.ifEmpty { throw ArticleMissing() }
+    runInterruptible(Dispatchers.IO) { (Playback.secrets.origin() ?: throw NzbUnavailable()).videosAt(req.uri, req.season, req.episode) }.ifEmpty { throw ArticleMissing() }
 } catch (e: kotlinx.coroutines.CancellationException) {
     throw e
 } catch (e: Exception) {
@@ -226,12 +226,12 @@ private fun PlayFile(req: PlayRequest, resumeDirectly: Boolean, fromStart: Boole
         if (sameLength(fileLengthMs(context, req), leftMs)) startAt = resume?.positionMs
         measuring = false
     }
-    val reborn = req.uri.startsWith("reborn:")
+    val origin = req.uri.startsWith("origin:")
     var choices by remember { mutableStateOf(emptyList<NzbFile>()) }
     var selected by remember { mutableStateOf(req.nzbFile) }
     val network = NetworkAddress.isOne(req.uri)
     var untrusted by remember { mutableStateOf<Pair<NetworkServer?, UntrustedServer>?>(null) }
-    val waitingForResume = (reborn || selected != null) && startAt == null
+    val waitingForResume = (origin || selected != null) && startAt == null
     LaunchedEffect(attempt, waitingForResume, selected) {
         if (off || waitingForResume) return@LaunchedEffect
         error = null
@@ -248,7 +248,7 @@ private fun PlayFile(req: PlayRequest, resumeDirectly: Boolean, fromStart: Boole
             }
             return@LaunchedEffect
         }
-        if (reborn && selected == null) {
+        if (origin && selected == null) {
             try {
                 val options = releaseVideos(req)
                 if (options.size == 1) selected = options.single() else choices = options
@@ -449,7 +449,7 @@ private fun resolveErrorText(e: Exception): String = when {
     }
 }
 
-/** Reborn did not deliver the release's NZB, or it can't be read. */
+/** Origin did not deliver the release's NZB, or it can't be read. */
 private class NzbUnavailable : java.io.IOException()
 
 private const val DECODER_RETRY_DELAY_MS = 1_500L

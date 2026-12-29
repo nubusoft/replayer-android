@@ -12,7 +12,7 @@ import com.replayer.app.debrid.Debrid
 import com.replayer.app.network.NetworkServer
 import com.replayer.app.network.parseServers
 import com.replayer.app.network.toJson
-import com.replayer.app.reborn.validBase
+import com.replayer.app.origin.validBase
 import com.replayer.app.usenet.UsenetAccount
 import com.replayer.app.usenet.parseAccounts
 import com.replayer.app.usenet.toJson
@@ -50,26 +50,26 @@ class Secrets(private val prefs: SharedPreferences) {
 
     private val catalogSettings = mutableStateOf(Catalogs(text("catalogSettings")))
     val nebulaEnabled get() = catalogSettings.value.nebula
-    val rebornUrl get() = catalogSettings.value.url
-    val rebornEnabled get() = catalogSettings.value.enabled
-    fun hasRebornKey() = prefs.contains("rebornKey")
-    internal fun reborn(): com.replayer.app.reborn.Reborn? = if (rebornEnabled) savedReborn() else null
+    val originUrl get() = catalogSettings.value.url
+    val originEnabled get() = catalogSettings.value.enabled
+    fun hasOriginKey() = prefs.contains("originKey")
+    internal fun origin(): com.replayer.app.origin.Origin? = if (originEnabled) savedOrigin() else null
 
     /** Also while it is off, to check it before it is switched on. */
-    internal fun savedReborn(): com.replayer.app.reborn.Reborn? {
-        return runCatching { com.replayer.app.reborn.Reborn(rebornUrl, decrypt(text("rebornKey")!!)) }.getOrNull()
+    internal fun savedOrigin(): com.replayer.app.origin.Origin? {
+        return runCatching { com.replayer.app.origin.Origin(originUrl, decrypt(text("originKey")!!)) }.getOrNull()
     }
 
     fun validCatalogs(url: String, key: String, enabled: Boolean): Boolean =
         (url.isEmpty() || validBase(url)) &&
             key.length <= 512 && key.all { it in '!'..'~' } &&
-            (!enabled || url.isNotEmpty() && (key.isNotEmpty() || url == rebornUrl && hasRebornKey()))
+            (!enabled || url.isNotEmpty() && (key.isNotEmpty() || url == originUrl && hasOriginKey()))
 
     @Synchronized fun setCatalogs(url: String, key: String, enabled: Boolean, nebula: Boolean) {
         require(validCatalogs(url, key, enabled))
         val data = catalogSettings.value.with(url, enabled, nebula)
         prefs.edit {
-            if (key.isNotEmpty()) putString("rebornKey", encrypt(key)) else if (url != rebornUrl) remove("rebornKey")
+            if (key.isNotEmpty()) putString("originKey", encrypt(key)) else if (url != originUrl) remove("originKey")
             putString("catalogSettings", data)
         }
         catalogSettings.value = Catalogs(data)

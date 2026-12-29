@@ -310,7 +310,7 @@ class RemoteAnswerTest {
     }
 
     /** F16 */
-    @Test fun `a new Reborn key and a new Usenet login are shown to their services, and no answer is no refusal`() {
+    @Test fun `a new Origin key and a new Usenet login are shown to their services, and no answer is no refusal`() {
         com.replayer.app.data.TestKeyStore.install()
         val news = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
         val account = """{"name": "News", "host": "127.0.0.1", "port": ${news.localPort}, "user": "u", "password": "p", "connections": 2, "role": "parallel", "enabled": true}"""
@@ -324,27 +324,27 @@ class RemoteAnswerTest {
         } finally { news.close() }
         answering.join(2_000)
         app.userPrefs.catalogNotice = true
-        // Reborn must be https: nothing listens there, which is no refusal either.
-        assertEquals(200, send("""{"reborn": {"url": "https://127.0.0.1:1", "key": "k", "enabled": true, "nebula": false}}""").first)
-        assertTrue(Playback.secrets.hasRebornKey())
+        // Origin must be https: nothing listens there, which is no refusal either.
+        assertEquals(200, send("""{"origin": {"url": "https://127.0.0.1:1", "key": "k", "enabled": true, "nebula": false}}""").first)
+        assertTrue(Playback.secrets.hasOriginKey())
     }
 
     /** F16 */
-    @Test fun `a Reborn key or a Usenet login that is refused saves nothing of the document`() {
+    @Test fun `an Origin key or a Usenet login that is refused saves nothing of the document`() {
         com.replayer.app.data.TestKeyStore.install()
         app.userPrefs.catalogNotice = true
         val before = app.userPrefs.preferAtmos to app.userPrefs.preferRemux
         val asked = ArrayList<String>()
         val account = """{"name": "News", "host": "news.test", "port": 563, "user": "u", "password": "p", "connections": 2, "role": "parallel", "enabled": true}"""
-        val reborn = """"reborn": {"url": "https://reborn.test", "key": "k", "enabled": true, "nebula": true}"""
+        val origin = """"origin": {"url": "https://origin.test", "key": "k", "enabled": true, "nebula": true}"""
         val playback = """"playback": {"preferAtmos": ${!before.first}}"""
-        for ((refuses, body) in listOf("Reborn" to "{$reborn, $playback}", "News" to """{$reborn, "usenet": [$account], $playback}""")) {
-            server.askReborn = { asked += "Reborn"; if (refuses == "Reborn") com.replayer.app.data.ServiceCheck.REFUSED else com.replayer.app.data.ServiceCheck.OK }
+        for ((refuses, body) in listOf("Origin" to "{$origin, $playback}", "News" to """{$origin, "usenet": [$account], $playback}""")) {
+            server.askOrigin = { asked += "Origin"; if (refuses == "Origin") com.replayer.app.data.ServiceCheck.REFUSED else com.replayer.app.data.ServiceCheck.OK }
             server.askUsenet = { asked += it.name; com.replayer.app.data.ServiceCheck.REFUSED }
             assertEquals(400, send(body).first)
-            assertEquals(listOf(false, "", 0, before.first), listOf(Playback.secrets.hasRebornKey(), Playback.secrets.rebornUrl, Playback.secrets.usenetAccounts.size, app.userPrefs.preferAtmos))
+            assertEquals(listOf(false, "", 0, before.first), listOf(Playback.secrets.hasOriginKey(), Playback.secrets.originUrl, Playback.secrets.usenetAccounts.size, app.userPrefs.preferAtmos))
         }
-        assertEquals(listOf("Reborn", "Reborn", "News"), asked)
+        assertEquals(listOf("Origin", "Origin", "News"), asked)
     }
 
     /** B408 */
@@ -352,29 +352,29 @@ class RemoteAnswerTest {
         com.replayer.app.data.TestKeyStore.install()
         var says = com.replayer.app.data.ServiceCheck.REFUSED
         val asked = ArrayList<String>()
-        server.askReborn = { asked += "Reborn"; says }
+        server.askOrigin = { asked += "Origin"; says }
         server.askUsenet = { asked += "${it.name} ${it.password}"; says }
         val secrets = Playback.secrets
         app.userPrefs.catalogNotice = true
-        fun reborn(on: Boolean, key: String = "") = send("""{"reborn": {"url": "https://reborn.test", $key "enabled": $on, "nebula": false}}""")
-        assertEquals(200, reborn(false, """"key": "k",""").first)
+        fun origin(on: Boolean, key: String = "") = send("""{"origin": {"url": "https://origin.test", $key "enabled": $on, "nebula": false}}""")
+        assertEquals(200, origin(false, """"key": "k",""").first)
         val news = com.replayer.app.usenet.UsenetAccount(name = "News", host = "news.test", user = "u", password = "p", enabled = false)
         secrets.setUsenetAccounts(listOf(news))
         fun usenet(on: Boolean) = send("""{"usenet": [{"id": "${news.id}", "name": "News", "host": "news.test", "port": 563, "user": "u", "connections": 40, "role": "parallel", "enabled": $on}]}""")
         assertEquals(200, usenet(false).first)
         assertEquals("off, nobody is asked", emptyList<String>(), asked)
-        assertEquals(listOf(400, 400), listOf(reborn(true).first, usenet(true).first))
-        assertEquals(listOf("Reborn", "News p"), asked)
-        assertEquals(listOf(false, false, true), listOf(secrets.rebornEnabled, secrets.usenetAccounts.single().enabled, secrets.hasRebornKey()))
+        assertEquals(listOf(400, 400), listOf(origin(true).first, usenet(true).first))
+        assertEquals(listOf("Origin", "News p"), asked)
+        assertEquals(listOf(false, false, true), listOf(secrets.originEnabled, secrets.usenetAccounts.single().enabled, secrets.hasOriginKey()))
         says = com.replayer.app.data.ServiceCheck.UNKNOWN
-        assertEquals(listOf(200, 200), listOf(reborn(true).first, usenet(true).first))
-        assertEquals(listOf(true, true), listOf(secrets.rebornEnabled, secrets.usenetAccounts.single().enabled))
+        assertEquals(listOf(200, 200), listOf(origin(true).first, usenet(true).first))
+        assertEquals(listOf(true, true), listOf(secrets.originEnabled, secrets.usenetAccounts.single().enabled))
         // F17: sent empty they don't change.
-        assertEquals(200, reborn(true, """"key": "",""").first)
+        assertEquals(200, origin(true, """"key": "",""").first)
         assertEquals(200, send("""{"usenet": [{"id": "${news.id}", "name": "News", "host": "news.test", "port": 563, "user": "u", "password": "", "connections": 40, "role": "parallel", "enabled": true}]}""").first)
-        assertEquals(listOf(true, "p"), listOf(secrets.hasRebornKey(), secrets.usenetAccounts.single().password))
+        assertEquals(listOf(true, "p"), listOf(secrets.hasOriginKey(), secrets.usenetAccounts.single().password))
         asked.clear()
-        assertEquals(listOf(200, 200), listOf(reborn(true).first, usenet(true).first))
+        assertEquals(listOf(200, 200), listOf(origin(true).first, usenet(true).first))
         assertEquals("already on", emptyList<String>(), asked)
     }
 

@@ -98,9 +98,9 @@ class RemoteRequestTest {
     /** B19 */
     @Test
     fun textsAreTakenAsAFieldOnTheDeviceTakesThem() {
-        val doc = parseSettings("""{"reborn": {"url": "https://a\u0000.b", "enabled": true}, "usenet": [{"name": "${"x".repeat(3000)}", "port": 563}], "theme": {"import": "{\n}"}}""")
-        assertEquals("https://a.b", doc.getJSONObject("reborn").getString("url"))
-        assertEquals(true, doc.getJSONObject("reborn").get("enabled"))
+        val doc = parseSettings("""{"origin": {"url": "https://a\u0000.b", "enabled": true}, "usenet": [{"name": "${"x".repeat(3000)}", "port": 563}], "theme": {"import": "{\n}"}}""")
+        assertEquals("https://a.b", doc.getJSONObject("origin").getString("url"))
+        assertEquals(true, doc.getJSONObject("origin").get("enabled"))
         val server = doc.getJSONArray("usenet").getJSONObject(0)
         assertEquals(2048, server.getString("name").length)
         assertEquals(563, server.get("port"))

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright the Replayer authors
-package com.replayer.app.reborn
+package com.replayer.app.origin
 
 import com.replayer.app.catalog.*
 import com.replayer.app.usenet.NzbFile
 import org.junit.Assert.*
 import org.junit.Test
 
-class RebornTest {
+class OriginTest {
     @Test fun bases() {
         // F52: whatever a server's address can be is taken as written.
         listOf("https://example.org/api", "https://example.org/a%20b/%C3%B1", "https://example.org/a//b", "https://example.org//a",

@@ -39,10 +39,10 @@ class SecretsTest {
 
     /** F42 */
     @Test fun `each of the providers' settings that is wrong is its default`() {
-        fun catalogs(json: String?) = read({ putString("catalogSettings", json) }) { Triple(nebulaEnabled, rebornUrl, rebornEnabled) }
-        assertEquals(Triple(false, "https://reborn.test", true), catalogs("""{"url": "https://reborn.test", "enabled": true, "nebula": false}"""))
+        fun catalogs(json: String?) = read({ putString("catalogSettings", json) }) { Triple(nebulaEnabled, originUrl, originEnabled) }
+        assertEquals(Triple(false, "https://origin.test", true), catalogs("""{"url": "https://origin.test", "enabled": true, "nebula": false}"""))
         for (bad in listOf(null, "", "not json", "[]", "{}", """{"url": 5, "enabled": "true", "nebula": "false"}""")) assertEquals("$bad", Triple(true, "", false), catalogs(bad))
-        assertEquals("not https", Triple(false, "", false), catalogs("""{"url": "http://reborn.test", "enabled": true, "nebula": false}"""))
+        assertEquals("not https", Triple(false, "", false), catalogs("""{"url": "http://origin.test", "enabled": true, "nebula": false}"""))
         assertEquals(true, read({ putInt("catalogSettings", 1) }) { nebulaEnabled })
     }
 
@@ -67,26 +67,26 @@ class SecretsTest {
     }
 
     /** F41b */
-    @Test fun `an address of Reborn that can't be read keeps its key and stays as it was`() {
+    @Test fun `an address of Origin that can't be read keeps its key and stays as it was`() {
         TestKeyStore.install()
-        val was = """{"url": "http://reborn.test", "enabled": true, "nebula": true}"""
-        stored.edit(commit = true) { clear(); putString("rebornKey", Secrets(stored).encrypt("k")); putString("catalogSettings", was) }
-        Secrets(stored).run { setCatalogs(rebornUrl, "", rebornEnabled, false) }
-        assertEquals(true, stored.contains("rebornKey"))
+        val was = """{"url": "http://origin.test", "enabled": true, "nebula": true}"""
+        stored.edit(commit = true) { clear(); putString("originKey", Secrets(stored).encrypt("k")); putString("catalogSettings", was) }
+        Secrets(stored).run { setCatalogs(originUrl, "", originEnabled, false) }
+        assertEquals(true, stored.contains("originKey"))
         assertEquals(JSONObject(was).put("nebula", false).toString(), stored.getString("catalogSettings", null)!!.let(::JSONObject).toString())
         // Writing another one, and taking it away, are as ever.
-        Secrets(stored).setCatalogs("https://reborn.test", "k2", true, false)
-        assertEquals(Triple("https://reborn.test", true, false), Secrets(stored).run { Triple(rebornUrl, rebornEnabled, nebulaEnabled) })
+        Secrets(stored).setCatalogs("https://origin.test", "k2", true, false)
+        assertEquals(Triple("https://origin.test", true, false), Secrets(stored).run { Triple(originUrl, originEnabled, nebulaEnabled) })
         Secrets(stored).setCatalogs("", "", false, true)
-        assertEquals(false to "", stored.contains("rebornKey") to Secrets(stored).rebornUrl)
+        assertEquals(false to "", stored.contains("originKey") to Secrets(stored).originUrl)
     }
 
     /** F42 */
     @Test fun `servers and keys that can't be read are none`() {
-        val names = listOf("usenet", "network", "tmdb_api_key", "provider_url", "rebornKey")
+        val names = listOf("usenet", "network", "tmdb_api_key", "provider_url", "originKey")
         for (change in listOf<SharedPreferences.Editor.(String) -> Unit>({ putString(it, "?") }, { putInt(it, 1) })) {
             assertEquals(listOf(emptyList<Any>(), emptyList<Any>(), null, null, null), read({ names.forEach { change(it) } }) {
-                listOf(usenetAccounts, networkServers, tmdbKey(), provider(ProviderField.URL), savedReborn())
+                listOf(usenetAccounts, networkServers, tmdbKey(), provider(ProviderField.URL), savedOrigin())
             })
         }
     }

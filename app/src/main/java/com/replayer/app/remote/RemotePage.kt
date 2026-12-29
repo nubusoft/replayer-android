@@ -289,8 +289,8 @@ object RemotePage {
           const groups = {};
           const put = (group, c) => { (groups[group] = groups[group] || []).push(c); };
 
-          const rb = doc.reborn;
-          const catalogs = change => save({reborn: {url: rb.url, enabled: rb.enabled, nebula: rb.nebula, ...change}});
+          const rb = doc.origin;
+          const catalogs = change => save({origin: {url: rb.url, enabled: rb.enabled, nebula: rb.nebula, ...change}});
           const none = !doc.catalog.nebula && !rb.url;
           put(${js(R.string.catalog)}, card(${js(R.string.catalog)}, ${js(R.string.catalog_help)},
             none ? el('p', {}, ${js(R.string.provider_none)}) : '',
@@ -304,9 +304,9 @@ object RemotePage {
               el('p', {id: 'sync-error'}),
             ] : []),
             ...(rb.url ? [
-              el('label', {}, 'Reborn · ' + rb.url),
+              el('label', {}, 'Origin · ' + rb.url),
               check(${js(R.string.provider_enabled)}, rb.enabled, v => catalogs({enabled: v})),
-              rb.enabled ? checkButton({service: 'REBORN'}) : '',
+              rb.enabled ? checkButton({service: 'ORIGIN'}) : '',
               el('button', {className: 'secondary', onclick: () => catalogs({url: '', enabled: false})}, ${js(R.string.remove)}),
             ] : []),
             ...(doc.catalog.nebula && rb.nebula ? [
@@ -320,7 +320,7 @@ object RemotePage {
           const nebula = providerType === 'nebula';
           put(${js(R.string.catalog)}, card(${js(R.string.provider_add)}, ${js(R.string.provider_add_help)},
             el('label', {}, ${js(R.string.phone_type)}),
-            select([['nebula', 'Nebula'], ['reborn', 'Reborn']], providerType, v => { providerType = v; render(last); }),
+            select([['nebula', 'Nebula'], ['origin', 'Origin']], providerType, v => { providerType = v; render(last); }),
             el('label', {}, ${js(R.string.provider_url)}), prUrl,
             ...(nebula ? [] : [el('label', {}, ${js(R.string.provider_key)}), prKey]),
             el('button', {id: 'add-provider', onclick: () => {
@@ -328,7 +328,7 @@ object RemotePage {
               // Asked once, as on the TV, which refuses to add a catalog without it.
               if (!last.catalog.noticeAccepted && !confirm(NOTICE)) return;
               if (nebula) save({catalog: {importUrl: prUrl.value, acceptNotice: true}}, ['prUrl'], ${js(R.string.provider_adding)});
-              else save({reborn: {url: prUrl.value, key: prKey.value.trim(), enabled: true, nebula: rb.nebula}, catalog: {acceptNotice: true}}, ['prUrl', 'prKey']);
+              else save({origin: {url: prUrl.value, key: prKey.value.trim(), enabled: true, nebula: rb.nebula}, catalog: {acceptNotice: true}}, ['prUrl', 'prKey']);
             }}, ${js(R.string.provider_add)}),
           ));
 

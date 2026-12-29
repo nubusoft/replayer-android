@@ -60,8 +60,8 @@ text in `assets/licences`: a new dependency is added there too, and a new versio
 - `nebula/`: the Nebula catalog. `Boot` (where it lives), `NbxCrypto` (signatures and boxes), `CatalogArchive`
   (safe tar reader), `Transport`/`HttpsTransport`, `Fetcher` (mirrors, cache), `CatalogDb` (SQLite), `NebulaSync`,
   `NebulaResolver` (`nebula://` → playable URL).
-- `reborn/`: the optional Reborn catalog (Newznab-style API, the user's own address and key). `catalog/Combined.kt`:
-  `CatalogRepository`, the one catalog the UI sees, merging Nebula (`NebulaReader`) and Reborn by type and TMDB id.
+- `origin/`: the optional Origin catalog (Newznab-style API, the user's own address and key). `catalog/Combined.kt`:
+  `CatalogRepository`, the one catalog the UI sees, merging Nebula (`NebulaReader`) and Origin by type and TMDB id.
 - `themes/`: themes as design token files (DTCG 2025.10), exported and imported: `docs/themes.md`. The names in the file are never renamed.
 - `usenet/`: plays plain videos straight from the user's Usenet servers (NNTP over TLS, NZB, yEnc). Rules, limits and
   memory budget of both: `docs/usenet.md`. Their `local.properties` seeds reach debug and perf builds.
@@ -128,7 +128,7 @@ stored or editable. Never hardcode another client's identity, or a secret.
   limited, 401/403 rejected…) plus the server's own message for the UI.
 - The resolved URL may be http: only the player accepts it.
 - Settings → Catalog is provider-agnostic: a list of providers and one "Add provider" form (type Nebula: address; type
-  Reborn: address and key). Neither the resolver's address nor its secret has a field of its own.
+  Origin: address and key). Neither the resolver's address nor its secret has a field of its own.
 
 ## Player
 - Starts from Replayer for LG's player (PlayScreen, controls, info panel, tracks, subtitle style, resume points), with an
@@ -211,7 +211,7 @@ stored or editable. Never hardcode another client's identity, or a secret.
 - Images: Coil with OkHttp, kept on disk by `KeptStore` (`data/Pictures.kt`, `docs/preloading.md`), only for TMDB CDN URLs built by `TmdbImages`; WebDAV uses OkHttp too (`network/WebDav.kt`: the platform's client has no PROPFIND); everything else uses `net/Http.kt`.
 
 ## Security (same as Replayer for LG)
-- Secrets (debrid keys, TMDB key, resolver address and secret, Reborn key, Usenet and network servers with their passwords, kept file links) sealed with an Android Keystore AES-GCM key; never logged.
+- Secrets (debrid keys, TMDB key, resolver address and secret, Origin key, Usenet and network servers with their passwords, kept file links) sealed with an Android Keystore AES-GCM key; never logged.
 - Test values in `local.properties` (`trvl.*`) reach debug and perf builds, all of them, and a release none (`testValues` in `app/build.gradle.kts`), through BuildConfig. Each is sealed
   into the Keystore once on first launch, the same path as a key typed in Settings, so Settings shows what is used and
   Remove sticks. Never a read-time fallback. Those APKs carry the keys in plain text: never share them.

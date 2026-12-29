@@ -20,7 +20,7 @@ import com.replayer.app.data.UserPrefs
 import com.replayer.app.player.FileFacts
 import com.replayer.app.player.FileFactsStore
 import com.replayer.app.player.PlayRequest
-import com.replayer.app.reborn.Reborn
+import com.replayer.app.origin.Origin
 import com.replayer.app.ui.nextEpisode
 import com.replayer.app.ui.smallCatalog
 import kotlinx.coroutines.CoroutineScope
@@ -439,7 +439,7 @@ class NetworkTitlesTest {
     }
 
     /** B264, B917, F118 */
-    @Test fun `genres and sagas of the servers' titles and of Reborn's are TMDB's`() {
+    @Test fun `genres and sagas of the servers' titles and of Origin's are TMDB's`() {
         com.replayer.app.data.TestKeyStore.install()
         fun JSONObject.told(saga: String?, vararg genres: String) = put("genres", JSONArray(genres.map { JSONObject().put("name", it) })).putOpt("belongs_to_collection", saga?.let { JSONObject().put("name", it) })
         val said = FakeTmdb(
@@ -447,7 +447,7 @@ class NetworkTitlesTest {
             FakeTmdb.film(693134, "Dune 2", "2024-02-27").told("Dune - Colección", "Aventura", "Drama"), FakeTmdb.series(70523, "Dark").told(null, "Misterio"),
         )
         explored()
-        val api = object : Reborn("https://127.0.0.1:1", "key") {
+        val api = object : Origin("https://127.0.0.1:1", "key") {
             override fun page(list: String, type: MediaType, offset: Int, limit: Int) =
                 if (type == MediaType.MOVIE && offset == 0) listOf(JSONObject("{\"tmdbid\": 693134, \"title\": \"Dune 2\", \"year\": 2024}")) else emptyList()
         }
@@ -474,7 +474,7 @@ class NetworkTitlesTest {
             assertEquals(listOf("Misterio"), repo.genres(MediaType.SERIES))
             assertTrue(repo.allGenres().containsAll(listOf("Misterio", "Crimen")))
             assertEquals(setOf("Dune", "Dune 2"), genre("Aventura").toSet())
-            assertEquals("an order that Reborn hasn't", listOf("Dune"), genre("Aventura", Sort.TITLE))
+            assertEquals("an order that Origin hasn't", listOf("Dune"), genre("Aventura", Sort.TITLE))
             assertEquals(listOf("Dune 2"), genre("Drama"))
             assertEquals(listOf("Heat"), repo.search("heat", SearchFilter(genre = "Crimen")).map { it.title })
             assertEquals(emptyList<String>(), repo.search("heat", SearchFilter(genre = "Drama")).map { it.title })

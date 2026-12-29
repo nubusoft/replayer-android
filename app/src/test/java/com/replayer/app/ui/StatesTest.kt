@@ -153,19 +153,19 @@ class StatesTest {
 
     /** B154 */
     @Test fun `with no provider on it says where to add one, and with one that can't be read there is a retry`() {
-        fun reborn(on: Boolean) {
+        fun origin(on: Boolean) {
             val stored = context.getSharedPreferences("secrets", Context.MODE_PRIVATE)
-            stored.edit().putString("rebornKey", "not one").putString("catalogSettings", """{"url": "https://reborn.test", "enabled": $on, "nebula": false}""").commit()
+            stored.edit().putString("originKey", "not one").putString("catalogSettings", """{"url": "https://origin.test", "enabled": $on, "nebula": false}""").commit()
             Playback.secrets = Secrets(stored)
         }
-        open { reborn(false); CatalogState.Empty }
+        open { origin(false); CatalogState.Empty }
         fun none() = rule.onAllNodes(hasText(text(R.string.catalog_not_configured_tv))).fetchSemanticsNodes().size
         for (tab in listOf(R.string.nav_home, R.string.nav_movies, R.string.nav_random)) {
             press(text(tab))
             wait(text(R.string.catalog_not_configured_tv))
             assertEquals(0, rule.onAllNodes(hasText(text(R.string.retry))).fetchSemanticsNodes().size)
         }
-        reborn(true)
+        origin(true)
         kotlinx.coroutines.runBlocking { catalog.open() }
         for (tab in listOf(R.string.nav_home, R.string.nav_movies, R.string.nav_random)) {
             press(text(tab))
@@ -399,14 +399,14 @@ class StatesTest {
         try {
             val base = "https://127.0.0.1:${server.localPort}"
             val file = File(tmp.root, "catalog.sqlite")
-            fun reborn() = CatalogRepository::class.java.declaredConstructors.first { it.parameterCount == 4 }.apply { isAccessible = true }
-                .newInstance(null, com.replayer.app.reborn.Reborn(base, "test"), file, null) as CatalogRepository
-            reborn().close() // Makes the tables.
+            fun origin() = CatalogRepository::class.java.declaredConstructors.first { it.parameterCount == 4 }.apply { isAccessible = true }
+                .newInstance(null, com.replayer.app.origin.Origin(base, "test"), file, null) as CatalogRepository
+            origin().close() // Makes the tables.
             com.replayer.app.nebula.CatalogDb.open(file).use { db ->
                 db.exec("INSERT INTO titles VALUES ('movie', 907, '$base', '{\"tmdbid\":907,\"title\":\"Whiplash 7\",\"overview\":\"Lo que se sabe\"}')")
                 db.exec("INSERT INTO pages VALUES ('$base', 'popular', 'movie', 0, 907)")
             }
-            open { CatalogState.Ready(reborn()) }
+            open { CatalogState.Ready(origin()) }
             press(text(R.string.nav_movies))
             wait("Whiplash 7")
             press("Whiplash 7")
@@ -470,18 +470,18 @@ class StatesTest {
     @Test fun `a film whose provider is off says so and leads to its switch`() {
         val card = TitleCard(0, 900, MediaType.MOVIE, "Off film", 2020, null, null, null, Quality.UHD, false)
         val library = Library(null) {}.apply {
-            notePlaying(movieKey(card), Playing(card, "reborn:release"))
+            notePlaying(movieKey(card), Playing(card, "origin:release"))
             savePosition(movieKey(card), 1_800_000, 7_200_000)
         }
         val stored = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("secrets", Context.MODE_PRIVATE)
-        stored.edit().putString("catalogSettings", """{"url": "https://reborn.test", "enabled": false, "nebula": true}""").commit()
+        stored.edit().putString("catalogSettings", """{"url": "https://origin.test", "enabled": false, "nebula": true}""").commit()
         open(library) { CatalogState.Ready(repo()) }
         wait("Off film")
         press("Off film")
         wait(text(R.string.provider_off))
         rule.waitUntil(5_000) { focused(text(R.string.nav_settings)) }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
-        wait("reborn.test")
+        wait("origin.test")
         assertEquals("its switch, and nothing that asks it for something", 0, rule.onAllNodes(hasText(text(R.string.service_check))).fetchSemanticsNodes().size)
         rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
         assertEquals("its removal", 1, rule.onAllNodes(hasText(text(R.string.remove))).fetchSemanticsNodes().size)
@@ -972,7 +972,7 @@ class StatesTest {
             (accounts as androidx.compose.runtime.MutableState<List<com.replayer.app.usenet.UsenetAccount>>).value =
                 listOf(com.replayer.app.usenet.UsenetAccount("127.0.0.1", "test", "fixture", port = server.localPort))
             com.replayer.app.player.KeptFilm.new(com.replayer.app.data.Kept.store, com.replayer.app.player.keptAs(file), soundLength).put(0, soundStart(), listOf(0), 5)
-            val req = com.replayer.app.player.PlayRequest(card, "reborn:kept", nzbFile = file)
+            val req = com.replayer.app.player.PlayRequest(card, "origin:kept", nzbFile = file)
             val user = UserPrefs(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
             activity.onActivity { a ->
                 a.setContentView(ComposeView(a).apply {
@@ -1002,14 +1002,14 @@ class StatesTest {
         val card = TitleCard(0, 803, MediaType.MOVIE, "Pack", 2020, null, null, null, Quality.UHD, false)
         val library = Library(null) {}
         open(library) { CatalogState.Ready(repo()) }
-        Playback.secrets.setCatalogs("https://reborn.test", "key", enabled = true, nebula = true)
-        com.replayer.app.data.Kept.store.put(com.replayer.app.data.KeptStore.NZBS, "https://reborn.test/pack", nzb.size.toLong()) { it.write(nzb) }
+        Playback.secrets.setCatalogs("https://origin.test", "key", enabled = true, nebula = true)
+        com.replayer.app.data.Kept.store.put(com.replayer.app.data.KeptStore.NZBS, "https://origin.test/pack", nzb.size.toLong()) { it.write(nzb) }
         val user = UserPrefs(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
         var left = 0
         activity.onActivity { a ->
             a.setContentView(ComposeView(a).apply {
                 setContent { ReplayerTheme { androidx.compose.runtime.CompositionLocalProvider(LocalLibrary provides library, LocalPrefs provides user) {
-                    com.replayer.app.player.PlayScreen(com.replayer.app.player.PlayRequest(card, "reborn:pack"), false, false, null, null, null, null, { left++ }, { left++ }, { left++ }, { left++ }, { left++ })
+                    com.replayer.app.player.PlayScreen(com.replayer.app.player.PlayRequest(card, "origin:pack"), false, false, null, null, null, null, { left++ }, { left++ }, { left++ }, { left++ }, { left++ })
                 } } }
             })
         }
@@ -1028,19 +1028,19 @@ class StatesTest {
             """<file subject="&quot;Part $n.mkv&quot; yEnc (1/1)"><groups><group>g</group></groups><segments><segment bytes="600000" number="1">${n.filter(Char::isLetterOrDigit)}@test</segment></segments></file>"""
         }.toByteArray()
         val videos = com.replayer.app.usenet.parseNzb(nzb.inputStream())
-        fun at(name: String) = com.replayer.app.player.fileUri("reborn:season", videos.single { name in it.filename }, videos)
-        assertEquals("the only file of a release goes by its address", "reborn:season", com.replayer.app.player.fileUri("reborn:season", videos[0], videos.take(1)))
-        assertEquals("reborn:season#Part 100%25 %233.mkv", at("#3"))
+        fun at(name: String) = com.replayer.app.player.fileUri("origin:season", videos.single { name in it.filename }, videos)
+        assertEquals("the only file of a release goes by its address", "origin:season", com.replayer.app.player.fileUri("origin:season", videos[0], videos.take(1)))
+        assertEquals("origin:season#Part 100%25 %233.mkv", at("#3"))
         val card = TitleCard(0, 804, MediaType.SERIES, "Season", 2020, null, null, null, Quality.UHD, false)
         val library = Library(null) {}
         // The first as earlier versions kept it, for the whole release.
-        for ((uri, ms) in listOf("reborn:season" to 100_000L, at("Two") to 62_000L)) {
+        for ((uri, ms) in listOf("origin:season" to 100_000L, at("Two") to 62_000L)) {
             library.notePlaying(uri, Playing(card, uri, 1))
             library.savePosition(uri, ms, 600_000)
         }
         open(library) { CatalogState.Ready(repo()) }
-        Playback.secrets.setCatalogs("https://reborn.test", "key", enabled = true, nebula = true)
-        com.replayer.app.data.Kept.store.put(com.replayer.app.data.KeptStore.NZBS, "https://reborn.test/season", nzb.size.toLong()) { it.write(nzb) }
+        Playback.secrets.setCatalogs("https://origin.test", "key", enabled = true, nebula = true)
+        com.replayer.app.data.Kept.store.put(com.replayer.app.data.KeptStore.NZBS, "https://origin.test/season", nzb.size.toLong()) { it.write(nzb) }
         val user = UserPrefs(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
         fun play(uri: String, resume: Boolean) = activity.onActivity { a ->
             a.setContentView(ComposeView(a).apply {
@@ -1049,17 +1049,17 @@ class StatesTest {
                 } } }
             })
         }
-        play("reborn:season", resume = false)
+        play("origin:season", resume = false)
         wait(text(R.string.choose_video))
         fun choose(name: String) = rule.onNode(hasText(name) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         choose("Part Two.mkv")
         wait(context.getString(R.string.resume_stopped_at_of, "01:02", "10:00"))
-        play("reborn:season", resume = false)
+        play("origin:season", resume = false)
         wait(text(R.string.choose_video))
         choose("Part One.mkv")
         // Nothing is asked: it goes on to play, and there is no Usenet server here to play it from.
         wait(text(R.string.playback_failed))
-        assertEquals("not read, nor deleted", 100_000L, library.resumePoint("reborn:season")?.positionMs)
+        assertEquals("not read, nor deleted", 100_000L, library.resumePoint("origin:season")?.positionMs)
         // From Continue watching it is that file again, without asking which.
         play(at("Two"), resume = true)
         wait(text(R.string.playback_failed))
@@ -1072,12 +1072,12 @@ class StatesTest {
         // Nebula has both (5 and 7), as long as the first was.
         val library = Library(null) {}.apply {
             for ((id, length) in listOf(5 to 330_000L, 7 to 400_000L)) {
-                notePlaying(movieKey(film(id)), Playing(film(id), "reborn:release$id"))
+                notePlaying(movieKey(film(id)), Playing(film(id), "origin:release$id"))
                 savePosition(movieKey(film(id)), 62_000, length)
             }
         }
         val stored = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("secrets", Context.MODE_PRIVATE)
-        stored.edit().putString("catalogSettings", """{"url": "https://reborn.test", "enabled": false, "nebula": true}""").commit()
+        stored.edit().putString("catalogSettings", """{"url": "https://origin.test", "enabled": false, "nebula": true}""").commit()
         open(library) { CatalogState.Ready(repo()) }
         val resolver = com.replayer.app.nebula.NebulaResolver(com.replayer.app.nebula.ResolverConfig("https://resolver.test"), "test", { "es" }, { _, _ ->
             com.replayer.app.net.HttpResult(200, """{"url": "https://127.0.0.1:1/film"}""".toByteArray())
@@ -1090,7 +1090,7 @@ class StatesTest {
             wait("Left film 7")
             press("Left film 7")
             wait(text(R.string.resume_title))
-            assertEquals("not its file until it plays", "reborn:release7", left(7))
+            assertEquals("not its file until it plays", "origin:release7", left(7))
             menuKey(KeyEvent.KEYCODE_BACK)
             // Home gives the focus back to its card first.
             rule.waitUntil(5_000) { focused("Left film 7") }

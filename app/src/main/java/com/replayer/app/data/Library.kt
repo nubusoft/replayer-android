@@ -25,13 +25,13 @@ private val TitleCard.identity: String get() {
 }
 
 /** A Usenet release found by its name, or a file of one of the user's servers: of no title. It goes by its [uri] (standard F61, F133). */
-fun isLoose(card: TitleCard, uri: String) = card.tmdbId == 0L && (uri.startsWith("reborn:") || NetworkAddress.isOne(uri))
+fun isLoose(card: TitleCard, uri: String) = card.tmdbId == 0L && (uri.startsWith("origin:") || NetworkAddress.isOne(uri))
 
 /**
- * The release that a file of Reborn's is in. A release's only file goes by the release's address; one of several has its path in it after,
- * `reborn:<release>#<path>` ([com.replayer.app.player.fileUri]).
+ * The release that a file of Origin's is in. A release's only file goes by the release's address; one of several has its path in it after,
+ * `origin:<release>#<path>` ([com.replayer.app.player.fileUri]).
  */
-fun releaseOf(uri: String) = if (uri.startsWith("reborn:")) uri.substringBefore('#') else uri
+fun releaseOf(uri: String) = if (uri.startsWith("origin:")) uri.substringBefore('#') else uri
 
 /** What a resume point or watched mark belongs to: several files of the same film or episode share one. */
 fun movieKey(card: TitleCard) = "m:${card.identity}"

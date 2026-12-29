@@ -298,16 +298,16 @@ class LibraryTest {
     @Test
     fun aReleaseOfNoTitleGoesByItsUri() {
         val pack = release("A pack")
-        val requests = listOf("reborn:1", "reborn:2").map { com.replayer.app.player.PlayRequest(pack, it) }
-        assertEquals(listOf("reborn:1", "reborn:2"), requests.map { it.key })
+        val requests = listOf("origin:1", "origin:2").map { com.replayer.app.player.PlayRequest(pack, it) }
+        assertEquals(listOf("origin:1", "origin:2"), requests.map { it.key })
         val l = lib()
         for (r in requests) {
             l.notePlaying(r.key, Playing(pack, r.uri))
             l.savePosition(r.key, 60_000, 600_000)
         }
         assertEquals("both, though the name is the same", 2, l.watching().size)
-        l.removeFromWatching(pack, "reborn:1")
-        assertEquals("reborn:2", lib().watching().single().key)
+        l.removeFromWatching(pack, "origin:1")
+        assertEquals("origin:2", lib().watching().single().key)
         assertEquals("a title without a TMDB id isn't one", "m:~0~A pack", com.replayer.app.player.PlayRequest(pack, "nebula://1").key)
     }
 
@@ -323,16 +323,16 @@ class LibraryTest {
             l.notePlaying(r.key, Playing(card, uri, season))
             l.savePosition(r.key, 60_000, 600_000)
         }
-        for (part in listOf("aa", "bb")) { leave(pack, "reborn:1#$part", null); leave(show, "reborn:2#$part", 1) }
+        for (part in listOf("aa", "bb")) { leave(pack, "origin:1#$part", null); leave(show, "origin:2#$part", 1) }
         // Its videos share the audio and the subtitles.
-        l.saveTracks("reborn:1#aa", audio = "2")
-        l.saveSoftwareAudio(pack, "reborn:1#aa", true)
-        for (uri in listOf("reborn:1", "reborn:1#bb")) assertEquals("2" to true, l.tracksFor(uri)!!.audio to l.softwareAudioFor(pack, uri))
+        l.saveTracks("origin:1#aa", audio = "2")
+        l.saveSoftwareAudio(pack, "origin:1#aa", true)
+        for (uri in listOf("origin:1", "origin:1#bb")) assertEquals("2" to true, l.tracksFor(uri)!!.audio to l.softwareAudioFor(pack, uri))
         l.saveTracks("net:a/x#1.mkv", audio = "3")
         assertNull("a # in a server's file is its name's", l.tracksFor("net:a/x"))
         assertEquals(2, l.watching().size)
-        l.removeFromWatching(pack, "reborn:1#bb")
-        assertEquals(listOf("reborn:2#bb"), l.watching().map { it.key })
+        l.removeFromWatching(pack, "origin:1#bb")
+        assertEquals(listOf("origin:2#bb"), l.watching().map { it.key })
         l.removeFromWatching(show)
         assertTrue(lib().watching().isEmpty())
     }
@@ -343,18 +343,18 @@ class LibraryTest {
         val at = Instant.now().toString()
         fun place(uri: String, title: String, position: Int = 60_000) =
             """{"position": $position, "duration": 600000, "updated": "$at", "uri": "$uri", "card": {"tmdbId": 0, "type": "movie", "title": "$title"}}"""
-        val old = """{"resume": {"m:~0~A pack": ${place("reborn:1", "A pack")}, "m:~0~Twins": ${place("nebula://1", "Twins")}},
-            "watched": {"m:~0~A pack": "$at", "m:~0~Other": "$at"}, "tracks": {"reborn:1": {"audio": "2", "updated": "$at"}}}"""
+        val old = """{"resume": {"m:~0~A pack": ${place("origin:1", "A pack")}, "m:~0~Twins": ${place("nebula://1", "Twins")}},
+            "watched": {"m:~0~A pack": "$at", "m:~0~Other": "$at"}, "tracks": {"origin:1": {"audio": "2", "updated": "$at"}}}"""
         val l = lib(old)
-        assertEquals(60_000L, l.resumePoint("reborn:1")!!.positionMs)
+        assertEquals(60_000L, l.resumePoint("origin:1")!!.positionMs)
         assertNull(l.resumePoint("m:~0~A pack"))
         assertEquals("another title's place stays", 60_000L, l.resumePoint("m:~0~Twins")!!.positionMs)
-        assertEquals(listOf(true, false, true), listOf("reborn:1", "m:~0~A pack", "m:~0~Other").map(l::isWatched))
-        assertEquals("2", l.tracksFor("reborn:1")!!.audio)
-        assertEquals(setOf("reborn:1", "m:~0~Twins"), lib(l.encode()).watching().map { it.key }.toSet())
+        assertEquals(listOf(true, false, true), listOf("origin:1", "m:~0~A pack", "m:~0~Other").map(l::isWatched))
+        assertEquals("2", l.tracksFor("origin:1")!!.audio)
+        assertEquals(setOf("origin:1", "m:~0~Twins"), lib(l.encode()).watching().map { it.key }.toSet())
         // One already under its uri wins.
-        val both = lib("""{"resume": {"m:~0~A pack": ${place("reborn:1", "A pack")}, "reborn:1": ${place("reborn:1", "A pack", 90_000)}}}""")
-        assertEquals(90_000L, both.resumePoint("reborn:1")!!.positionMs)
+        val both = lib("""{"resume": {"m:~0~A pack": ${place("origin:1", "A pack")}, "origin:1": ${place("origin:1", "A pack", 90_000)}}}""")
+        assertEquals(90_000L, both.resumePoint("origin:1")!!.positionMs)
     }
 
     /** F133, B909, B910 */

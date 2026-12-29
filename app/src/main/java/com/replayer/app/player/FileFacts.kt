@@ -30,8 +30,8 @@ import com.replayer.app.nebula.ResolvedLink
 import com.replayer.app.network.FailureReason
 import com.replayer.app.network.NetworkAddress
 import com.replayer.app.network.NetworkFailure
-import com.replayer.app.reborn.Reborn
-import com.replayer.app.reborn.matchingVideos
+import com.replayer.app.origin.Origin
+import com.replayer.app.origin.matchingVideos
 import com.replayer.app.usenet.NzbFile
 import com.replayer.app.usenet.UsenetStream
 import com.replayer.app.usenet.usenetBudget
@@ -166,9 +166,9 @@ object FileFactsStore {
     @OptIn(UnstableApi::class)
     internal fun opened(uri: String, tracks: Tracks, engine: EngineKind) {
         val before = of(uri)
-        // One of Reborn's may have several videos, and MPV doesn't tell all of the picture.
+        // One of Origin's may have several videos, and MPV doesn't tell all of the picture.
         val now = if (before != null) before.heard(heard(tracks, engine))
-            else if (engine == EngineKind.EXO && !uri.startsWith("reborn:")) runCatching { facts(tracks) }.getOrNull() ?: return else return
+            else if (engine == EngineKind.EXO && !uri.startsWith("origin:")) runCatching { facts(tracks) }.getOrNull() ?: return else return
         if (now != before) put(uri, now)
     }
 
@@ -225,7 +225,7 @@ object FileFactsStore {
     private const val READ_TIMEOUT_MS = 60_000L
 }
 
-/** What a file's server said: a [link], or for a release of Reborn's its [videos]. */
+/** What a file's server said: a [link], or for a release of Origin's its [videos]. */
 class Asked(val link: ResolvedLink?, val videos: List<NzbFile> = emptyList())
 
 /** The address of [file], one of the [all] of a release: a place is only ever resumed in the file it was left in (standard F61). */
@@ -233,8 +233,8 @@ fun fileUri(release: String, file: NzbFile, all: List<NzbFile>) = if (all.size =
 private fun partOf(file: NzbFile) = file.filename.replace("%", "%25").replace("#", "%23")
 
 /** The videos of the release at [uri] that may be the one to play: the file itself if the address says which. Blocking. */
-internal fun Reborn.videosAt(uri: String, season: Int?, episode: Int?): List<NzbFile> {
-    val videos = videos(Kept.store, releaseOf(uri).removePrefix("reborn:"))
+internal fun Origin.videosAt(uri: String, season: Int?, episode: Int?): List<NzbFile> {
+    val videos = videos(Kept.store, releaseOf(uri).removePrefix("origin:"))
     val part = uri.substringAfter('#', "")
     return if (part.isEmpty()) matchingVideos(videos, season, episode) else videos.filter { partOf(it) == part }
 }
@@ -242,8 +242,8 @@ internal fun Reborn.videosAt(uri: String, season: Int?, episode: Int?): List<Nzb
 /** Blocking. */
 fun askFor(uri: String, season: Int?, episode: Int?): Asked {
     if (NetworkAddress.isOne(uri)) return Asked(networkLink(uri, Playback.secrets.networkServers))
-    if (!uri.startsWith("reborn:")) return Asked(Playback.resolveCached(uri))
-    val api = Playback.secrets.reborn() ?: throw IOException("Catalog disabled")
+    if (!uri.startsWith("origin:")) return Asked(Playback.resolveCached(uri))
+    val api = Playback.secrets.origin() ?: throw IOException("Catalog disabled")
     return Asked(null, api.videosAt(uri, season, episode).ifEmpty { throw IOException("No video") })
 }
 

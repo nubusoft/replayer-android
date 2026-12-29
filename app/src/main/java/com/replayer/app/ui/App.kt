@@ -288,13 +288,13 @@ internal fun Modifier.hidden(): Modifier = graphicsLayer { alpha = 0f }
 private fun NoCatalogYet(loading: String? = null, onAdd: (() -> Unit)? = null, phone: PhoneConfig? = null, autofocus: Boolean = false) {
     val prefs = LocalPrefs.current
     @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
-    val none = prefs.catalogBoot == null && com.replayer.app.data.Playback.secrets.rebornUrl.isEmpty() && prefs.networkLibrary.isEmpty()
+    val none = prefs.catalogBoot == null && com.replayer.app.data.Playback.secrets.originUrl.isEmpty() && prefs.networkLibrary.isEmpty()
     // A folder of the user's servers is a provider by itself (B152), also while nothing was found in it.
-    if (prefs.networkLibrary.isNotEmpty() && prefs.networkTitles && !com.replayer.app.data.Playback.secrets.run { rebornEnabled || nebulaEnabled && prefs.catalogBoot != null }) {
+    if (prefs.networkLibrary.isNotEmpty() && prefs.networkTitles && !com.replayer.app.data.Playback.secrets.run { originEnabled || nebulaEnabled && prefs.catalogBoot != null }) {
         val seen = com.replayer.app.network.NetworkExplorer.shared?.seen.orEmpty()
         if (seen.isNotEmpty()) LoadingView(countText(R.string.network_library_exploring, seen.values.sum())) else EmptyView(stringResource(R.string.home_empty))
     } else if (onAdd != null && none) FirstCatalog(onAdd, phone, autofocus)
-    else if (!com.replayer.app.data.Playback.secrets.run { rebornEnabled || nebulaEnabled && prefs.catalogBoot != null }) EmptyView(stringResource(if (isTv()) R.string.catalog_not_configured_tv else R.string.catalog_not_configured))
+    else if (!com.replayer.app.data.Playback.secrets.run { originEnabled || nebulaEnabled && prefs.catalogBoot != null }) EmptyView(stringResource(if (isTv()) R.string.catalog_not_configured_tv else R.string.catalog_not_configured))
     else if (loading != null) LoadingView(loading) else LoadingView()
 }
 

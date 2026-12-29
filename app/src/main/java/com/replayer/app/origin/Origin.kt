@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright the Replayer authors
-package com.replayer.app.reborn
+package com.replayer.app.origin
 
 import com.replayer.app.catalog.*
 import com.replayer.app.data.KeptStore
@@ -24,7 +24,7 @@ internal fun validBase(value: String) = runCatching {
         !value.endsWith('/') && u.path.split('/').none { it == ".." || it == "." } && value.length <= 2048
 }.getOrDefault(false)
 
-internal open class Reborn(val base: String, key: String) {
+internal open class Origin(val base: String, key: String) {
     init { require(validBase(base) && key.length in 1..512 && key.all { it in '!'..'~' }) }
     private val headers = mapOf("X-Api-Key" to key)
     /** The HTTP status of the smallest request that needs the key: 401 or 403 when it is refused. */
@@ -90,7 +90,7 @@ internal data class Release(val id: String, val name: String, val type: MediaTyp
         fun number(key: String) = attrs[key]?.trimStart('S','E')?.toIntOrNull()
         val atmos = name.contains("atmos", true)
         val threeD = THREE_D.containsMatchIn(name)
-        return Source(-1L - index, "reborn:$id", Quality.of(attrs["resolution"] ?: name),
+        return Source(-1L - index, "origin:$id", Quality.of(attrs["resolution"] ?: name),
             name.contains("HDR", true), name.contains("remux", true),
             attrs["language"].orEmpty().split(',').mapNotNull {
                 when (it.trim().lowercase()) { "spa" -> "es"; "eng" -> "en"; "fra", "fre" -> "fr"; "ita" -> "it"; "deu", "ger" -> "de"; else -> it.takeIf { code -> code.length == 2 } }

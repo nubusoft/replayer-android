@@ -66,11 +66,11 @@ class ReplayerApp : Application() {
         // Debug and perf builds may carry test keys from local.properties. Each is sealed once, exactly as if typed in Settings,
         // so Settings shows what is used and Remove sticks until the app's data is cleared.
         val prefs = getSharedPreferences("debug", MODE_PRIVATE)
-        if (BuildConfig.DEBUG_REBORN_URL.isNotEmpty() && !prefs.getBoolean("rebornSeeded", false)) {
+        if (BuildConfig.DEBUG_ORIGIN_URL.isNotEmpty() && !prefs.getBoolean("originSeeded", false)) {
             val secrets = Playback.secrets
-            if (secrets.rebornUrl.isEmpty() && secrets.validCatalogs(BuildConfig.DEBUG_REBORN_URL, BuildConfig.DEBUG_REBORN_KEY, true)) {
-                secrets.setCatalogs(BuildConfig.DEBUG_REBORN_URL, BuildConfig.DEBUG_REBORN_KEY, true, secrets.nebulaEnabled)
-                prefs.edit { putBoolean("rebornSeeded", true) }
+            if (secrets.originUrl.isEmpty() && secrets.validCatalogs(BuildConfig.DEBUG_ORIGIN_URL, BuildConfig.DEBUG_ORIGIN_KEY, true)) {
+                secrets.setCatalogs(BuildConfig.DEBUG_ORIGIN_URL, BuildConfig.DEBUG_ORIGIN_KEY, true, secrets.nebulaEnabled)
+                prefs.edit { putBoolean("originSeeded", true) }
             }
         }
         if (BuildConfig.DEBUG_USENET != "[]" && !prefs.getBoolean("usenetSeeded", false)) {

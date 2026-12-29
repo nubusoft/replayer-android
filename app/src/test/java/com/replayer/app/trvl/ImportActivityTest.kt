@@ -97,7 +97,7 @@ class ImportActivityTest {
         Playback.secrets.setKey(Debrid.TORBOX, "own")
         open()
         wait(text(R.string.import_question))
-        assertEquals(true, shown(text(R.string.import_counts, "trvl", 5, 1, 2, 2)) && shown(text(R.string.import_counts, "Replayer", 1, 0, 0, 0)))
+        assertEquals(true, shown(text(R.string.import_counts, "trvl", 4, 1, 2, 2)) && shown(text(R.string.import_counts, "Replayer", 1, 0, 0, 0)))
         focused(R.string.import_keep)
         started()
         press(R.string.import_keep)

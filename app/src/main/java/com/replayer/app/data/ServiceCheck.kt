@@ -4,7 +4,7 @@ package com.replayer.app.data
 
 import com.replayer.app.debrid.Debrid
 import com.replayer.app.debrid.DebridException
-import com.replayer.app.reborn.Reborn
+import com.replayer.app.origin.Origin
 import com.replayer.app.usenet.NntpClient
 import com.replayer.app.usenet.NntpLoginRefused
 import com.replayer.app.usenet.UsenetAccount
@@ -31,7 +31,7 @@ internal object ServiceChecks {
 
     fun debrid(d: Debrid, key: String): ServiceCheck = of { if (d.client(cleanKey(key), USER_AGENT).account()) ServiceCheck.OK else ServiceCheck.NOT_PREMIUM }
     fun tmdb(key: String): ServiceCheck = of { ofStatus(TmdbLogos.status(cleanKey(key))) }
-    fun reborn(reborn: Reborn): ServiceCheck = of { ofStatus(reborn.status()) }
+    fun origin(origin: Origin): ServiceCheck = of { ofStatus(origin.status()) }
     fun usenet(account: UsenetAccount): ServiceCheck = of { NntpClient(account).use { it.connect() }; ServiceCheck.OK }
 
     fun ofStatus(status: Int): ServiceCheck = when (status) {

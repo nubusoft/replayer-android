@@ -120,7 +120,6 @@ private fun Part.label(): String = when (this) {
     Part.TORBOX -> Debrid.TORBOX.label
     Part.TMDB -> stringResource(R.string.tmdb)
     Part.NEBULA -> "Nebula"
-    Part.REBORN -> "Reborn"
     Part.USENET -> "Usenet"
     Part.NETWORK -> stringResource(R.string.network_servers)
     Part.THEMES -> stringResource(R.string.theme_file)

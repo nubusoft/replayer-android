@@ -85,7 +85,7 @@ class HandoverTest {
         filled()
         val handed = take()
         assertEquals(emptySet<Part>() to emptySet<Part>(), handed.missing to handover.result())
-        assertEquals(Holding(providers = 5, list = 1, watched = 2, resume = 2, tmdb = true), handed.holds)
+        assertEquals(Holding(providers = 4, list = 1, watched = 2, resume = 2, tmdb = true), handed.holds)
         assertEquals("the same said of it once it is Replayer's", handed.holds, handover.own())
         prefs().run {
             assertEquals(listOf(InterfaceMode.TV, false, 150, Quality.FHD, true, 130), listOf(interfaceMode, updateCheck, volumeBoost, maxQuality, catalogNotice, subtitleStyle.size))
@@ -98,8 +98,8 @@ class HandoverTest {
             assertEquals(listOf("ad-key-made-up", "tb-key-made-up", "tmdb-key-made-up"), listOf(key(Debrid.ALLDEBRID), key(Debrid.TORBOX), tmdbKey()))
             assertEquals(listOf("https://resolver.example.org/r", "resolver-secret"), ProviderField.entries.map(::provider))
             assertEquals("news.example.org" to "news-password", usenetAccounts.single().run { host to password })
-            assertEquals(listOf("https://reborn.example.org", true, true, 30), listOf(rebornUrl, rebornEnabled, nebulaEnabled, usenetLimit))
-            assertTrue(reborn() != null)
+            assertEquals(listOf("", false, true, 30), listOf(originUrl, originEnabled, nebulaEnabled, usenetLimit))
+            assertFalse("a secret that Replayer doesn't know", stored("secrets").contains("oldKey"))
         }
         library().run {
             assertEquals(ResumePoint(600_000, 9_000_000), resumePoint("m:19995"))
@@ -117,7 +117,7 @@ class HandoverTest {
 
     @Test fun `the later trvl's data is here as it was`() {
         trvl.later().install()
-        assertEquals(Holding(providers = 6, list = 1, watched = 2, resume = 2, tmdb = true), take().holds)
+        assertEquals(Holding(providers = 5, list = 1, watched = 2, resume = 2, tmdb = true), take().holds)
         prefs().run {
             assertEquals(listOf(InterfaceMode.TV, Opening.of("cinema"), false, false), listOf(interfaceMode, opening, updateCheck, networkTitles))
             assertEquals(listOf(FakeTrvl.NAS), networkFavourites.map { it.server })
@@ -137,7 +137,7 @@ class HandoverTest {
         assertTrue(handover.installed())
         assertEquals("another's", Why.ABSENT to 0, refused() to trvl.asked)
         trvl.install()
-        assertEquals(5, handover.read().holds.providers)
+        assertEquals(4, handover.read().holds.providers)
     }
 
     @Test fun `a format of a later trvl is refused`() {
@@ -188,7 +188,7 @@ class HandoverTest {
         trvl.later().install()
         val whole = trvl.files.getValue("secrets.json")
         val parts = mapOf(
-            "alldebrid.key" to Part.ALLDEBRID, "torbox.key" to Part.TORBOX, "tmdb_api_key" to Part.TMDB, "rebornKey" to Part.REBORN, "usenet" to Part.USENET, "network" to Part.NETWORK,
+            "alldebrid.key" to Part.ALLDEBRID, "torbox.key" to Part.TORBOX, "tmdb_api_key" to Part.TMDB, "usenet" to Part.USENET, "network" to Part.NETWORK,
             "provider_url" to Part.NEBULA, "provider_secret" to Part.NEBULA,
         )
         for ((name, part) in parts) for (bad in listOf(JSONObject.NULL, "", 5)) {
@@ -199,7 +199,7 @@ class HandoverTest {
         trvl.files["secrets.json"] = JSONObject().apply { parts.keys.forEach { put(it, JSONObject.NULL) } }.toString()
         trvl.files["themes/${FakeTrvl.THEME}${ThemeFile.EXTENSION}"] = "no theme"
         take()
-        assertEquals("Reborn has no address there", Part.entries.toSet() - Part.REBORN, handover.result())
+        assertEquals(Part.entries.toSet(), handover.result())
         assertEquals("a folder goes with its server", 0, prefs().networkFavourites.size)
         assertEquals("the rest came", 150 to 2, prefs().volumeBoost to library().counts().second)
     }
@@ -270,7 +270,7 @@ class HandoverTest {
         assertTrue(any { library("""{"myList": [{"card": {"tmdbId": 1, "type": "movie", "title": "t"}, "added": "2026-12-01T20:00:00Z"}]}""") })
         assertTrue(any { Playback.secrets.setKey(Debrid.TORBOX, "k") })
         assertTrue(any { Playback.secrets.setTmdbKey("k") })
-        assertTrue(any { Playback.secrets.setCatalogs("https://reborn.example.org", "k", enabled = false, nebula = false) })
+        assertTrue(any { Playback.secrets.setCatalogs("https://origin.example.org", "k", enabled = false, nebula = false) })
     }
 
     @Test fun `no secret is in a log, an error or a file`() {

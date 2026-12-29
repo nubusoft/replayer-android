@@ -21,8 +21,8 @@ class PreviewTest {
     @Test fun `the file that was left, if it is neither HDR nor above 1080p`() {
         val lighter = file("nebula://a", size = 1)
         for (quality in listOf(Quality.SD, Quality.HD, Quality.FHD)) assertEquals("nebula://x", chosen("nebula://x", lighter, file("nebula://x", quality, languages = listOf("fr"))))
-        assertEquals("from Usenet too", "reborn:1", chosen("reborn:1", lighter, file("reborn:1")))
-        assertEquals("Reborn doesn't list it: its header tells", "reborn:1", chosen("reborn:1", lighter))
+        assertEquals("from Usenet too", "origin:1", chosen("origin:1", lighter, file("origin:1")))
+        assertEquals("Origin doesn't list it: its header tells", "origin:1", chosen("origin:1", lighter))
     }
 
     /** B227 */
@@ -69,20 +69,20 @@ class PreviewTest {
     /** B228 */
     @Test fun `another file from Usenet only when there is no other`() {
         val left = file("nebula://x", hdr = true)
-        val usenet = file("reborn:2", size = 1)
+        val usenet = file("origin:2", size = 1)
         assertEquals("nebula://sd", chosen(left.uri, left, usenet, file("nebula://sd", Quality.SD, size = 90)))
         assertEquals("not even one above 1080p", "nebula://4k", chosen(left.uri, left, usenet, file("nebula://4k", Quality.UHD)))
         assertEquals("nor when that is the one that was left", "nebula://x", chosen(left.uri, file(left.uri, Quality.UHD), usenet))
-        assertEquals("reborn:2", chosen(left.uri, left, usenet))
-        assertEquals("among them, the same order", "reborn:2", chosen(left.uri, left, file("reborn:3", Quality.SD), usenet))
-        assertEquals("nebula://a", chosen("reborn:1", file("reborn:1", hdr = true), usenet, file("nebula://a")))
+        assertEquals("origin:2", chosen(left.uri, left, usenet))
+        assertEquals("among them, the same order", "origin:2", chosen(left.uri, left, file("origin:3", Quality.SD), usenet))
+        assertEquals("nebula://a", chosen("origin:1", file("origin:1", hdr = true), usenet, file("nebula://a")))
     }
 
     /** What its own header or its release said, or its provider being off. */
     @Test fun `one that won't do isn't chosen, and the next is`() {
         val files = arrayOf(file("nebula://a", size = 1), file("nebula://b", size = 2))
         assertEquals("nebula://b", chosen("nebula://a", *files) { it == "nebula://a" })
-        assertEquals("nebula://a", chosen("reborn:1", *files) { it == "reborn:1" })
+        assertEquals("nebula://a", chosen("origin:1", *files) { it == "origin:1" })
         assertNull(chosen("nebula://a", *files) { true })
     }
 

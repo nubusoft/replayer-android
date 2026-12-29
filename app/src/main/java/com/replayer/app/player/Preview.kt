@@ -107,10 +107,10 @@ object HomePreview {
     fun moved() { waiting = false }
 }
 
-private val String.usenet get() = startsWith("reborn:")
+private val String.usenet get() = startsWith("origin:")
 
 /**
- * [files], with the one that was [left] when no title lists it: a release that Reborn hasn't, which can still be there and whose
+ * [files], with the one that was [left] when no title lists it: a release that Origin hasn't, which can still be there and whose
  * header tells what it is, or a plain file of a server (B909), which has nothing but its name.
  */
 internal fun withLeft(left: String, files: List<Source>): List<Source> {
@@ -245,7 +245,7 @@ private val barred: MutableMap<String, Bars> = java.util.concurrent.ConcurrentHa
 internal val lengths: MutableMap<String, Long> = java.util.concurrent.ConcurrentHashMap()
 
 /**
- * [previewFile] of what was left, which was [leftMs] long (0: not known): another file known to be another cut isn't taken. Reborn's files are only known once it is asked for them: when none of the others will do, or to know
+ * [previewFile] of what was left, which was [leftMs] long (0: not known): another file known to be another cut isn't taken. Origin's files are only known once it is asked for them: when none of the others will do, or to know
  * what the release that was left is before spending its NZB. With its provider switched off, the file that OK would play from one that
  * is on takes the place of the one left (F7). Blocking.
  */
@@ -259,7 +259,7 @@ internal fun choose(repo: CatalogRepository, p: Playing, prefs: PlaybackPrefs, l
     ) { it in refused || Playback.isOff(it) || (it != p.uri && otherCut(lengths[it], leftMs)) }
     val first = chosen(listed)
     val known = first != null && !(first.uri.usenet && first.quality == Quality.UNKNOWN)
-    if (off || known || listed.any { it.uri.usenet } || Playback.secrets.reborn() == null) return first
+    if (off || known || listed.any { it.uri.usenet } || Playback.secrets.origin() == null) return first
     // Without an answer, those of the others.
     runCatching { repo.lookUp(p.card) }
     return chosen(repo.filesOf(p))

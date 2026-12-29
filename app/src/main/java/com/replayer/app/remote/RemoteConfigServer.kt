@@ -43,7 +43,7 @@ import com.replayer.app.network.check
 import com.replayer.app.network.folderOf
 import com.replayer.app.network.parseServers
 import com.replayer.app.network.toJson
-import com.replayer.app.reborn.Reborn
+import com.replayer.app.origin.Origin
 import com.replayer.app.usenet.UsenetAccount
 import com.replayer.app.usenet.parseAccounts
 import com.replayer.app.usenet.toJson
@@ -134,7 +134,7 @@ internal fun safeProtocols(supported: Array<String>): Array<String> = supported.
 /** A request must say its size, and it must fit. */
 internal fun bodySizeOk(contentLength: String?): Boolean = contentLength?.trim()?.toLongOrNull()?.let { it in 0..MAX_BODY_BYTES } == true
 
-private val SECTIONS = setOf("catalog", "reborn", "debrid", "tmdb", "playback", "subtitles", "language", "interface", "app", "theme", "check")
+private val SECTIONS = setOf("catalog", "origin", "debrid", "tmdb", "playback", "subtitles", "language", "interface", "app", "theme", "check")
 
 /**
  * Whether [peer] is in the home: a private address, or one next to any of the device's [own] (some homes use public
@@ -225,7 +225,7 @@ class RemoteConfigServer private constructor(
 ) : NanoHTTPD(address?.hostAddress, 0) {
 
     /** The page's own, as a browser names it in `Origin`. */
-    private val origin by lazy { "${if (secure) "https" else "http"}://$host" }
+    private val pageOrigin by lazy { "${if (secure) "https" else "http"}://$host" }
     private val host by lazy { "${address?.hostAddress}:$listeningPort" }
 
     /**
@@ -233,7 +233,7 @@ class RemoteConfigServer private constructor(
      * Built lazily, not at construction: [listeningPort] is only assigned once [start] has bound
      * the socket, which [Companion.start] does after creating this instance.
      */
-    val url: String? by lazy { address?.let { "$origin/#$key" } }
+    val url: String? by lazy { address?.let { "$pageOrigin/#$key" } }
 
     companion object {
         /** An hour is far more than it takes, and it is the certificate's life too. */
@@ -305,7 +305,7 @@ class RemoteConfigServer private constructor(
     private val connected = ConcurrentHashMap<ClientHandler, InetAddress>()
     private val clock = Timer("remote-config", true)
     internal var requestMs = REQUEST_MS
-    internal var askReborn: (Reborn) -> ServiceCheck = ServiceChecks::reborn
+    internal var askOrigin: (Origin) -> ServiceCheck = ServiceChecks::origin
     internal var askUsenet: (UsenetAccount) -> ServiceCheck = ServiceChecks::usenet
 
     init {
@@ -373,7 +373,7 @@ class RemoteConfigServer private constructor(
 
     /** Another site open in the phone's browser can reach this address too, or give its own name for it: neither gets anything (standard F12b). */
     private fun meant(session: IHTTPSession): Boolean =
-        session.headers["host"] == host && session.headers["origin"].let { it == null || it == origin }
+        session.headers["host"] == host && session.headers["origin"].let { it == null || it == pageOrigin }
 
     private fun answer(session: IHTTPSession): Response {
         if (session.method != Method.POST) incoming.get()?.arrived()
@@ -431,7 +431,7 @@ class RemoteConfigServer private constructor(
         }
         return when (service) {
             "TMDB" -> Checked("TMDB", secrets.tmdbKey()?.let(ServiceChecks::tmdb) ?: throw SettingsRejected(R.string.remote_error_no_key))
-            "REBORN" -> Checked("Reborn", secrets.reborn()?.let(ServiceChecks::reborn) ?: throw SettingsRejected(R.string.remote_error_no_provider))
+            "ORIGIN" -> Checked("Origin", secrets.origin()?.let(ServiceChecks::origin) ?: throw SettingsRejected(R.string.remote_error_no_provider))
             "USENET" -> {
                 val account = runCatching { parseAccounts(JSONArray().put(c.getJSONObject("server")), secrets.usenetAccounts).single() }
                     .getOrElse { throw SettingsRejected(R.string.remote_error_usenet) }
@@ -478,8 +478,8 @@ class RemoteConfigServer private constructor(
         val prefs = app.userPrefs
         val sub = prefs.subtitleStyle
         return JSONObject()
-            .put("reborn", JSONObject().put("url", secrets.rebornUrl).put("enabled", secrets.rebornEnabled)
-                .put("hasKey", secrets.hasRebornKey()).put("nebula", secrets.nebulaEnabled))
+            .put("origin", JSONObject().put("url", secrets.originUrl).put("enabled", secrets.originEnabled)
+                .put("hasKey", secrets.hasOriginKey()).put("nebula", secrets.nebulaEnabled))
             .put("usenetLimit", secrets.usenetLimit)
             .put("usenet", JSONArray(secrets.usenetAccounts.map { it.toJson() }))
             .put("network", JSONArray(secrets.networkServers.map { it.toJson() }))
@@ -585,18 +585,18 @@ class RemoteConfigServer private constructor(
         fun requireNotice() {
             if (!accepts && !prefs.catalogNotice) throw SettingsRejected(R.string.remote_error_notice)
         }
-        if (doc.has("reborn")) {
-            val r = doc.optJSONObject("reborn") ?: throw SettingsRejected(R.string.remote_error_object, "reborn")
-            val url = (r.opt("url") as? String)?.trim()?.trimEnd('/') ?: throw invalid("reborn.url")
-            val key = if (r.has("key")) r.opt("key") as? String ?: throw invalid("reborn.key") else ""
-            val enabled = bool(r, "enabled", "reborn")
-            val nebula = bool(r, "nebula", "reborn")
-            if (!secrets.validCatalogs(url, key, enabled)) throw invalid("reborn.url / reborn.key")
-            if (url.isNotEmpty() && url != secrets.rebornUrl) requireNotice()
+        if (doc.has("origin")) {
+            val r = doc.optJSONObject("origin") ?: throw SettingsRejected(R.string.remote_error_object, "origin")
+            val url = (r.opt("url") as? String)?.trim()?.trimEnd('/') ?: throw invalid("origin.url")
+            val key = if (r.has("key")) r.opt("key") as? String ?: throw invalid("origin.key") else ""
+            val enabled = bool(r, "enabled", "origin")
+            val nebula = bool(r, "nebula", "origin")
+            if (!secrets.validCatalogs(url, key, enabled)) throw invalid("origin.url / origin.key")
+            if (url.isNotEmpty() && url != secrets.originUrl) requireNotice()
             // Switched off it is asked nothing (standard F7), so a saved key is asked when it is switched on (B408).
-            if (enabled && (key.isNotEmpty() || !secrets.rebornEnabled)) asks += {
-                val new = if (key.isNotEmpty()) Reborn(url, key) else secrets.savedReborn()
-                Checked("Reborn", new?.let(askReborn) ?: ServiceCheck.REFUSED)
+            if (enabled && (key.isNotEmpty() || !secrets.originEnabled)) asks += {
+                val new = if (key.isNotEmpty()) Origin(url, key) else secrets.savedOrigin()
+                Checked("Origin", new?.let(askOrigin) ?: ServiceCheck.REFUSED)
             }
             saves += {
                 val on = nebula && !secrets.nebulaEnabled
@@ -822,7 +822,7 @@ class RemoteConfigServer private constructor(
             importUrl = if (c.has("importUrl")) c.text("importUrl", "catalog").trim() else ""
             refresh = c.has("refresh") && bool(c, "refresh", "catalog") || importUrl.isNotEmpty()
             if (importUrl.isEmpty() && refresh && prefs.catalogBoot == null) throw SettingsRejected(R.string.remote_error_no_provider)
-            if (importUrl.isEmpty() && refresh && !(doc.optJSONObject("reborn")?.optBoolean("nebula") ?: secrets.nebulaEnabled)) throw invalid("catalog.refresh")
+            if (importUrl.isEmpty() && refresh && !(doc.optJSONObject("origin")?.optBoolean("nebula") ?: secrets.nebulaEnabled)) throw invalid("catalog.refresh")
             val remove = c.has("removeNebula") && bool(c, "removeNebula", "catalog")
             if (remove && refresh) throw SettingsRejected(R.string.remote_error_conflict)
             if ((refresh || remove) && app.catalog.syncing.value != null) throw SettingsRejected(R.string.remote_error_busy)

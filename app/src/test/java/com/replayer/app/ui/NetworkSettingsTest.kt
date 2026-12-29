@@ -283,7 +283,7 @@ class NetworkSettingsTest {
     }
 
     /** B408, F16 */
-    @Test fun `Reborn is asked about when it is added and when it is switched on`() {
+    @Test fun `Origin is asked about when it is added and when it is switched on`() {
         var says = ServiceCheck.REFUSED
         var asked = 0
         val secrets = Playback.secrets
@@ -291,35 +291,35 @@ class NetworkSettingsTest {
         val catalog = com.replayer.app.data.CatalogStore(File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "settings-catalog"), "test", scope)
         val add = mutableStateOf(false)
         show { CatalogSection(catalog, add) { asked++; says } }
-        press("Add provider"); press("Reborn")
+        press("Add provider"); press("Origin")
         val label = { id: Int -> ApplicationProvider.getApplicationContext<Context>().getString(id) }
-        type(label(com.replayer.app.R.string.provider_url), "https://reborn.test")
+        type(label(com.replayer.app.R.string.provider_url), "https://origin.test")
         type(label(com.replayer.app.R.string.provider_key), "k")
         press("Add")
-        waitFor("Couldn’t add it: Reborn refuses this key or login.")
-        assertEquals(listOf(1, "", false), listOf(asked, secrets.rebornUrl, secrets.hasRebornKey()))
+        waitFor("Couldn’t add it: Origin refuses this key or login.")
+        assertEquals(listOf(1, "", false), listOf(asked, secrets.originUrl, secrets.hasOriginKey()))
         says = ServiceCheck.UNKNOWN
         press("Add")
-        waitFor("Saved without checking: no clear answer from Reborn.")
-        assertTrue(secrets.rebornEnabled)
-        assertTrue("over the button that adds another", rule.onNodeWithText("Saved without checking: no clear answer from Reborn.").fetchSemanticsNode().boundsInRoot.top < rule.onNodeWithText("Add provider").fetchSemanticsNode().boundsInRoot.top)
+        waitFor("Saved without checking: no clear answer from Origin.")
+        assertTrue(secrets.originEnabled)
+        assertTrue("over the button that adds another", rule.onNodeWithText("Saved without checking: no clear answer from Origin.").fetchSemanticsNode().boundsInRoot.top < rule.onNodeWithText("Add provider").fetchSemanticsNode().boundsInRoot.top)
         press("Enabled")
-        assertEquals("switched off, nobody is asked", listOf(2, false), listOf(asked, secrets.rebornEnabled))
+        assertEquals("switched off, nobody is asked", listOf(2, false), listOf(asked, secrets.originEnabled))
         says = ServiceCheck.REFUSED
         press("Enabled")
-        waitFor("Reborn refuses this key or login. Enter it again.")
-        assertEquals(listOf(3, false, true), listOf(asked, secrets.rebornEnabled, secrets.hasRebornKey()))
+        waitFor("Origin refuses this key or login. Enter it again.")
+        assertEquals(listOf(3, false, true), listOf(asked, secrets.originEnabled, secrets.hasOriginKey()))
         says = ServiceCheck.UNKNOWN
         press("Enabled")
         rule.waitUntil(5_000) { asked == 4 }
-        waitFor("Saved without checking: no clear answer from Reborn.")
-        assertTrue(secrets.rebornEnabled)
+        waitFor("Saved without checking: no clear answer from Origin.")
+        assertTrue(secrets.originEnabled)
     }
 
     /** B408, B485d */
     @Test fun `under the catalog's row, when it was last updated`() {
         prefs.catalogBoot = com.replayer.app.nebula.Boot("0123456789abcdef", listOf("https://127.0.0.1:1/"), listOf("https://127.0.0.1:1/k"), "")
-        Playback.secrets.setCatalogs("https://reborn.test", "k", false, true)
+        Playback.secrets.setCatalogs("https://origin.test", "k", false, true)
         val catalog = com.replayer.app.data.CatalogStore(File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "settings-updated"), "test", scope)
         val add = mutableStateOf(false)
         show { CatalogSection(catalog, add) }
@@ -330,7 +330,7 @@ class NetworkSettingsTest {
         rule.runOnIdle { prefs.catalogTitles = 1; prefs.catalogUpdated = System.currentTimeMillis() }
         waitFor("Updated today · 1 title")
         fun top(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
-        assertTrue(top("Nebula") < top("Updated today · 1 title") && top("Updated today · 1 title") < top("Reborn"))
+        assertTrue(top("Nebula") < top("Updated today · 1 title") && top("Updated today · 1 title") < top("Origin"))
     }
 
     /** B408, B157: with a catalog on the device already. */
@@ -341,7 +341,7 @@ class NetworkSettingsTest {
         val boot = com.replayer.app.nebula.Boot("0123456789abcdef", listOf("https://127.0.0.1:1/"), listOf("https://127.0.0.1:1/k"), "")
         prefs.catalogBoot = boot
         prefs.catalogUpdated = System.currentTimeMillis()
-        Playback.secrets.setCatalogs("https://reborn.test", "k", false, true)
+        Playback.secrets.setCatalogs("https://origin.test", "k", false, true)
         val catalog = com.replayer.app.data.CatalogStore(dir, "test", scope)
         fun failed() = catalog.syncing.value == null && catalog.state.value is com.replayer.app.data.CatalogState.Failed
         try {
@@ -362,7 +362,7 @@ class NetworkSettingsTest {
             assertEquals(Tokens.danger, colour())
             assertTrue("its catalog stays", catalog.current?.hasNebula == true)
             fun top(text: String) = rule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
-            assertTrue(top("Nebula") < top("Updated today") && top("Updated today") < top(why) && top(why) < top("Reborn"))
+            assertTrue(top("Nebula") < top("Updated today") && top("Updated today") < top(why) && top(why) < top("Origin"))
         } finally { catalog.current?.close() }
     }
 

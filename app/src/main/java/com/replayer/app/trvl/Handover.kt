@@ -28,7 +28,6 @@ import com.replayer.app.nebula.ConfigImporter
 import com.replayer.app.network.NetworkServer
 import com.replayer.app.network.parseServers
 import com.replayer.app.network.toJson
-import com.replayer.app.reborn.validBase
 import com.replayer.app.themes.ThemeFile
 import com.replayer.app.usenet.UsenetAccount
 import com.replayer.app.usenet.parseAccounts
@@ -41,7 +40,7 @@ import java.io.IOException
 import java.util.Locale
 
 /** What can be left out of what trvl hands over, for the person to enter again. */
-enum class Part { ALLDEBRID, TORBOX, TMDB, NEBULA, REBORN, USENET, NETWORK, THEMES }
+enum class Part { ALLDEBRID, TORBOX, TMDB, NEBULA, USENET, NETWORK, THEMES }
 
 /** What one of the two apps holds (standard F145, F148). [providers]: each catalog, debrid account, Usenet account and server. */
 data class Holding(val providers: Int, val list: Int, val watched: Int, val resume: Int, /** A TMDB key, which is no provider and yet would be lost. */ val tmdb: Boolean = false) {
@@ -102,15 +101,15 @@ class Handover(private val context: Context) {
     fun own(): Holding {
         val secrets = Playback.secrets
         return holding(
-            nebula = UserPrefs(prefs("settings")).catalogBoot != null, reborn = secrets.rebornUrl.isNotEmpty(),
+            nebula = UserPrefs(prefs("settings")).catalogBoot != null, origin = secrets.originUrl.isNotEmpty(),
             tmdb = secrets.hasTmdbKey(), accounts = Debrid.entries.count(secrets::has),
             servers = secrets.usenetAccounts.size + secrets.networkServers.size, library = Library(prefs("library").getString("json", null)) {},
         )
     }
 
-    private fun holding(nebula: Boolean, reborn: Boolean, tmdb: Boolean, accounts: Int, servers: Int, library: Library): Holding {
+    private fun holding(nebula: Boolean, origin: Boolean, tmdb: Boolean, accounts: Int, servers: Int, library: Library): Holding {
         val (list, watched, resume) = library.counts()
-        return Holding(listOf(nebula, reborn).count { it } + accounts + servers, list, watched, resume, tmdb)
+        return Holding(listOf(nebula, origin).count { it } + accounts + servers, list, watched, resume, tmdb)
     }
 
     /** Everything trvl has, checked. Nothing of Replayer's changes. Blocking. Throws [HandoverRefused]. */
@@ -148,12 +147,9 @@ class Handover(private val context: Context) {
         val network = servers("network", Part.NETWORK, NetworkServer.MAX, NetworkServer::id, { parseServers(it).single() }) { it.toJson(includePassword = true) }
         (secrets.opt("usenetLimit") as? Int)?.let { sealed.put("usenetLimit", it) }
 
-        val catalogs = secret("catalogSettings", Part.REBORN) { JSONObject(it) }
-        val address = catalogs?.optString("url").orEmpty()
-        val reborn = validBase(address)
-        if (address.isNotEmpty() && !reborn) missing += Part.REBORN
-        if (catalogs != null) sealed.put("catalogSettings", catalogs.toString())
-        if (reborn) secret("rebornKey", Part.REBORN) { it.takeIf { k -> k.length in 1..512 && k.all { c -> c in '!'..'~' } } }?.let { seal("rebornKey", it) }
+        // Of the providers' settings, only whether Nebula is on.
+        val on = runCatching { JSONObject(secrets.getString("catalogSettings")).opt("nebula") as? Boolean }.getOrNull()
+        if (on != null) sealed.put("catalogSettings", JSONObject().put("nebula", on).toString())
 
         val boot = settings.opt("catalog_boot")
         val nebula = boot != null && runCatching { Boot.parse(JSONObject(boot as String)) }.isSuccess
@@ -166,7 +162,7 @@ class Handover(private val context: Context) {
         val all = JSONObject().put("settings", settings).put("secrets", sealed).put("library", library.encode()).put("themes", themes)
             .put("language", language?.let { Locale.forLanguageTag(it).language }?.takeIf { it in APP_LANGUAGES }.orEmpty())
             .put("servers", JSONArray(network.map { it.id })).put("missing", JSONArray(missing.map { it.name }))
-        return Handed(holding(nebula, reborn, tmdb, accounts, usenet.size + network.size, library), missing, all)
+        return Handed(holding(nebula, false, tmdb, accounts, usenet.size + network.size, library), missing, all)
     }
 
     /** The settings as they are stored, but for what was only about trvl's own version and its downloaded catalog (F145). */

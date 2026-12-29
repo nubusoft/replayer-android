@@ -173,10 +173,10 @@ fun SearchScreen(repo: CatalogRepository, nav: Navigator, opened: Boolean = fals
                 item { SoundMenu(sound) { sound = it } }
                 items(separate.size) { i ->
                     val release = separate[i]
-                    ActionChip("Reborn · " + release.name, {
+                    ActionChip("Origin · " + release.name, {
                         val card = TitleCard(0, 0, release.type ?: com.replayer.app.catalog.MediaType.MOVIE,
                             release.name, null, null, null, null, com.replayer.app.catalog.Quality.UNKNOWN, false)
-                        nav.open(Route.Play(com.replayer.app.player.PlayRequest(card, "reborn:" + release.id)))
+                        nav.open(Route.Play(com.replayer.app.player.PlayRequest(card, "origin:" + release.id)))
                     })
                 }
             }

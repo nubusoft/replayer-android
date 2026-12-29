@@ -17,8 +17,8 @@ import com.replayer.app.player.DeviceAnswers
 import com.replayer.app.player.SoundOutput
 import com.replayer.app.player.choose
 import com.replayer.app.player.lengths
-import com.replayer.app.reborn.Reborn
-import com.replayer.app.reborn.Release
+import com.replayer.app.origin.Origin
+import com.replayer.app.origin.Release
 import com.replayer.app.ui.smallCatalog
 import com.replayer.app.nebula.Boot
 import com.replayer.app.nebula.NebulaError
@@ -123,9 +123,9 @@ class SwitchedOffTest {
     }
 
     /** B154 */
-    @Test fun aRebornThatDoesNotAnswerIsAnErrorUnlessSomethingWasKept() = runBlocking {
+    @Test fun anOriginThatDoesNotAnswerIsAnErrorUnlessSomethingWasKept() = runBlocking {
         val file = File(tmp.root, "catalog.sqlite")
-        fun silent() = CatalogRepository(null, Reborn("https://127.0.0.1:1", "key"), file)
+        fun silent() = CatalogRepository(null, Origin("https://127.0.0.1:1", "key"), file)
         catalog.state.value = CatalogState.Syncing(null)
         val repo = silent()
         catalog.ask(repo)
@@ -146,22 +146,22 @@ class SwitchedOffTest {
         val stored = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("off", Context.MODE_PRIVATE)
         nebula(false)
         assertFalse("removed, not off", Playback.isOff("nebula://abc"))
-        assertFalse(Playback.isOff("reborn:abc"))
-        stored.edit().putString(ProviderField.URL.pref, "sealed").putString("catalogSettings", """{"url": "https://reborn.test", "enabled": false, "nebula": false}""").commit()
+        assertFalse(Playback.isOff("origin:abc"))
+        stored.edit().putString(ProviderField.URL.pref, "sealed").putString("catalogSettings", """{"url": "https://origin.test", "enabled": false, "nebula": false}""").commit()
         Playback.secrets = Secrets(stored)
         assertTrue(Playback.isOff("nebula://abc"))
-        assertTrue(Playback.isOff("reborn:abc"))
-        assertNull("nothing to ask with either", Playback.secrets.reborn())
+        assertTrue(Playback.isOff("origin:abc"))
+        assertNull("nothing to ask with either", Playback.secrets.origin())
         assertFalse(Playback.isOff("https://host.test/film.mkv"))
-        Playback.secrets.setCatalogs("https://reborn.test", "", false, true)
+        Playback.secrets.setCatalogs("https://origin.test", "", false, true)
         assertFalse(Playback.isOff("nebula://abc"))
-        assertTrue("each by itself", Playback.isOff("reborn:abc"))
+        assertTrue("each by itself", Playback.isOff("origin:abc"))
     }
 
     /** F7 */
     @Test fun aSavedTitleIsLookedUpInTheProvidersThatAreOn() {
         val asked = mutableListOf<Long>()
-        val api = object : Reborn("https://127.0.0.1:1", "key") {
+        val api = object : Origin("https://127.0.0.1:1", "key") {
             override fun files(type: MediaType, id: Long): List<Release> {
                 asked += id
                 if (id == 7000L) throw IOException()
@@ -174,28 +174,28 @@ class SwitchedOffTest {
             }
         }
         fun left(id: Long, type: MediaType) = TitleCard(0, id, type, "Left", 2020, "/p.jpg", null, null, Quality.UNKNOWN, false)
-        CatalogRepository(null, api, File(tmp.root, "catalog.sqlite")).use { reborn ->
+        CatalogRepository(null, api, File(tmp.root, "catalog.sqlite")).use { origin ->
             val series = left(5000, MediaType.SERIES)
-            assertNull("none of its lists brought it", reborn.find(series))
-            assertEquals("Left", reborn.lookUp(series)!!.card.title)
-            assertEquals(listOf("reborn:e1", "reborn:e2"), reborn.episodes(reborn.find(series)!!.titleId, 2).map { it.sources.single().uri })
-            assertNull("it doesn't have it", reborn.lookUp(left(6000, MediaType.MOVIE)))
-            assertNull("nor is it kept as if it had", reborn.find(left(6000, MediaType.MOVIE)))
+            assertNull("none of its lists brought it", origin.find(series))
+            assertEquals("Left", origin.lookUp(series)!!.card.title)
+            assertEquals(listOf("origin:e1", "origin:e2"), origin.episodes(origin.find(series)!!.titleId, 2).map { it.sources.single().uri })
+            assertNull("it doesn't have it", origin.lookUp(left(6000, MediaType.MOVIE)))
+            assertNull("nor is it kept as if it had", origin.find(left(6000, MediaType.MOVIE)))
             asked.clear()
-            assertNull("without an id there is nothing to join by", reborn.lookUp(left(0, MediaType.MOVIE)))
+            assertNull("without an id there is nothing to join by", origin.lookUp(left(0, MediaType.MOVIE)))
             assertEquals(emptyList<Long>(), asked)
-            assertThrows(IOException::class.java) { reborn.lookUp(left(7000, MediaType.MOVIE)) }
+            assertThrows(IOException::class.java) { origin.lookUp(left(7000, MediaType.MOVIE)) }
         }
         CatalogRepository(NebulaReader.open(smallCatalog(File(tmp.root, "nebula.sqlite"), 3)), api, File(tmp.root, "catalog.sqlite")).use { both ->
             assertEquals(1L, both.lookUp(left(901, MediaType.MOVIE))!!.card.titleId)
-            assertTrue("reborn:one" in both.movieSources(1).map { it.uri })
+            assertTrue("origin:one" in both.movieSources(1).map { it.uri })
         }
     }
 
     /** F7, B227: the file that OK would play stands for the one left; then the preview's own rule. */
     @Test fun aTitleWhoseProviderIsOffIsPreviewedFromTheOneThatIsOn() {
         val stored = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("off", Context.MODE_PRIVATE)
-        stored.edit().putString(ProviderField.URL.pref, "sealed").putString("catalogSettings", """{"url": "https://reborn.test", "enabled": false, "nebula": true}""").commit()
+        stored.edit().putString(ProviderField.URL.pref, "sealed").putString("catalogSettings", """{"url": "https://origin.test", "enabled": false, "nebula": true}""").commit()
         Playback.secrets = Secrets(stored)
         Playback.device = DeviceAnswers({ SoundOutput(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES, dtsHd = false) }, { emptySet() }, { emptySet() })
         val prefs = PlaybackPrefs(combos = TrackCombo.defaults("es"))
@@ -207,31 +207,31 @@ class SwitchedOffTest {
         val nebula = smallCatalog(File(tmp.root, "nebula.sqlite"), 3)
         com.replayer.app.nebula.CatalogDb.open(nebula).use { it.exec(link(101, "nebula://big", 30)); it.exec(link(102, "nebula://small", 10)) }
         fun chosen(p: Playing, leftMs: Long = 0) = CatalogRepository(NebulaReader.open(nebula), null, File(tmp.root, "catalog.sqlite")).use { choose(it, p, prefs, leftMs)?.uri }
-        assertEquals("OK would play the 4K one in HDR: the lightest of 1080p", "nebula://small", chosen(left(901, "reborn:gone")))
-        assertNull("nobody else has it", chosen(left(5000, "reborn:gone")))
+        assertEquals("OK would play the 4K one in HDR: the lightest of 1080p", "nebula://small", chosen(left(901, "origin:gone")))
+        assertNull("nobody else has it", chosen(left(5000, "origin:gone")))
         com.replayer.app.nebula.CatalogDb.open(nebula).use { it.exec("DELETE FROM rb_movie_links WHERE id = 1") }
-        assertEquals("the very one OK would play, though there is a lighter", "nebula://big", chosen(left(901, "reborn:gone")))
+        assertEquals("the very one OK would play, though there is a lighter", "nebula://big", chosen(left(901, "origin:gone")))
 
 
         // Only the same cut as the one left (B227), as far as the lengths are known.
         try {
             lengths["nebula://big"] = 7_260_001
-            assertEquals("the left one's isn't known", "nebula://big", chosen(left(901, "reborn:gone")))
-            assertEquals("60 seconds are the same cut", "nebula://big", chosen(left(901, "reborn:gone"), 7_200_001))
-            assertEquals("another one's isn't known", "nebula://small", chosen(left(901, "reborn:gone"), 7_200_000))
+            assertEquals("the left one's isn't known", "nebula://big", chosen(left(901, "origin:gone")))
+            assertEquals("60 seconds are the same cut", "nebula://big", chosen(left(901, "origin:gone"), 7_200_001))
+            assertEquals("another one's isn't known", "nebula://small", chosen(left(901, "origin:gone"), 7_200_000))
             lengths["nebula://small"] = 7_100_000
-            assertNull("none left", chosen(left(901, "reborn:gone"), 7_200_000))
+            assertNull("none left", chosen(left(901, "origin:gone"), 7_200_000))
             assertEquals("with every provider on too", "nebula://small", chosen(left(901, "nebula://hdr"), 7_100_000))
             assertEquals("the very one that was left, whatever was noted", "nebula://big", chosen(left(901, "nebula://big"), 7_000_000))
         } finally { lengths.clear() }
 
-        // The other way round, Reborn has to be asked, and its best isn't "another one from Usenet" (B228).
-        stored.edit().putString("catalogSettings", """{"url": "https://reborn.test", "enabled": true, "nebula": false}""").commit()
+        // The other way round, Origin has to be asked, and its best isn't "another one from Usenet" (B228).
+        stored.edit().putString("catalogSettings", """{"url": "https://origin.test", "enabled": true, "nebula": false}""").commit()
         Playback.secrets = Secrets(stored)
-        val api = object : Reborn("https://127.0.0.1:1", "key") {
+        val api = object : Origin("https://127.0.0.1:1", "key") {
             override fun files(type: MediaType, id: Long): List<Release> =
                 listOf("small" to "10", "big" to "30").map { (name, gb) -> Release(name, "$name.1080p", type, id, mapOf("size" to "${gb}000000000", "language" to "spa")) }
         }
-        CatalogRepository(null, api, File(tmp.root, "catalog.sqlite")).use { assertEquals("reborn:big", choose(it, left(901, "nebula://gone"), prefs, 0)?.uri) }
+        CatalogRepository(null, api, File(tmp.root, "catalog.sqlite")).use { assertEquals("origin:big", choose(it, left(901, "nebula://gone"), prefs, 0)?.uri) }
     }
 }

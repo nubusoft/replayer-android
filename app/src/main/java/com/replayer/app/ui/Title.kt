@@ -748,7 +748,7 @@ private fun SourceLine(s: Source, best: Boolean, label: String?, scrolling: Bool
     val origin: @Composable () -> Unit = {
         // The server's own name: there may be several (standard B916).
         val server = NetworkAddress.parse(s.uri)?.let { f -> Playback.secrets.networkServers.firstOrNull { it.id == f.server }?.name.orEmpty() }
-        Text(server ?: if (s.uri.startsWith("reborn:")) "Reborn" else "Nebula", color = Tokens.textMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
+        Text(server ?: if (s.uri.startsWith("origin:")) "Origin" else "Nebula", color = Tokens.textMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false)
     }
     val size: @Composable () -> Unit = {
         Text(

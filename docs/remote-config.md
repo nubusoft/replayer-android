@@ -27,9 +27,9 @@ field, so a TV never needs the remote's keyboard. Code: `remote/RemoteConfigServ
 - **Limits:** 12 connections in all and 6 from one device; 10 s for a whole request to come in, from its first byte.
 - **Texts are taken as a field on the device takes them** (`cleanText`, standard B19): no control characters, 2048 characters at most. Numbers must come
   as such; their fields on the page keep digits only. A theme file is not a text field.
-- **A field left out stays as it is; an empty one is cleared**, a service's key too. The password of a network or Usenet server and Reborn's key
+- **A field left out stays as it is; an empty one is cleared**, a service's key too. The password of a network or Usenet server and Origin's key
   are different (standard F17): empty is the same as left out, and the stored one stays only while the address and the login do.
-- **Services are asked** (`data/ServiceCheck.kt`): a new debrid, TMDB or Reborn key, or a new login of a Usenet server that is on, is shown to its service before anything is
+- **Services are asked** (`data/ServiceCheck.kt`): a new debrid, TMDB or Origin key, or a new login of a Usenet server that is on, is shown to its service before anything is
   saved; one it refuses is a 400, and without a clear answer it is saved. `check` (`service`, and `server` for Usenet, as
   typed) asks about what is saved and saves nothing. Both answers carry `checked` (`service`, `result`), put into words by the page.
 - **Updates:** `app.updateCheck`, and `app.updateSource`, the repository to look in, empty for the official one; both absent in builds that can't update themselves.
@@ -50,8 +50,8 @@ field, so a TV never needs the remote's keyboard. Code: `remote/RemoteConfigServ
   `cancelExplore` of one to stop exploring, which keeps what it had.
   Each of `networkLibrary` is given with `result` (`{titles, leftOut, day}`, `day` as `YYYY-MM-DD`; or `{reason, message}` if it failed; absent if it was
   never explored), `exploring` (files so far; absent when it isn't being explored) and `unmatched` (names below the folder, 500 at most); they are ignored when sent back.
-- **Catalog providers:** `catalog.importUrl` adds Nebula, `catalog.removeNebula` forgets it; `reborn` holds Reborn's address
-  and key (an empty `url` removes it) and both on/off switches (`enabled` for Reborn, `nebula`); one switched off is asked for nothing: the page then shows only its switch and its removal, and an update or a `check` of it (or of a Usenet server that is off) is a 400. Adding either needs `catalog.acceptNotice: true` once
+- **Catalog providers:** `catalog.importUrl` adds Nebula, `catalog.removeNebula` forgets it; `origin` holds Origin's address
+  and key (an empty `url` removes it) and both on/off switches (`enabled` for Origin, `nebula`); one switched off is asked for nothing: the page then shows only its switch and its removal, and an update or a `check` of it (or of a Usenet server that is off) is a 400. Adding either needs `catalog.acceptNotice: true` once
   (`catalog.noticeAccepted` says whether it was given), the same notice as in Settings.
 
 ## The page

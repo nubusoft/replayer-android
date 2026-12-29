@@ -203,7 +203,7 @@ private fun host(link: ResolvedLink): String? = runCatching { URI(link.url).host
 /** The provider's name, or the server's; null for a loose link. */
 private fun giver(about: InfoAbout): String? = about.link.network?.server?.name ?: when {
     about.uri.startsWith("nebula://") -> "Nebula"
-    about.uri.startsWith("reborn:") -> "Reborn"
+    about.uri.startsWith("origin:") -> "Origin"
     else -> null
 }
 

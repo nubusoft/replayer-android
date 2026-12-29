@@ -78,7 +78,7 @@ internal class FakeTrvl(private val context: Context) {
         const val THEIRS = "3082bb"
         const val THEME = "imported-1b4e28ba-2fa1-41d2-883f-0016d3cca427"
         /** What must never be seen in a log, an error or a file. */
-        val SECRETS = listOf("ad-key-made-up", "tb-key-made-up", "tmdb-key-made-up", "reborn-key-made-up", "news-password", "nas-password", "resolver-secret", "resolver.example.org", "news.example.org", "nas.example.org")
+        val SECRETS = listOf("ad-key-made-up", "tb-key-made-up", "tmdb-key-made-up", "old-key-made-up", "news-password", "nas-password", "resolver-secret", "resolver.example.org", "news.example.org", "nas.example.org")
         lateinit var current: FakeTrvl
 
         private const val AT = "2026-12-01T20:00:00Z"
@@ -93,9 +93,9 @@ internal class FakeTrvl(private val context: Context) {
                 .put("audio_language", "en").put("interface_mode", "TV").put("player_engine", "MPV").put("update_check", false).put("update_found", "9.9.9").put("update_declined", "9.9.8")
                 .put("theme", THEME).put("volume_boost", 150).put("max_quality", "FHD").put("catalog_notice", true).put("catalog_boot", BOOT).put("sub_size", 130).toString()
             files["secrets.json"] = JSONObject()
-                .put("alldebrid.key", "ad-key-made-up").put("torbox.key", "tb-key-made-up").put("tmdb_api_key", "tmdb-key-made-up").put("rebornKey", "reborn-key-made-up").put("usenet", USENET)
+                .put("alldebrid.key", "ad-key-made-up").put("torbox.key", "tb-key-made-up").put("tmdb_api_key", "tmdb-key-made-up").put("oldKey", "old-key-made-up").put("usenet", USENET)
                 .put("provider_url", "https://resolver.example.org/r").put("provider_secret", "resolver-secret")
-                .put("catalogSettings", """{"url": "https://reborn.example.org", "enabled": true, "nebula": true}""").put("usenetLimit", 30).toString()
+                .put("catalogSettings", """{"url": "https://old.example.org", "enabled": true, "nebula": true}""").put("usenetLimit", 30).toString()
             files["library.json"] = """{
                 "resume": {
                     "m:19995": {"position": 600000, "duration": 9000000, "updated": "$AT", "card": ${card(19995, "movie", "Avatar")}, "uri": "nebula://1/2"},

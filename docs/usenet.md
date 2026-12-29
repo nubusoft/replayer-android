@@ -1,16 +1,16 @@
 # Usenet playback
 
-Reborn uses a user-configured HTTPS base and a write-only API key. Requests carry X-Api-Key
-and only follow redirects to the same host, over https. Debug and perf seeds use trvl.reborn.url and trvl.reborn.key.
-In Settings and on the phone page, Nebula and Reborn can be enabled independently. One switched off is asked for nothing
+Origin uses a user-configured HTTPS base and a write-only API key. Requests carry X-Api-Key
+and only follow redirects to the same host, over https. Debug and perf seeds use trvl.origin.url and trvl.origin.key.
+In Settings and on the phone page, Nebula and Origin can be enabled independently. One switched off is asked for nothing
 and what was downloaded from it is kept: only its switch and its removal show, a title of it left in Continue watching plays
 from the other provider if it has it, else says it is off and leads to Settings (`docs/ui.md`), and a Usenet server that is off has no Check.
-Changing the Reborn endpoint requires a new key. Clearing the address while disabled removes it.
+Changing the Origin endpoint requires a new key. Clearing the address while disabled removes it.
 
 The app combines provider rankings by media type and TMDB ID. The signed catalog remains separate.
-catalog.sqlite stores page positions, Reborn title data and localized metadata by type and TMDB ID.
+catalog.sqlite stores page positions, Origin title data and localized metadata by type and TMDB ID.
 Title opening loads releases. A film's or an episode's place is kept under its title. Any other release
-(a whole season, one of no title) keeps one per file: `reborn:<release>` if it has only that one, `reborn:<release>#<path>` if it has several. NZBs are kept on disk
+(a whole season, one of no title) keeps one per file: `origin:<release>` if it has only that one, `origin:<release>#<path>` if it has several. NZBs are kept on disk
 within the limit that the parts of films share (`docs/preloading.md`).
 
 ## Connecting a catalog

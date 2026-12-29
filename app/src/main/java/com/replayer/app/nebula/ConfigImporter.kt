@@ -87,7 +87,7 @@ object ConfigImporter {
         prefs.catalogBoot = config.boot
         secrets.setProvider(com.replayer.app.data.ProviderField.URL, config.resolverUrl)
         secrets.setProvider(com.replayer.app.data.ProviderField.SECRET, config.resolverSecret)
-        secrets.setCatalogs(secrets.rebornUrl, "", secrets.rebornEnabled, nebula = true)
+        secrets.setCatalogs(secrets.originUrl, "", secrets.originEnabled, nebula = true)
     }
 
     /** Forgets the provider. The downloaded catalog stays on disk, off, so adding it again only fetches what changed. */
@@ -95,7 +95,7 @@ object ConfigImporter {
         val secrets = com.replayer.app.data.Playback.secrets
         prefs.catalogBoot = null
         com.replayer.app.data.ProviderField.entries.forEach { secrets.setProvider(it, null) }
-        secrets.setCatalogs(secrets.rebornUrl, "", secrets.rebornEnabled, nebula = false)
+        secrets.setCatalogs(secrets.originUrl, "", secrets.originEnabled, nebula = false)
     }
 
     fun parseZip(archive: ByteArray): ImportedNebulaConfig {

@@ -109,15 +109,15 @@ class CatalogRepositoryTest {
         assertNull("wrong type", repo.card(MediaType.SERIES, 9001))
     }
 
-    /** Films 901 to 903 in each of Reborn's lists, kept from before: it doesn't answer. */
-    private fun withReborn(nebula: Boolean): CatalogRepository {
+    /** Films 901 to 903 in each of Origin's lists, kept from before: it doesn't answer. */
+    private fun withOrigin(nebula: Boolean): CatalogRepository {
         val base = "https://127.0.0.1:1"
         val kept = File(tmp.root, "catalog.sqlite")
-        val api = com.replayer.app.reborn.Reborn(base, "key")
+        val api = com.replayer.app.origin.Origin(base, "key")
         CatalogRepository(null, api, kept).close()
         CatalogDb.open(kept).use { db ->
             for (id in 901..903) {
-                db.exec("""INSERT INTO titles VALUES ('movie', $id, '$base', '{"tmdbid":$id,"title":"Reborn $id","year":2015}')""")
+                db.exec("""INSERT INTO titles VALUES ('movie', $id, '$base', '{"tmdbid":$id,"title":"Origin $id","year":2015}')""")
                 for (list in listOf("popular", "new", "recent")) db.exec("INSERT INTO pages VALUES ('$base', '$list', 'movie', ${id - 901}, $id)")
             }
         }
@@ -126,7 +126,7 @@ class CatalogRepositoryTest {
 
     /** B264 */
     @Test
-    fun anOrderRebornHasNoListForShowsNebulasTitlesAlone() = withReborn(nebula = true).use { both ->
+    fun anOrderOriginHasNoListForShowsNebulasTitlesAlone() = withOrigin(nebula = true).use { both ->
         assertEquals(Sort.entries, both.sorts)
         for ((sort, order) in mapOf(Sort.TITLE to listOf(1L, 2L, 3L), Sort.RATING to listOf(2L, 3L, 1L), Sort.NEWEST to listOf(3L, 2L, 1L))) {
             // One at a time: what comes later never changes what came before.
@@ -136,21 +136,21 @@ class CatalogRepositoryTest {
         assertTrue("$popular", popular.containsAll(listOf(901L, 902L, 903L, 9001L, 9002L, 9003L)))
     }
 
-    /** F117: Reborn's word counts for a title that Nebula has too, wherever its card is. */
+    /** F117: Origin's word counts for a title that Nebula has too, wherever its card is. */
     @Test
     fun aCardSaysTheBestOfEveryProvider() {
-        withReborn(nebula = true).close()
+        withOrigin(nebula = true).close()
         CatalogDb.open(File(tmp.root, "catalog.sqlite")).use { db ->
             db.exec("""INSERT INTO titles VALUES ('movie', 9002, 'https://127.0.0.1:1', '{"tmdbid":9002,"title":"R","quality":"2160p","hdr":true}')""")
         }
-        CatalogRepository(NebulaReader.open(file), com.replayer.app.reborn.Reborn("https://127.0.0.1:1", "key"), File(tmp.root, "catalog.sqlite")).use { both ->
+        CatalogRepository(NebulaReader.open(file), com.replayer.app.origin.Origin("https://127.0.0.1:1", "key"), File(tmp.root, "catalog.sqlite")).use { both ->
             both.hasKey = { false }
             val cards = both.row(RowKind.POPULAR, MediaType.MOVIE) + both.browse(BrowseFilter(MediaType.MOVIE, sort = Sort.TITLE), 0, 9) + both.collection("Total - Colección") +
                 both.search("accion total 2") + listOf(both.card(2)!!, both.corrected(both.card(2)!!.copy(best = Quality.HD, hasHdr = false)))
             val told = cards.filter { it.tmdbId == 9002L }
             assertEquals(6, told.size)
             assertTrue("$told", told.all { it.best == Quality.UHD && it.hasHdr })
-            assertEquals("what Reborn hasn't", Quality.HD, both.card(3)!!.best)
+            assertEquals("what Origin hasn't", Quality.HD, both.card(3)!!.best)
         }
         // Switched off, it says nothing.
         CatalogRepository(NebulaReader.open(file), null, File(tmp.root, "catalog.sqlite")).use { assertEquals(Quality.HD, it.card(2)!!.best) }
@@ -159,18 +159,18 @@ class CatalogRepositoryTest {
     /** B352 */
     @Test
     fun aSearchPutsFirstWhatBeginsWithItAndThenThePopular() {
-        withReborn(nebula = true).close()
+        withOrigin(nebula = true).close()
         val kept = File(tmp.root, "catalog.sqlite")
         CatalogDb.open(kept).use { db ->
             db.exec("""INSERT INTO metadata VALUES ('movie', 950, 'en-US', -1, '{"popularity":75.0,"original_title":"x"}'), ('movie', 951, 'en-US', -1, '{"popularity":900.0}')""")
         }
-        fun release(id: Long, name: String, quality: String) = com.replayer.app.reborn.Release("r$id$quality", name, MediaType.MOVIE, id, mapOf("resolution" to quality))
-        val reborn = object : com.replayer.app.reborn.Reborn("https://127.0.0.1:1", "key") {
+        fun release(id: Long, name: String, quality: String) = com.replayer.app.origin.Release("r$id$quality", name, MediaType.MOVIE, id, mapOf("resolution" to quality))
+        val origin = object : com.replayer.app.origin.Origin("https://127.0.0.1:1", "key") {
             override fun search(query: String) = listOf(
                 release(951, "El total", "720p"), release(953, "Total b", "720p"), release(952, "Tótal: a", "720p"), release(950, "Total nuevo", "720p"), release(950, "Total nuevo", "2160p"), release(9002, "Total 2", "720p"),
             )
         }
-        CatalogRepository(NebulaReader.open(file), reborn, kept).use { both ->
+        CatalogRepository(NebulaReader.open(file), origin, kept).use { both ->
             // Nebula's begin with it in their original titles.
             val found = both.search("TOTAL")
             assertEquals(listOf(9001L, 950L, 9002L, 953L, 952L, 951L), found.map { it.tmdbId })
@@ -219,9 +219,9 @@ class CatalogRepositoryTest {
             }
         }
         repo = CatalogRepository.open(file)!!
-        withReborn(nebula = true).close()
+        withOrigin(nebula = true).close()
         CatalogDb.open(File(tmp.root, "catalog.sqlite")).use { db ->
-            // 60 of Reborn's, those that pass a filter far apart; one in five is Nebula's too, from its last to its first.
+            // 60 of Origin's, those that pass a filter far apart; one in five is Nebula's too, from its last to its first.
             for (pos in 3..62) {
                 val id = if (pos % 5 == 0) 9239 - pos / 2 else 1000 + pos
                 db.exec("""INSERT OR REPLACE INTO titles VALUES ('movie', $id, 'https://127.0.0.1:1', '{"tmdbid":$id,"title":"R$id","year":${if (pos % 7 == 0) 2015 else 1980},"quality":"${if (pos % 6 == 0) "2160p" else "720p"}","hdr":${pos % 8 == 0}}')""")
@@ -232,7 +232,7 @@ class CatalogRepositoryTest {
             BrowseFilter(MediaType.MOVIE), BrowseFilter(MediaType.MOVIE, minYear = 2015, maxYear = 2015), BrowseFilter(MediaType.MOVIE, uhdOnly = true),
             BrowseFilter(MediaType.MOVIE, hdrOnly = true), BrowseFilter(MediaType.MOVIE, genre = "Terror"), BrowseFilter(MediaType.MOVIE, sound = SoundChoice.ANY_ATMOS),
         )
-        CatalogRepository(NebulaReader.open(file), com.replayer.app.reborn.Reborn("https://127.0.0.1:1", "key"), File(tmp.root, "catalog.sqlite")).use { both ->
+        CatalogRepository(NebulaReader.open(file), com.replayer.app.origin.Origin("https://127.0.0.1:1", "key"), File(tmp.root, "catalog.sqlite")).use { both ->
             both.hasKey = { false }
             for (f in filters) for (sort in listOf(Sort.POPULAR, Sort.RECENTLY_ADDED)) {
                 val filter = f.copy(sort = sort)
@@ -248,9 +248,9 @@ class CatalogRepositoryTest {
 
     /** B264 */
     @Test
-    fun rebornAloneOffersOnlyTheOrdersItHas() = withReborn(nebula = false).use { reborn ->
-        assertEquals(listOf(Sort.POPULAR, Sort.RECENTLY_ADDED), reborn.sorts)
-        for (sort in reborn.sorts) assertEquals(listOf(901L, 902L, 903L), reborn.browse(BrowseFilter(MediaType.MOVIE, sort = sort), 0, 10).map { it.tmdbId })
+    fun originAloneOffersOnlyTheOrdersItHas() = withOrigin(nebula = false).use { origin ->
+        assertEquals(listOf(Sort.POPULAR, Sort.RECENTLY_ADDED), origin.sorts)
+        for (sort in origin.sorts) assertEquals(listOf(901L, 902L, 903L), origin.browse(BrowseFilter(MediaType.MOVIE, sort = sort), 0, 10).map { it.tmdbId })
     }
 
     @Test

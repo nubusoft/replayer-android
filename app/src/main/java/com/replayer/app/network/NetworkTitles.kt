@@ -331,7 +331,7 @@ class NetworkTitles(file: File, private val on: () -> Boolean = { true }, privat
         const val PAGE = 500
         private const val FILE = "uri TEXT, size INTEGER, kind TEXT, tmdb INTEGER, season INTEGER, episode INTEGER, added INTEGER, quality INTEGER, hdr INTEGER, changed INTEGER, sound INTEGER"
         private const val COLUMNS = "uri, size, kind, tmdb, season, episode, added, quality, hdr, changed, sound"
-        /** Below any of Reborn's. */
+        /** Below any of Origin's. */
         private const val LINKS = -1_000_000L
         private const val CARD = "t.kind, t.tmdb, t.title, t.date, t.poster, t.backdrop, t.rating, MAX(f.quality), MAX(f.hdr)"
         private const val POPULAR = "t.popularity DESC, t.tmdb DESC"

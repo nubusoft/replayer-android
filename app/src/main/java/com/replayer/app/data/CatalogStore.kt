@@ -72,7 +72,7 @@ class CatalogStore(
     private var job: Deferred<Boolean>? = null
     /** Whether the running one was asked for by hand, from its start or since. */
     @Volatile private var byHand = false
-    /** Reborn being asked for the first time, with nothing else to show. */
+    /** Origin being asked for the first time, with nothing else to show. */
     private var asking: Job? = null
     /** Changes one at a time: else a slow answer about an earlier one would replace what a later one shows. */
     private val reloading = Mutex()
@@ -106,21 +106,21 @@ class CatalogStore(
         state.value = when {
             repo != null -> if (shows) CatalogState.Ready(repo) else CatalogState.Syncing(null)
             // Its key can't be read, or what is kept of it.
-            Playback.secrets.rebornEnabled -> CatalogState.Failed(NebulaException(NebulaError.STORAGE, "Reborn can't be read"), null)
+            Playback.secrets.originEnabled -> CatalogState.Failed(NebulaException(NebulaError.STORAGE, "Origin can't be read"), null)
             else -> CatalogState.Empty
         }
         repo?.let(::learn)
         if (repo != null && !shows) asking = scope.launch(start = CoroutineStart.UNDISPATCHED) { ask(repo) }
     }
 
-    /** Shows Reborn's catalog once it answers. If it doesn't, that is an error (standard B154), unless Nebula's is on its way. */
+    /** Shows Origin's catalog once it answers. If it doesn't, that is an error (standard B154), unless Nebula's is on its way. */
     internal suspend fun ask(repo: CatalogRepository) {
         try {
             val answers = runInterruptible(Dispatchers.IO) { repo.answers() }
             synchronized(state) {
                 if (current != null) return
                 if (answers) state.value = CatalogState.Ready(repo)
-                else if (state.value is CatalogState.Syncing && job?.isActive != true) state.value = CatalogState.Failed(NebulaException(NebulaError.NETWORK, "Reborn doesn't answer"), null)
+                else if (state.value is CatalogState.Syncing && job?.isActive != true) state.value = CatalogState.Failed(NebulaException(NebulaError.NETWORK, "Origin doesn't answer"), null)
             }
         } finally {
             if (current !== repo) repo.close()
@@ -178,7 +178,7 @@ class CatalogStore(
                         android.util.Log.i(TAG, "sync total: ${ms(start)} ms, updated=${it.updated}")
                     }
                 }
-                // Reborn's may have come meanwhile.
+                // Origin's may have come meanwhile.
                 val before = current
                 // Also when Nebula was just added again and its catalog on disk was already the newest.
                 if (summary.updated || before == null || Playback.secrets.nebulaEnabled && !before.hasNebula) {

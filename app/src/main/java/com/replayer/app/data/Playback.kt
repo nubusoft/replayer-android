@@ -55,7 +55,7 @@ object Playback {
     /** Whether [uri] is of a provider that is there but switched off (F7); one that was removed isn't off, it is missing. */
     fun isOff(uri: String): Boolean = when {
         uri.startsWith("nebula://") -> !secrets.nebulaEnabled && secrets.hasProvider()
-        uri.startsWith("reborn:") -> !secrets.rebornEnabled && secrets.rebornUrl.isNotEmpty()
+        uri.startsWith("origin:") -> !secrets.originEnabled && secrets.originUrl.isNotEmpty()
         else -> false
     }
 

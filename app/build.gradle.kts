@@ -74,8 +74,8 @@ android {
         field("RESOLVER_SECRET", value("resolver.secret"))
         field("DEBUG_ALLDEBRID_KEY", value("alldebrid.key"))
         field("DEBUG_TMDB_KEY", value("tmdb.key"))
-        field("DEBUG_REBORN_URL", value("reborn.url").trimEnd('/'))
-        field("DEBUG_REBORN_KEY", value("reborn.key"))
+        field("DEBUG_ORIGIN_URL", value("origin.url").trimEnd('/'))
+        field("DEBUG_ORIGIN_KEY", value("origin.key"))
         // The Kodi addon's site or ZIP.
         field("DEBUG_CATALOG_ZIP", value("catalog.zip"))
         val servers = (1..50).filter { carried && localProps.containsKey("trvl.usenet.$it.host") }.map { index ->

@@ -75,7 +75,7 @@ import com.replayer.app.data.sameLogin
 import com.replayer.app.data.dayText
 import com.replayer.app.debrid.Debrid
 import com.replayer.app.usenet.ServerRole
-import com.replayer.app.reborn.Reborn
+import com.replayer.app.origin.Origin
 import com.replayer.app.usenet.UsenetAccount
 import com.replayer.app.nebula.ConfigImporter
 import com.replayer.app.nebula.importFailed
@@ -468,12 +468,12 @@ fun rememberLocalNetwork(): ((granted: Boolean) -> Unit) -> Unit {
 }
 
 /** The catalogs a provider can bring; the app shows all the enabled ones as one. */
-private enum class ProviderType(val label: String) { NEBULA("Nebula"), REBORN("Reborn") }
+private enum class ProviderType(val label: String) { NEBULA("Nebula"), ORIGIN("Origin") }
 
 /** The catalog providers added so far, each a row of chips, and a button that opens the form to add one. */
 @Composable
 internal fun CatalogSection(
-    catalog: com.replayer.app.data.CatalogStore, addCatalog: MutableState<Boolean>, askReborn: (Reborn) -> ServiceCheck = ServiceChecks::reborn,
+    catalog: com.replayer.app.data.CatalogStore, addCatalog: MutableState<Boolean>, askOrigin: (Origin) -> ServiceCheck = ServiceChecks::origin,
 ) {
     val busy = catalog.syncing.value != null
     val secrets = Playback.secrets
@@ -481,8 +481,8 @@ internal fun CatalogSection(
     @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
     val context = LocalContext.current
     val boot = prefs.catalogBoot
-    val rebornUrl = secrets.rebornUrl
-    val rebornCheck = rememberServiceCheck(ProviderType.REBORN.label)
+    val originUrl = secrets.originUrl
+    val originCheck = rememberServiceCheck(ProviderType.ORIGIN.label)
     var adding by remember { mutableStateOf(false) }
     if (addCatalog.value) LaunchedEffect(Unit) { adding = true; addCatalog.value = false }
     // An update asked for here: why it failed brings itself into view.
@@ -498,13 +498,13 @@ internal fun CatalogSection(
     val add = remember { FocusRequester() }
     var focusAdd by remember { mutableStateOf(false) }
     SettingsSection(stringResource(R.string.catalog), stringResource(R.string.catalog_help)) {
-        if (boot == null && rebornUrl.isEmpty() && prefs.networkLibrary.isEmpty()) Text(stringResource(R.string.provider_none), color = Tokens.textSecondary)
+        if (boot == null && originUrl.isEmpty() && prefs.networkLibrary.isEmpty()) Text(stringResource(R.string.provider_none), color = Tokens.textSecondary)
         if (boot != null) SettingRow(ProviderType.NEBULA.label, stringResource(R.string.provider_nebula_stored)) {
             Chips {
                 SelectChip(stringResource(R.string.provider_enabled), secrets.nebulaEnabled, {
                     val on = !secrets.nebulaEnabled
                     message = null
-                    secrets.setCatalogs(rebornUrl, "", secrets.rebornEnabled, on)
+                    secrets.setCatalogs(originUrl, "", secrets.originEnabled, on)
                     catalog.reload { prefs.catalogBoot.takeIf { on } }
                 })
                 // One that is off is asked for nothing (F7): only its switch and its removal.
@@ -525,7 +525,7 @@ internal fun CatalogSection(
                 })
             }
         }
-        // Reborn has none: it is asked each time, nothing of it is kept to be brought up to date.
+        // Origin has none: it is asked each time, nothing of it is kept to be brought up to date.
         if (boot != null && prefs.catalogUpdated > 0) {
             val day = dayText(context, prefs.catalogUpdated)
             Text(prefs.catalogTitles?.let { stringResource(R.string.catalog_updated_titles, day, countText(R.string.collection_titles, it)) } ?: stringResource(R.string.catalog_updated_on, day), color = Tokens.textSecondary)
@@ -537,38 +537,38 @@ internal fun CatalogSection(
             )
         }
         if (boot != null) said(ProviderType.NEBULA)
-        if (rebornUrl.isNotEmpty()) SettingRow(ProviderType.REBORN.label, rebornUrl.removePrefix("https://")) {
+        if (originUrl.isNotEmpty()) SettingRow(ProviderType.ORIGIN.label, originUrl.removePrefix("https://")) {
             Chips {
-                SelectChip(stringResource(R.string.provider_enabled), secrets.rebornEnabled, {
-                    if (secrets.validCatalogs(rebornUrl, "", !secrets.rebornEnabled)) {
-                        secrets.setCatalogs(rebornUrl, "", !secrets.rebornEnabled, secrets.nebulaEnabled)
+                SelectChip(stringResource(R.string.provider_enabled), secrets.originEnabled, {
+                    if (secrets.validCatalogs(originUrl, "", !secrets.originEnabled)) {
+                        secrets.setCatalogs(originUrl, "", !secrets.originEnabled, secrets.nebulaEnabled)
                         catalog.reload()
-                        rebornCheck.clear()
+                        originCheck.clear()
                         message = null
                         // Saved while off, nobody had asked about it (B408).
-                        if (secrets.rebornEnabled) rebornCheck.run({ secrets.savedReborn()?.let(askReborn) ?: ServiceCheck.REFUSED }, saving = true, stored = true) {
-                            if (it == ServiceCheck.REFUSED && secrets.rebornEnabled && secrets.rebornUrl == rebornUrl) {
-                                secrets.setCatalogs(rebornUrl, "", false, secrets.nebulaEnabled)
+                        if (secrets.originEnabled) originCheck.run({ secrets.savedOrigin()?.let(askOrigin) ?: ServiceCheck.REFUSED }, saving = true, stored = true) {
+                            if (it == ServiceCheck.REFUSED && secrets.originEnabled && secrets.originUrl == originUrl) {
+                                secrets.setCatalogs(originUrl, "", false, secrets.nebulaEnabled)
                                 catalog.reload()
                             }
                         }
                     }
                 })
-                if (secrets.rebornEnabled) ActionChip(stringResource(R.string.service_check), {
+                if (secrets.originEnabled) ActionChip(stringResource(R.string.service_check), {
                     message = null
-                    rebornCheck.run({ secrets.reborn()?.let(askReborn) ?: ServiceCheck.REFUSED })
+                    originCheck.run({ secrets.origin()?.let(askOrigin) ?: ServiceCheck.REFUSED })
                 })
                 ActionChip(stringResource(R.string.remove), {
                     secrets.setCatalogs("", "", false, secrets.nebulaEnabled)
                     catalog.reload()
-                    rebornCheck.clear()
+                    originCheck.clear()
                     message = null
                     focusAdd = true
                 })
             }
         }
-        rebornCheck.Line()
-        if (rebornUrl.isNotEmpty()) said(ProviderType.REBORN)
+        originCheck.Line()
+        if (originUrl.isNotEmpty()) said(ProviderType.ORIGIN)
         if (prefs.networkLibrary.isNotEmpty()) SettingRow(stringResource(R.string.provider_network)) {
             Chips {
                 SelectChip(stringResource(R.string.provider_enabled), prefs.networkTitles, {
@@ -586,10 +586,10 @@ internal fun CatalogSection(
             }
         }
         if (adding) {
-            AddProviderForm(catalog, askReborn) { type, text, error ->
+            AddProviderForm(catalog, askOrigin) { type, text, error ->
                 adding = false
                 // What was said of the one it may have replaced.
-                if (text != null) rebornCheck.clear()
+                if (text != null) originCheck.clear()
                 message = text
                 about = type
                 failed = error
@@ -612,7 +612,7 @@ internal fun CatalogSection(
  * say once it is added (and whether that is a problem), or null if cancelled; a refused address stays here to be fixed.
  */
 @Composable
-private fun AddProviderForm(catalog: com.replayer.app.data.CatalogStore, askReborn: (Reborn) -> ServiceCheck, onClose: (ProviderType, String?, Boolean) -> Unit) {
+private fun AddProviderForm(catalog: com.replayer.app.data.CatalogStore, askOrigin: (Origin) -> ServiceCheck, onClose: (ProviderType, String?, Boolean) -> Unit) {
     val syncing = catalog.syncing.value != null
     val secrets = Playback.secrets
     val prefs = LocalPrefs.current
@@ -648,18 +648,18 @@ private fun AddProviderForm(catalog: com.replayer.app.data.CatalogStore, askRebo
     }
 
     /** Only a refusal stops it: without a clear answer it is added, and said not to be confirmed (F16). */
-    fun addReborn(url: String, key: String) = scope.launch {
+    fun addOrigin(url: String, key: String) = scope.launch {
         busy = true
         error = null
         try {
-            val answer = withContext(Dispatchers.IO) { (if (key.isEmpty()) secrets.savedReborn() else Reborn(url, key))?.let(askReborn) ?: ServiceCheck.REFUSED }
+            val answer = withContext(Dispatchers.IO) { (if (key.isEmpty()) secrets.savedOrigin() else Origin(url, key))?.let(askOrigin) ?: ServiceCheck.REFUSED }
             if (answer == ServiceCheck.REFUSED) {
-                error = String.format(failedTemplate, resources.getString(R.string.service_refused, ProviderType.REBORN.label))
+                error = String.format(failedTemplate, resources.getString(R.string.service_refused, ProviderType.ORIGIN.label))
             } else {
                 secrets.setCatalogs(url, key, true, secrets.nebulaEnabled)
                 catalog.reload()
                 val confirmed = answer == ServiceCheck.OK
-                onClose(ProviderType.REBORN, if (confirmed) doneText else resources.getString(R.string.service_unknown_saved, ProviderType.REBORN.label), !confirmed)
+                onClose(ProviderType.ORIGIN, if (confirmed) doneText else resources.getString(R.string.service_unknown_saved, ProviderType.ORIGIN.label), !confirmed)
             }
         } finally {
             busy = false
@@ -669,7 +669,7 @@ private fun AddProviderForm(catalog: com.replayer.app.data.CatalogStore, askRebo
     fun add() {
         when (type) {
             ProviderType.NEBULA -> addNebula()
-            ProviderType.REBORN -> addReborn(base, key.trim())
+            ProviderType.ORIGIN -> addOrigin(base, key.trim())
         }
     }
     var notice by remember { mutableStateOf(false) }
@@ -684,13 +684,13 @@ private fun AddProviderForm(catalog: com.replayer.app.data.CatalogStore, askRebo
     }
     TextInput(url, { url = it; error = null }, stringResource(R.string.provider_url), Modifier.fillMaxWidth().showItself(below = Specs.Settings.formInSight),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
-    if (type == ProviderType.REBORN) TextInput(
+    if (type == ProviderType.ORIGIN) TextInput(
         key, { key = it }, stringResource(R.string.provider_key), Modifier.fillMaxWidth(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation(),
     )
     val canAdd = when (type) {
         ProviderType.NEBULA -> !busy && !syncing && url.isNotBlank()
-        ProviderType.REBORN -> !busy && secrets.validCatalogs(base, key.trim(), true)
+        ProviderType.ORIGIN -> !busy && secrets.validCatalogs(base, key.trim(), true)
     }
     val confirm = remember { FocusRequester() }
     // Down from a field as wide as the card would land on Cancel, the button nearest to its middle.

@@ -14,7 +14,7 @@ import com.replayer.app.network.NetworkTitles
 import com.replayer.app.network.folded
 import com.replayer.app.network.titleIdOf
 import com.replayer.app.player.FileFactsStore
-import com.replayer.app.reborn.*
+import com.replayer.app.origin.*
 import org.json.JSONObject
 import org.json.JSONArray
 import java.io.File
@@ -70,7 +70,7 @@ private fun JSONObject.text(k: String) = optString(k).takeUnless { it.isBlank() 
 private fun JSONObject.poster() = text("poster")?.substringAfterLast('/')?.let { "/$it" }?.takeIf { TmdbImages.poster(it) != null }
 
 class CatalogRepository internal constructor(
-    private val nebula: NebulaReader?, private val api: Reborn?, file: File?, private val network: NetworkTitles? = null,
+    private val nebula: NebulaReader?, private val api: Origin?, file: File?, private val network: NetworkTitles? = null,
 ) : AutoCloseable {
     companion object {
         /** What Nebula's catalog is written in. */
@@ -80,7 +80,7 @@ class CatalogRepository internal constructor(
 
         internal fun combined(file: File): CatalogRepository? {
             val secrets = Playback.secrets
-            val api = secrets.reborn()
+            val api = secrets.origin()
             val network = NetworkTitles.shared?.takeIf { it.shows }
             val n = if (secrets.nebulaEnabled) runCatching { NebulaReader.open(file) }.getOrElse {
                 if (api == null && network == null) throw it else null
@@ -93,8 +93,8 @@ class CatalogRepository internal constructor(
         const val RECENT_LINKS = NebulaReader.RECENT_LINKS
         const val ROW_PAGE = 30
 
-        /** Reborn's lists by order. None by title or rating, and nothing says what its "new" goes by, so none by date either (B264). */
-        private val REBORN_LISTS = mapOf(Sort.POPULAR to "popular", Sort.RECENTLY_ADDED to "recent")
+        /** Origin's lists by order. None by title or rating, and nothing says what its "new" goes by, so none by date either (B264). */
+        private val ORIGIN_LISTS = mapOf(Sort.POPULAR to "popular", Sort.RECENTLY_ADDED to "recent")
     }
 
     val hasNebula get() = nebula != null
@@ -102,7 +102,7 @@ class CatalogRepository internal constructor(
     val hasNetwork get() = network != null
 
     /** The orders that some provider has a list for. */
-    val sorts: List<Sort> get() = Sort.entries.filter { nebula != null || network != null || it in REBORN_LISTS }
+    val sorts: List<Sort> get() = Sort.entries.filter { nebula != null || network != null || it in ORIGIN_LISTS }
 
     private val db = file?.let { BundledSQLiteDriver().open(it.path) }
     private val origin = api?.base.orEmpty()
@@ -149,18 +149,18 @@ class CatalogRepository internal constructor(
         val n = nebula?.card(type, id)
         val title = t.text("title")
         return n?.copy(posterPath = n.posterPath ?: t.poster(), title = listOfNotNull(n.title, title).maxBy { it.length })
-            ?.let { c -> rebornsBest(t).let { (quality, hdr) -> c.copy(best = maxOf(c.best, quality), hasHdr = c.hasHdr || hdr) } }
+            ?.let { c -> originsBest(t).let { (quality, hdr) -> c.copy(best = maxOf(c.best, quality), hasHdr = c.hasHdr || hdr) } }
             ?: TitleCard(titleIdOf(type, id), id, type, title.orEmpty(), t.optInt("year").takeIf { it > 0 },
                 t.poster(), null, null, Quality.of(t.optString("quality")), t.optBoolean("hdr"))
     }
 
-    /** What Reborn says of a title's files, by their releases' names. */
-    private fun rebornsBest(t: JSONObject) = Quality.of(t.optString("quality")) to t.optBoolean("hdr")
+    /** What Origin says of a title's files, by their releases' names. */
+    private fun originsBest(t: JSONObject) = Quality.of(t.optString("quality")) to t.optBoolean("hdr")
 
     /** [c] with the best of what every provider that is on has of it (F117). */
     private fun best(c: TitleCard): TitleCard {
         if (c.tmdbId <= 0) return c
-        val all = listOfNotNull(c.best to c.hasHdr, saved(c.type, c.tmdbId)?.let(::rebornsBest), network?.card(c.type, c.tmdbId)?.let { it.best to it.hasHdr })
+        val all = listOfNotNull(c.best to c.hasHdr, saved(c.type, c.tmdbId)?.let(::originsBest), network?.card(c.type, c.tmdbId)?.let { it.best to it.hasHdr })
         return c.copy(best = all.maxOf { it.first }, hasHdr = all.any { it.second })
     }
 
@@ -170,7 +170,7 @@ class CatalogRepository internal constructor(
         return other.copy(posterPath = other.posterPath ?: c.posterPath, best = maxOf(other.best, c.best), hasHdr = other.hasHdr || c.hasHdr)
     }
 
-    /** Asks Reborn for part of a list and keeps it. Null if it didn't answer. */
+    /** Asks Origin for part of a list and keeps it. Null if it didn't answer. */
     private fun fetch(type: MediaType, list: String, offset: Int, limit: Int): List<JSONObject>? {
         if (api == null || isClosed) return null
         val fresh = runCatching { requireNotNull(api).page(list, type, offset, limit) }.getOrNull() ?: return null
@@ -190,10 +190,10 @@ class CatalogRepository internal constructor(
         return fresh
     }
 
-    /** Something of Reborn's lists was kept. */
+    /** Something of Origin's lists was kept. */
     internal fun hasKept() = execute("SELECT 1 FROM pages WHERE origin=? LIMIT 1", origin).isNotEmpty()
 
-    /** Whether Reborn answers now. Blocking. */
+    /** Whether Origin answers now. Blocking. */
     internal fun answers() = runCatching { fetch(MediaType.MOVIE, "popular", 0, ROW_PAGE) }.getOrNull() != null
 
     private fun page(type: MediaType, list: String, offset: Int, limit: Int, refresh: Boolean): List<TitleCard> {
@@ -204,11 +204,11 @@ class CatalogRepository internal constructor(
         return items.map { remoteCard(type, it) }
     }
 
-    /** The first [limit] titles of a row, with what was kept of Reborn's: it asks nobody. */
+    /** The first [limit] titles of a row, with what was kept of Origin's: it asks nobody. */
     fun row(kind: RowKind, type: MediaType, limit: Int = ROW_PAGE): List<TitleCard> {
         val list = when(kind) { RowKind.NEW_RELEASES -> "new"; RowKind.RECENTLY_ADDED -> "recent"; else -> "popular" }
         val local = nebula?.row(kind, type, limit).orEmpty()
-        // Reborn has no list by rating: only its first popular ones take part.
+        // Origin has no list by rating: only its first popular ones take part.
         val remote = page(type, list, 0, if (kind == RowKind.TOP_RATED) ROW_PAGE else limit, false)
         return mergeRanks(local, if (kind == RowKind.TOP_RATED) remote.filter { it.rating != null }.sortedByDescending { it.rating } else remote, network?.row(kind, type, limit).orEmpty().map(::joined)).take(limit).map(::best)
     }
@@ -235,7 +235,7 @@ class CatalogRepository internal constructor(
     fun genres(type: MediaType) = (nebula?.genres(type).orEmpty() + genresOf(type)).distinctBy(::folded)
     fun allGenres() = (nebula?.allGenres().orEmpty() + MediaType.entries.flatMap(::genresOf)).distinctBy(::folded)
 
-    /** The titles of the user's servers and of Reborn: neither says their genres or saga, so they are TMDB's (B264, B917). */
+    /** The titles of the user's servers and of Origin: neither says their genres or saga, so they are TMDB's (B264, B917). */
     private fun others(): Map<MediaType, Set<Long>> {
         val own = network?.ids().orEmpty()
         return MediaType.entries.associateWith { type ->
@@ -341,8 +341,8 @@ class CatalogRepository internal constructor(
     fun browse(f: BrowseFilter, offset: Int, limit: Int): List<TitleCard> = listed(f, offset, limit).map(::best)
 
     private fun listed(f: BrowseFilter, offset: Int, limit: Int): List<TitleCard> {
-        val list = REBORN_LISTS[f.sort]
-        // In an order Reborn has no list for, the others' titles alone: truly in it, and nothing shown moves (B264). So with a sound,
+        val list = ORIGIN_LISTS[f.sort]
+        // In an order Origin has no list for, the others' titles alone: truly in it, and nothing shown moves (B264). So with a sound,
         // which it doesn't say.
         val alone = api == null || f.category != null || f.sound != null || list == null
         val among = f.genre?.let(::ofGenre)
@@ -350,17 +350,17 @@ class CatalogRepository internal constructor(
         val own = network?.browse(f, offset + limit, among).orEmpty()
         if (alone && own.isEmpty()) return nebula?.browse(f, offset, limit).orEmpty()
         val local = nebula?.browse(f, 0, offset+limit).orEmpty()
-        if (alone || list == null) return mergeSorted(local, if (f.sort in REBORN_LISTS) own.map(::joined) else own, f.sort).drop(offset).take(limit)
+        if (alone || list == null) return mergeSorted(local, if (f.sort in ORIGIN_LISTS) own.map(::joined) else own, f.sort).drop(offset).take(limit)
         val filtered = f.minYear != null || f.maxYear != null || f.uhdOnly || f.hdrOnly || among != null
         val remote = if (filtered) matching(f, list, local, own, among?.get(f.type), offset, limit) else page(f.type, list, 0, offset, false) + page(f.type, list, offset, limit, true)
         return mergeRanks(local, remote, own.map(::joined)).drop(offset).take(limit)
     }
 
-    /** How far each of Reborn's lists was asked for since a filtered grid began with it: up to there, what was kept is read. */
+    /** How far each of Origin's lists was asked for since a filtered grid began with it: up to there, what was kept is read. */
     private val asked = java.util.concurrent.ConcurrentHashMap<Pair<MediaType, String>, Int>()
 
     /**
-     * Reborn's titles that pass [f], as many as decide the page of [limit] after [offset]: its list knows no filters, and one title
+     * Origin's titles that pass [f], as many as decide the page of [limit] after [offset]: its list knows no filters, and one title
      * missing would leave all those after it out of place (B264). [among]: those of the genre, if there is one, which TMDB only says of
      * titles that are here already: no more of the list is asked for.
      */
@@ -390,7 +390,7 @@ class CatalogRepository internal constructor(
 
     /**
      * Titles of every provider with each word of [query] at the beginning of one of theirs: first those that begin with it, and by TMDB's
-     * popularity (B352). What only Reborn has has the popularity that TMDB told of it, if it was asked already.
+     * popularity (B352). What only Origin has has the popularity that TMDB told of it, if it was asked already.
      */
     fun search(query: String, filter: SearchFilter = SearchFilter(), limit: Int = 40): List<TitleCard> {
         val among = filter.genre?.let(::ofGenre)
@@ -440,14 +440,14 @@ class CatalogRepository internal constructor(
         val known = nebula?.named(here.titleId).orEmpty() + files(here.titleId)
         if (known.none { FileFactsStore.of(it.uri) != null }) return card.copy(best = here.best.takeIf { it != Quality.UNKNOWN } ?: card.best, hasHdr = here.hasHdr)
         val read = known.map(FileFactsStore::apply)
-        // Reborn says the best of its files before listing them.
-        val unlisted = if (read.none { it.uri.startsWith("reborn:") }) saved(here.type, here.tmdbId)?.let(::rebornsBest) else null
+        // Origin says the best of its files before listing them.
+        val unlisted = if (read.none { it.uri.startsWith("origin:") }) saved(here.type, here.tmdbId)?.let(::originsBest) else null
         return card.copy(best = maxOf(read.maxOf { it.quality }, unlisted?.first ?: Quality.UNKNOWN), hasHdr = read.any { it.hdr } || unlisted?.second == true)
     }
 
     /**
-     * The title of a saved card with its files read, from the providers that are on (standard F7): Reborn is asked too for one that
-     * none of its lists has brought here, and then it is kept as if it had. Blocking; throws if Reborn doesn't answer about that one.
+     * The title of a saved card with its files read, from the providers that are on (standard F7): Origin is asked too for one that
+     * none of its lists has brought here, and then it is kept as if it had. Blocking; throws if Origin doesn't answer about that one.
      */
     fun lookUp(card: TitleCard): TitleDetail? {
         if (find(card) == null && api != null && card.tmdbId > 0 && api.files(card.type, card.tmdbId).isNotEmpty())
@@ -511,7 +511,7 @@ class CatalogRepository internal constructor(
             filesFailed = answer.isFailure && if (c.type == MediaType.MOVIE) nebula?.movieSources(titleId).isNullOrEmpty() && releases.isEmpty() else seasons.isEmpty())
     }
 
-    /** What is known here of a title, asking nobody: for a grid, where the focus passes over many ([detail] asks Reborn and TMDB). Blocking. */
+    /** What is known here of a title, asking nobody: for a grid, where the focus passes over many ([detail] asks Origin and TMDB). Blocking. */
     fun glance(card: TitleCard): Glance {
         val c = find(card) ?: card
         val n = nebula?.detail(c.titleId)
@@ -526,7 +526,7 @@ class CatalogRepository internal constructor(
         )
     }
 
-    /** Reborn's of a title that was opened, and those of the user's servers. */
+    /** Origin's of a title that was opened, and those of the user's servers. */
     private fun files(id: Long): List<Source> =
         synchronized(opened) { opened[id].orEmpty() } + (if (network == null) null else card(id)?.let { network.sources(it.type, it.tmdbId) }).orEmpty()
     fun packs(id: Long, season: Int) = files(id).filter { it.season == season && it.episode == null }
