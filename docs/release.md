@@ -45,4 +45,8 @@ LGPL-2.1 (section 6d), GPL-3.0 (section 6d) and the standard (B490) ask for it. 
   with its submodules, FriBidi (both), libass-android with libass-cmake, Jellyfin's decoder with its Media3 and FFmpeg 6.0, and desugar_jdk_libs.
 - The sources of the other parts of `libmpv.so` and `libass.so`: GPL-3.0 and LGPL-2.1 ask for all that rebuilds each file.
 
+`tools/release-sources.sh <folder>` fetches all but the first from the list `tools/release-sources.tsv` (SHA-256, name, address; about 615 MB) and checks each
+one. Keep the list in step with `ui/Notices.kt`. GitHub and GitLab make an archive of a commit when it is asked for and may one day pack it differently:
+then compare what is inside before writing the new checksum. The list and the checksums of everything go in the release as `SHA256SUMS` and `SOURCES.tsv`.
+
 The repository that About names is public by then, as `licences_help` says.
