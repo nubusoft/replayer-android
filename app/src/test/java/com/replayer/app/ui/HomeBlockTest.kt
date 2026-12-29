@@ -57,7 +57,7 @@ class HomeBlockTest(private val device: String, private val size: Int, private v
         private val DEVICES = mapOf("tv" to "w960dp-h540dp-land-television-xhdpi-notouch", "tablet" to "w1280dp-h800dp-land-xhdpi")
 
         @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0} {1} % {2} {3}")
-        fun all() = DEVICES.keys.flatMap { d -> listOf(100, 115, 130).flatMap { s -> listOf(1f, 1.3f).flatMap { f -> listOf("graphite", "marquee").map { arrayOf<Any>(d, s, f, it) } } } }
+        fun all() = DEVICES.keys.flatMap { d -> TEXT_SIZES.flatMap { s -> listOf(1f, 1.3f).flatMap { f -> listOf("graphite", "marquee").map { arrayOf<Any>(d, s, f, it) } } } }
     }
 
     @get:Rule val rule = createEmptyComposeRule()
@@ -103,8 +103,9 @@ class HomeBlockTest(private val device: String, private val size: Int, private v
         val end = if (next != null) next.positionInRoot.y - with(Tokens) { s1 * 2 }.value * px
         else nodes().filter { SemanticsActions.OnClick in it.config && it.positionInRoot.y > title && under(it).any { n -> n.text().any { t -> name in t } } }
             .minBy { it.positionInRoot.y }.let { it.positionInRoot.y + it.size.height * if (tv) Tokens.rowZoom else 1f }
-        if (lines == Specs.Hero.OVERVIEW_LINES) assertTrue("the first row ends at $end px", end <= screen + 1)
-        else assertTrue("three lines fit", end + line > screen - 1)
+        val safe = screen - Tokens.overscanV.value * px
+        if (lines == Specs.Hero.OVERVIEW_LINES) assertTrue("the first row ends at $end px", end <= safe + 1)
+        else assertTrue("three lines fit", end + line > safe - 1)
     }
 
     private var lines = 0

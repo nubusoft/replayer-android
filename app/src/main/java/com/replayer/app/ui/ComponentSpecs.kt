@@ -151,11 +151,11 @@ object Specs {
             return Tokens.s2 + maxOf(logoHeight + Tokens.s2, written + Tokens.s1) + type.titleMedium.line().whole() + Tokens.s2 +
                 type.bodyLarge.line().whole() * lines + Tokens.s2
         }
-        /** Lines of the overview: one less where they would push part of the first row off the screen (standard B205). [top]: of the block. */
+        /** Lines of the overview: one less where they would push part of the first row into the bottom safe margin (standard B205). [top]: of the block. */
         @Composable
         fun overviewLines(top: Dp): Int {
             val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
-            return if (top + height(OVERVIEW_LINES) + HomeRow.focusedHeight() <= screen) OVERVIEW_LINES else OVERVIEW_LINES - 1
+            return if (top + height(OVERVIEW_LINES) + HomeRow.focusedHeight() <= screen - Tokens.overscanV) OVERVIEW_LINES else OVERVIEW_LINES - 1
         }
         /** Reads from the couch; a long title shrinks down to the minimum instead of wrapping. */
         val title get() = 48.sp * (textSize.intValue / 100f)
