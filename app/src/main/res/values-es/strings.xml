@@ -660,4 +660,8 @@
     <string name="import_why_download">La descarga ha fallado. Comprueba la conexión y prueba otra vez.</string>
     <string name="import_why_not_trvl">Lo descargado no es una versión más nueva de trvl.</string>
     <string name="import_why_declined">No se ha aceptado la actualización de trvl, o Android no la permite.</string>
+    <string name="seasons_one">1 temporada</string>
+    <string name="seasons_n">%1$d temporadas</string>
+    <string name="left_one">Queda 1 min</string>
+    <string name="left_n">Quedan %1$d min</string>
 </resources>

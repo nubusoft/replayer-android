@@ -20,12 +20,13 @@ import java.io.File
 class CountsTest {
     private val ids = R.string::class.java.fields.associate { it.name to it.getInt(null) }
     /** The keys that have such a form; SharedTextsTest sees that none of the standard's is missing. */
-    private val counted = ids.keys.filter { it.endsWith("_one") }.map { it.removeSuffix("_one") }
+    private val ones = ids.keys.filter { it.endsWith("_one") }.associateBy { one -> one.removeSuffix("_one").let { if (it in ids) it else it + "_n" } }
+    private val counted = ones.keys
 
     @Test fun `every form for 1 is reached, and only by 1`() {
         assertTrue(counted.isNotEmpty())
         for (key in counted) {
-            assertEquals(key, ids["${key}_one"], countForm(ids.getValue(key), 1))
+            assertEquals(key, ids[ones[key]], countForm(ids.getValue(key), 1))
             for (n in listOf(0, 2, 11, 21)) assertEquals(key, ids[key], countForm(ids.getValue(key), n))
         }
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -39,7 +40,7 @@ class CountsTest {
         val wrong = File("src/main/java").walk().filter { it.extension == "kt" && it.name != "Counts.kt" }.flatMap { file ->
             file.readLines().flatMap { line ->
                 val right = asked.findAll(line).map { it.groupValues[1] }.toList()
-                name.findAll(line).map { it.groupValues[1] }.filter { it.removeSuffix("_one") in counted }.toList().let { all -> all - right.toSet() }.map { "${file.name}: $it" }
+                name.findAll(line).map { it.groupValues[1] }.filter { it in counted || it in ones.values }.toList().let { all -> all - right.toSet() }.map { "${file.name}: $it" }
             }
         }.toList()
         assertEquals(emptyList<String>(), wrong)

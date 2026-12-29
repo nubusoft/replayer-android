@@ -52,6 +52,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -79,8 +80,8 @@ class StatesTest {
 
     @After fun close() { textSize.intValue = 100; if (::activity.isInitialized) activity.close(); scope.cancel() }
 
-    private fun open(library: Library = Library(null) {}, tv: Boolean = true, state: () -> CatalogState) {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(!tv)
+    private fun open(library: Library = Library(null) {}, tv: Boolean = true, touch: Boolean = !tv, state: () -> CatalogState) {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(touch)
         interfaceMode.value = if (tv) InterfaceMode.TV else InterfaceMode.TOUCH
         chosenTheme.value = themeOf(null)
         context = ApplicationProvider.getApplicationContext()
@@ -1262,7 +1263,7 @@ class StatesTest {
         assertEquals(text(R.string.playback), focusedText())
     }
 
-    /** The trial of [PosterDetails]. */
+    /** B265 */
     @Test fun `beside the focused poster is what the title is, or what is left of a started one`() {
         Playback.language = { "es" }
         val library = Library(null) {}
@@ -1285,21 +1286,52 @@ class StatesTest {
         key(KeyEvent.KEYCODE_DPAD_RIGHT)
         rule.mainClock.advanceTimeBy(100)
         assertEquals(0, rule.onAllNodes(hasText("Quedan 48 min")).fetchSemanticsNodes().size)
-        assertEquals(0, rule.onAllNodes(hasText("TrueHD Atmos")).fetchSemanticsNodes().size)
+        fun opened() = rule.onAllNodes(hasText("TrueHD Atmos")).fetchSemanticsNodes().isNotEmpty()
+        assertFalse(opened())
+        // 0.3 s of the app's clock: however long it really takes, not before.
+        rule.mainClock.advanceTimeBy(DETAILS_REST_MS - 100 - 32)
+        Thread.sleep(300)
+        assertFalse("before the rest", opened())
+        repeat(20) { if (!opened()) { rule.mainClock.advanceTimeByFrame(); Thread.sleep(50) } }
+        assertTrue("after it", opened())
         rule.mainClock.autoAdvance = true
         wait("TrueHD Atmos")
         // The grid scrolls under the text as it opens and closes.
         for (arrow in listOf(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP)) repeat(6) { key(arrow) }
-        repeat(2) { key(KeyEvent.KEYCODE_O); repeat(8) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }; repeat(4) { key(KeyEvent.KEYCODE_DPAD_LEFT) } }
+        repeat(8) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }; repeat(4) { key(KeyEvent.KEYCODE_DPAD_LEFT) }
         wait("120 min")
-        // From a row's end, whose posters have moved, Down stays in the column.
+        // From a row's end, whose posters have moved, Down and Up stay in the column.
         repeat(9) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
         wait("120 min")
         fun left() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().single().boundsInRoot.left
         val column = left()
-        key(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertEquals(column, left(), 1f)
+        for (arrow in listOf(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP)) {
+            key(arrow)
+            assertEquals(column, left(), 1f)
+            wait("120 min")
+        }
     }
+
+    /** B265: with a keyboard, which gives a phone or tablet a focus too. */
+    private fun nothingBesideThePosters() {
+        open(tv = false, touch = false) { CatalogState.Ready(repo()) }
+        wait("Padre")
+        tap(text(R.string.nav_movies))
+        wait(text(R.string.sort_popular))
+        fun poster() = rule.onAllNodes(hasText("Avatar 1") and hasClickAction()).run { get(fetchSemanticsNodes().lastIndex) }
+        repeat(2) { poster().performSemanticsAction(SemanticsActions.RequestFocus); rule.waitForIdle() }
+        assertTrue("in focus: ${focusedText()}", focused("Avatar 1"))
+        rule.mainClock.advanceTimeBy(2 * DETAILS_REST_MS)
+        settle()
+        assertEquals(0, rule.onAllNodes(hasText("TrueHD Atmos")).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodes(hasText("120 min", substring = true)).fetchSemanticsNodes().size)
+    }
+
+    @Config(qualifiers = "es-rES-w360dp-h640dp-port-xhdpi")
+    @Test fun `a phone says nothing beside a poster in focus`() = nothingBesideThePosters()
+
+    @Config(qualifiers = "es-rES-w1280dp-h800dp-land-xhdpi")
+    @Test fun `a tablet says nothing beside a poster in focus`() = nothingBesideThePosters()
 
     /** B30 */
     @Test fun `the bar of a started title has half-circle ends in every theme`() {

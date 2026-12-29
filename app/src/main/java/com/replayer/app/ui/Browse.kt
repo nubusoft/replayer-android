@@ -285,7 +285,7 @@ fun TitleGrid(
     beside: Boolean = false, repo: CatalogRepository? = null,
 ) {
     val tv = isTv()
-    val details = if (beside && tv && com.replayer.app.BuildConfig.DEBUG) remember(grid) { PosterDetails(grid) } else null
+    val details = if (beside && tv) remember(grid) { PosterDetails(grid) } else null
     if (details != null) OpenAtRest(details, items, repo)
     val nearEnd by remember(grid) {
         derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= grid.layoutInfo.totalItemsCount - 12 }
@@ -302,7 +302,7 @@ fun TitleGrid(
             contentPadding = posterGridPadding(topInset),
             horizontalArrangement = Arrangement.spacedBy(Specs.Poster.gap()),
             verticalArrangement = Arrangement.spacedBy(Tokens.s2),
-            modifier = modifier.fillMaxSize().onFocusChanged { restore.inGrid = it.hasFocus; if (!it.hasFocus) details?.focused = -1 }.then(if (details != null) Modifier.detailsSwitch() else Modifier),
+            modifier = modifier.fillMaxSize().onFocusChanged { restore.inGrid = it.hasFocus; if (!it.hasFocus) details?.focused = -1 },
         ) {
             itemsIndexed(items, key = { _, it -> gridKey(it) }) { i, card ->
                 val poster = @Composable { captionHidden: Boolean ->
