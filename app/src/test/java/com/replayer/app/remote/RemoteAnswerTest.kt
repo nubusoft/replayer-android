@@ -103,6 +103,9 @@ class RemoteAnswerTest {
     @Test fun `another repository to look in is kept, and none is the official one`() {
         assertEquals(200 to "", send("""{"app": {"updateSource": "https://git.example.org/me/replayer/"}}"""))
         assertEquals("https://git.example.org/me/replayer", app.userPrefs.updateSource)
+        val why = "That isn't the address of a repository. It looks like https://host/owner/repository."
+        assertEquals(400 to why, send("""{"app": {"updateSource": "https://git.example.org/me"}}"""))
+        assertEquals("the stored one stays", "https://git.example.org/me/replayer", app.userPrefs.updateSource)
         assertEquals(200 to "", send("""{"app": {"updateSource": ""}}"""))
         assertEquals(null, app.userPrefs.updateSource)
     }
@@ -122,7 +125,7 @@ class RemoteAnswerTest {
     @Test fun `a refusal says why in the app's language`() {
         for ((body, why) in listOf(
             "{" to "La solicitud no es JSON válido",
-            """{"app": {"updateSource": "http://git.example.org/me/replayer"}}""" to "Campo no válido: app.updateSource",
+            """{"app": {"updateSource": "http://git.example.org/me/replayer"}}""" to "Eso no es la dirección de un repositorio. Tiene esta forma: https://servidor/usuario/repositorio.",
             """{"app": {"updateSource": null}}""" to "Campo no válido: app.updateSource",
             """{"app": 1}""" to "app debe ser un objeto",
             """{"app": {"diskLimit": 1}}""" to "Campo no válido: app.diskLimit",

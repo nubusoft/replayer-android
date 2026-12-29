@@ -5,6 +5,7 @@ package com.replayer.app.data
 import com.replayer.app.BuildConfig
 import com.replayer.app.net.httpGet
 import java.io.IOException
+import java.net.URI
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -68,13 +69,15 @@ class Releases(private val repo: String, private val api: String = apiOf(repo)) 
         const val MAX_APK_BYTES = 200L * 1024 * 1024
         private val TAG = Regex("""v\d{1,4}\.\d{1,4}\.\d{1,4}""")
         private const val SUMS = "SHA256SUMS"
-        private val REPO = Regex("""https://([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?)(?::(\d{1,5}))?/([a-z0-9_.-]+)/([a-z0-9_.-]+)""", RegexOption.IGNORE_CASE)
+        private val REPO = Regex("""https://([a-z0-9.-]+|\[[a-f0-9:.]+])(?::(\d{1,5}))?/([a-z0-9_.-]+)/([a-z0-9_.-]+)""", RegexOption.IGNORE_CASE)
 
-        /** The address of a repository as it was [typed], `https://host/owner/repo`; null if it is anything else. */
+        /** The address of a repository as it was [typed], `https://host/owner/repo`, without outer spaces, one final `/` and a final `.git`; null if it is anything else. */
         fun address(typed: String): String? {
-            val (host, port, owner, name) = REPO.matchEntire(typed.trim().removeSuffix("/"))?.destructured ?: return null
+            val (host, port, owner, name) = REPO.matchEntire(typed.trim().removeSuffix("/").removeSuffix(".git"))?.destructured ?: return null
             if (listOf(owner, name).any { it == "." || it == ".." } || port.isNotEmpty() && port.toInt() !in 1..65535) return null
-            return "https://${host.lowercase()}${if (port.isEmpty()) "" else ":$port"}/$owner/$name"
+            val server = "https://${host.lowercase()}${if (port.isEmpty()) "" else ":$port"}"
+            // Whether it is a host's name or an IP address: java.net.URI knows both by their syntax.
+            return if (runCatching { URI(server).host }.getOrNull() == null) null else "$server/$owner/$name"
         }
 
         /** GitHub's API has a host of its own; a Forgejo's or a Gitea's is on the server itself. */
