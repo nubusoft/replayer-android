@@ -171,7 +171,7 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, f
     LaunchedEffect(card.tmdbId) { withContext(Dispatchers.IO) { com.replayer.app.data.TmdbLogos.ensure(card.type, card.tmdbId) } }
     val prefsStore = LocalPrefs.current
     @Suppress("UNUSED_VARIABLE") val prefsRev = prefsStore.revision.intValue
-    val logo = com.replayer.app.data.TmdbLogos.url(card.type, card.tmdbId, prefsStore.logoOrder).takeIf { Tokens.titleLogos }
+    val logo = readableLogo(com.replayer.app.data.TmdbLogos.url(card.type, card.tmdbId, prefsStore.logoOrder))
     val prefs = prefsStore.playback(d.originalLanguage)
     // The episode Continue watching shows for this series: Play starts it, and the page opens on its season.
     val library = LocalLibrary.current

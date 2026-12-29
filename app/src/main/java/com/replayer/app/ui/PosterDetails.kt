@@ -157,10 +157,10 @@ private fun DetailsPanel(card: TitleCard, g: Glance?, modifier: Modifier) {
     val small = type.bodyMedium
     val order = LocalPrefs.current.logoOrder
     // The one known as it opens: one that arrives later shows the next time.
-    val url = remember(card) { TmdbLogos.url(card.type, card.tmdbId, order).takeIf { Tokens.titleLogos } }
+    val url = remember(card) { TmdbLogos.url(card.type, card.tmdbId, order) }
     var failed by remember(url) { mutableStateOf(false) }
     var loaded by remember(url) { mutableStateOf(false) }
-    val logo = url.takeUnless { failed }
+    val logo = readableLogo(url).takeUnless { failed }
     FilledColumn(
         modifier.graphicsLayer { alpha = shown.value }.background(Tokens.panel, Tokens.shapePanel).border(Tokens.hairline, Tokens.outline, Tokens.shapePanel).padding(Tokens.s1),
         headGrows = logo != null,

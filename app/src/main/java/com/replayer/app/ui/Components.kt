@@ -717,42 +717,59 @@ private fun Modifier.logoShadow(): Modifier = drawWithCache {
     }
 }
 
-/** How a title's logo is drawn over a picture (standard B304). */
+/** What a title's logo is like, and so how it is drawn (standard B304): over a dark picture as each says; a light theme draws all as they are but [Light], which it doesn't show. */
 internal sealed interface LogoLook {
     data object AsItIs : LogoLook
-    /** Dark, and of one colour: nothing but its shape would be lost. */
+    /** So light that it is lost in a light theme. */
+    data object Light : LogoLook
+    /** Dark, and black or grey all over: nothing but its shape would be lost. */
     data object White : LogoLook
-    /** Dark, with the pixels whose shape glows. */
+    /** Dark, with a colour of its own or several, and the pixels whose shape glows. */
     class Glowing(val pixels: android.graphics.Bitmap) : LogoLook
 }
 
-/** A title's logo over artwork, with its [logoShadow]; a dark one in white, or with a light glow of its shape if it has several colours (standard B304). */
+/** The addresses of the logos found to be [LogoLook.Light]. */
+private val lightLogos = androidx.compose.runtime.mutableStateMapOf<String, Unit>()
+
+/** [url], or null where the theme is light and its logo is known not to read there: the title is written instead (standard B203, B304). */
+fun readableLogo(url: String?): String? = url?.takeUnless { Tokens.lightTheme && it in lightLogos }
+
+/** A title's logo over artwork, with its [logoShadow]; a dark one in white, or with a light glow of its shape if it has any colour (standard B304). */
 @Composable
 fun TitleLogo(url: String, name: String, modifier: Modifier, alignment: Alignment = Alignment.Center, shadow: Boolean = true, onLoaded: () -> Unit = {}, onError: () -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var image by remember(url) { mutableStateOf<coil3.Image?>(null) }
     // Null until its pixels are read.
     var look by remember(url) { mutableStateOf<LogoLook?>(null) }
-    LaunchedEffect(image) {
+    val light = Tokens.lightTheme
+    LaunchedEffect(image, light) {
         val shown = image ?: return@LaunchedEffect
         look = withContext(Dispatchers.Default) {
             // One on the graphics card can't be read.
             runCatching { shown.toBitmap().let { if (it.config == android.graphics.Bitmap.Config.ARGB_8888) it else it.copy(android.graphics.Bitmap.Config.ARGB_8888, false) } }
                 .getOrNull()?.let(::logoLook) ?: LogoLook.AsItIs
         }
+        // Not before: a light theme may not show it.
+        if (light) if (look == LogoLook.Light) lightLogos[url] = Unit else onLoaded()
     }
     val now = look
-    val behind = if (now is LogoLook.Glowing) Modifier.logoGlow(now.pixels, alignment) else if (shadow && now != null) Modifier.logoShadow() else Modifier
+    val behind = when {
+        light -> if (now == null || now == LogoLook.Light) Modifier.alpha(0f) else Modifier.logoShadow()
+        now is LogoLook.Glowing -> Modifier.logoGlow(now.pixels, alignment)
+        shadow && now != null -> Modifier.logoShadow()
+        else -> Modifier
+    }
     AsyncImage(
         remember(url) { coil3.request.ImageRequest.Builder(context).data(url).build() }, name, contentScale = ContentScale.Fit, alignment = alignment,
-        colorFilter = if (now == LogoLook.White) androidx.compose.ui.graphics.ColorFilter.tint(Tokens.logoWhite) else null,
-        onSuccess = { image = it.result.image; onLoaded() }, onError = { onError() }, modifier = modifier.then(behind),
+        colorFilter = if (now == LogoLook.White && !light) androidx.compose.ui.graphics.ColorFilter.tint(Tokens.logoWhite) else null,
+        onSuccess = { image = it.result.image; if (!light) onLoaded() }, onError = { onError() }, modifier = modifier.then(behind),
     )
 }
 
 internal fun logoLook(logo: android.graphics.Bitmap): LogoLook = when {
+    (meanLightness(logo) ?: 1f) >= Specs.TitlePage.LOGO_LIGHT -> LogoLook.Light
     (meanLightness(logo) ?: 1f) >= Specs.TitlePage.LOGO_DARK -> LogoLook.AsItIs
-    ofOneColour(logo) -> LogoLook.White
+    ofOneColour(logo) && chroma(logo) < Specs.TitlePage.LOGO_CHROMA -> LogoLook.White
     else -> LogoLook.Glowing(logo)
 }
 
@@ -778,6 +795,16 @@ internal fun meanLightness(logo: android.graphics.Bitmap): Float? {
         seen++
     }
     return if (seen == 0L) null else (sum / seen / 255).toFloat()
+}
+
+/** How far apart the largest and the smallest channel of the mean colour of what is seen of [logo] are, 0 to 255: next to nothing in a grey. */
+internal fun chroma(logo: android.graphics.Bitmap): Double {
+    var r = 0.0
+    var g = 0.0
+    var b = 0.0
+    var seen = 0L
+    seenPixels(logo) { p -> r += red(p); g += green(p); b += blue(p); seen++ }
+    return if (seen == 0L) 0.0 else (maxOf(r, g, b) - minOf(r, g, b)) / seen
 }
 
 /** Whether nearly all the pixels of [logo] that are seen lie near their mean colour. Bitmap gives them with the opacity divided out. */

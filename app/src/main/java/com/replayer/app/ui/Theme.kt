@@ -76,8 +76,8 @@ object Tokens {
     val trackLoaded = Color.White.copy(alpha = 0.38f)
     /** Text drawn straight on a backdrop: a soft halo of what stands behind text. */
     val textShadow get() = Shadow(if (theme.light) palette.background else Color.Black, blurRadius = 8f)
-    /** A transparent logo ([logoShadow]): dark copies of its shape, each one step further down and right. */
-    val logoShadowColor = Color.Black.copy(alpha = 0.3f)
+    /** A transparent logo ([logoShadow]): copies of its shape in the colour of what stands behind text, each one step further down and right. */
+    val logoShadowColor get() = (if (theme.light) palette.background else Color.Black).copy(alpha = 0.3f)
     /** Behind a dark logo ([TitleLogo]) instead of that shadow. */
     val logoGlow = Color.White.copy(alpha = 0.35f)
     /** A dark logo of one colour. */
@@ -119,8 +119,8 @@ object Tokens {
     val featured get() = theme.layout.featured
     val captions get() = theme.layout.captions
     val posterScale get() = theme.layout.posterScale
-    /** Title logos are drawn for dark artwork, mostly in white: a light theme writes the title instead. */
-    val titleLogos get() = !theme.light
+    /** Title logos are made for dark artwork, mostly white: a light theme shows only those that read on it ([readableLogo]). */
+    val lightTheme get() = theme.light
 
     // ---- Motion ----
     /** How much a focused card grows, in a grid and in a Home row. */

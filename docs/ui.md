@@ -27,8 +27,8 @@ Three levels, each made only of the one above. **A colour, size, corner or durat
 - `Arrangements`: the menu at the side or along the top, Home with or without the big title and its artwork, names under the
   posters, poster size. They are for wide screens, except names and poster size: a phone always has its tabs at the bottom, where
   the thumb reaches.
-- A `light` theme: films stay dark (`AppTheme.overFilm`, while the player is on screen); titles are written instead of using their
-  logos, which are mostly white; the phone's system bars get dark icons.
+- A `light` theme: films stay dark (`AppTheme.overFilm`, while the player is on screen); a title's logo is shown only if it
+  reads there (`readableLogo`, `Specs.TitlePage.LOGO_LIGHT`), as most are white, and the title is written instead (standard B304); the phone's system bars get dark icons.
 - Settings → Interface shows every theme as a sample of itself; it changes at once, with the focus where it was. The phone page
   takes the same colours, corners and typeface (`remote/PageTheme.kt`).
 - Material's own components take the theme through `ReplayerTheme` (colour scheme and shapes).
@@ -106,10 +106,10 @@ shows `ROW_PEEK` of the previous card and zooms by `ROW_FOCUS_SCALE`; every card
 never move vertically. Posters crossfade in over a static placeholder (surface gradient with the title); no shimmer.
 
 The TV hero (focused title, only on TV) uses `Specs.Hero.title` (48 sp bold, max 2 lines, ellipsis) over a `titleMedium` info
-line; it fits `Specs.Hero.height` so the rows below never move. Phones and tablets have no hero. Here and on the title
+line; its block is as high as the fullest title needs at the chosen text size (`Specs.Hero.height()`, standard B202), so the rows below never move; the overview has a line less where the first row would not be whole above the bottom safe margin (B205). Phones and tablets have no hero. Here and on the title
 page the title's logo from TMDB (`data/TmdbLogos.kt`, `TitleLogo`) takes the place of the written title when the user has given a TMDB key and
 there is one. One request per title, the first time it is focused, brings the best logo of each kind (`LogoKind`); the user orders the kinds in
-Settings → TMDB. A dark logo of one colour is drawn white, and one of several gets a light glow (standard B304). The written title keeps the place meanwhile.
+Settings → TMDB. A dark logo that is black or grey all over is drawn white, and one with any colour keeps it and gets a light glow (standard B304). The written title keeps the place meanwhile.
 
 ## Sound
 What a file sounds like (`SourceInfo.audio`, standard F122 and F123): the catalog's summary of its tracks first, then its labels; a loose
