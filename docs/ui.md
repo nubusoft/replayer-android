@@ -109,7 +109,7 @@ The TV hero (focused title, only on TV) uses `Specs.Hero.title` (48 sp bold, max
 line; its block is as high as the fullest title needs at the chosen text size (`Specs.Hero.height()`, standard B202), so the rows below never move; the overview has a line less where the first row would not be whole on the screen (B205). Phones and tablets have no hero. Here and on the title
 page the title's logo from TMDB (`data/TmdbLogos.kt`, `TitleLogo`) takes the place of the written title when the user has given a TMDB key and
 there is one. One request per title, the first time it is focused, brings the best logo of each kind (`LogoKind`); the user orders the kinds in
-Settings → TMDB. A dark logo of one colour is drawn white, and one of several gets a light glow (standard B304). The written title keeps the place meanwhile.
+Settings → TMDB. A dark logo that is black or grey all over is drawn white, and one with any colour keeps it and gets a light glow (standard B304). The written title keeps the place meanwhile.
 
 ## Sound
 What a file sounds like (`SourceInfo.audio`, standard F122 and F123): the catalog's summary of its tracks first, then its labels; a loose

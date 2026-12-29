@@ -50,11 +50,18 @@ class DarkLogoTest {
     private fun look(vararg pixels: Int) = logoLook(logo(*pixels))
     private fun many(vararg of: Pair<Int, Int>) = of.flatMap { (n, colour) -> List(n) { colour } }.toIntArray()
 
-    @Test fun `a dark one of one colour is white`() {
+    @Test fun `a dark one that is black or grey is white`() {
         assertEquals(LogoLook.White, look(Color.BLACK, Color.TRANSPARENT, 0x80000000.toInt()))
-        assertEquals("a deep red too", LogoLook.White, look(0xFFB00010.toInt(), 0xFFA00008.toInt()))
+        assertEquals("a dark grey too", LogoLook.White, look(Color.rgb(40, 42, 48)))
         assertEquals("not dark", LogoLook.AsItIs, look(Color.WHITE, Color.TRANSPARENT))
         assertEquals("nothing seen", LogoLook.AsItIs, look(Color.TRANSPARENT))
+    }
+
+    /** 67.59.0: Resident Evil's red, a navy and a bottle green. */
+    @Test fun `a dark one with a colour of its own keeps it`() {
+        for (colour in listOf(Color.rgb(195, 1, 1), Color.rgb(10, 20, 80), Color.rgb(8, 60, 30))) assertTrue(look(colour, Color.TRANSPARENT) is LogoLook.Glowing)
+        assertEquals("39 apart", LogoLook.White, look(Color.rgb(39, 0, 0)))
+        assertTrue("40 apart", look(Color.rgb(40, 0, 0)) is LogoLook.Glowing)
     }
 
     @Test fun `one of several colours keeps them`() {

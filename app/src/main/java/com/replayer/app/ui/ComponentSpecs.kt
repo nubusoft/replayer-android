@@ -219,11 +219,13 @@ object Specs {
         val logoHeight = 64.dp
         val logoShadowStep = 1.dp
         const val LOGO_SHADOW_COPIES = 3
-        /** A logo whose visible pixels are darker than this on average is drawn in white, or gets a light glow, blurred by [logoGlowBlur], if it has several colours. */
+        /** A logo whose visible pixels are darker than this on average is drawn in white, or gets a light glow, blurred by [logoGlowBlur], if it has any colour. */
         const val LOGO_DARK = 0.25f
         /** It is of one colour if this share of them is no further than [LOGO_COLOUR_REACH] from their mean, in a straight line in 0-255 RGB. */
         const val LOGO_ONE_COLOUR = 0.99
         const val LOGO_COLOUR_REACH = 48
+        /** One colour is black or grey while the largest and the smallest channel of its mean are less than this apart, 0-255. */
+        const val LOGO_CHROMA = 40
         val logoGlowBlur = 6.dp
         /** Phone: the text covers the whole backdrop, not its dark side as on wide screens, so all of it is dimmed. */
         const val BACKDROP_DIM_PHONE = 0.5f
