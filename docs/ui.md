@@ -559,6 +559,21 @@ showing as a box.
   both. Before Android 8 there are no such rows, and Fire TV is not tested. Google drops Watch Next on Google TV in the second half of 2027
   for its Engage SDK, which needs Google's approval and is a proprietary library (a licence question for a GPL app).
 
+## Addons of Stremio's protocol (`addon/`, standard B940 to B961, F160 to F172)
+
+`Addons` has their list, their files and their state; `AddonTitles` what they list (`addons.sqlite`); `AddonClient` is all that is ever asked: manifest, lists, details and files.
+
+- **One more provider:** `CatalogRepository` joins their titles as it joins Origin's. Their lists have no name or order that can be trusted, so all of a type
+  make one, by turns, and only "Popular" and Random have it.
+- **Files are asked for one title at a time**: a film's and those of the episode that Play takes as the page opens, each other episode's from its own row ("Look for
+  files": OK, or resting on it 500 ms), which the files take the place of. `Addons.revision` goes up as each answers. A late Play takes the focus only where the page itself had put it.
+- **Nothing of theirs is opened before Play** (B811): no header, no link got ready, no preview. A row says what the file's name says.
+- **Their links are played as given**, never through a debrid service (`Playback.resolve`), by `AddonDataSource` on both engines: https all the way, 5 redirects,
+  and the file's own headers only to the host and port of its link.
+- **A file goes by** `addon:<addon's id>/<hash>` everywhere. Its link is asked for again by the title it was left as (`Addons.note`). An episode after this one that nobody was asked
+  about yet is `addon:` alone (`Addons.UNASKED`) until the last 2 minutes, when its list is asked for (B663).
+- **Search** asks those that offer one 500 ms after the last letter (`CatalogRepository.seek`); what comes late joins without moving the focus.
+
 ## Settings
 
 Without any provider, the screens that need a catalog show "Add addon" (Settings → Addons with its form open) and, on

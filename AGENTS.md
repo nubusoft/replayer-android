@@ -61,7 +61,9 @@ text in `assets/licences`: a new dependency is added there too, and a new versio
   (safe tar reader), `Transport`/`HttpsTransport`, `Fetcher` (mirrors, cache), `CatalogDb` (SQLite), `NebulaSync`,
   `NebulaResolver` (`nebula://` → playable URL).
 - `origin/`: the optional Origin catalog (Newznab-style API, the user's own address and key). `catalog/Combined.kt`:
-  `CatalogRepository`, the one catalog the UI sees, merging Nebula (`NebulaReader`) and Origin by type and TMDB id.
+  `CatalogRepository`, the one catalog the UI sees, merging Nebula (`NebulaReader`), Origin and the addons by type and TMDB id.
+- `addon/`: the addons of Stremio's protocol (standard F160 to F172, B940 to B961): `docs/ui.md` (Addons). An addon's address and links can hold keys: never in a log or an error, never
+  to a debrid service, and nothing of its files is opened before Play.
 - `themes/`: themes as design token files (DTCG 2025.10), exported and imported: `docs/themes.md`. The names in the file are never renamed.
 - `usenet/`: plays plain videos straight from the user's Usenet servers (NNTP over TLS, NZB, yEnc). Rules, limits and
   memory budget of both: `docs/usenet.md`. Their `local.properties` seeds reach debug and perf builds.
@@ -87,7 +89,7 @@ Rules:
 
 ### Background sync
 `work/CatalogWork`: WorkManager periodic job `catalog-sync` (24 h, unique, KEEP, so re-asserting it at every start is
-idempotent; Wi-Fi/unmetered + battery not low, charging not required). Setting: Settings → Catalog → background
+idempotent; Wi-Fi/unmetered + battery not low, charging not required). Setting: Settings → Addons → background
 update (`UserPrefs.backgroundSync`, default on; off cancels the job). The worker runs the app's own
 `CatalogStore.refresh()`, which returns the sync already running if there is one, so the app opening and the worker
 never run two syncs; it first waits for the launch-time `ReplayerApp.startup`. With Nebula switched off it asks nothing: its catalog stays
@@ -127,8 +129,8 @@ stored or editable. Never hardcode another client's identity, or a secret.
 - The id must be `[A-Za-z0-9._~-]` (it goes into the path). Errors: `ResolveError` (404 not available, 429 rate
   limited, 401/403 rejected…) plus the server's own message for the UI.
 - The resolved URL may be http: only the player accepts it.
-- Settings → Catalog is provider-agnostic: a list of providers and one "Add provider" form (type Nebula: address; type
-  Origin: address and key). Neither the resolver's address nor its secret has a field of its own.
+- Settings → Addons is one list and one "Add addon" form, which asks the kind first (Nebula: address; Origin: address and key;
+  Stremio's protocol: the address of its manifest). Neither the resolver's address nor its secret has a field of its own.
 
 ## Player
 - Starts from Replayer for LG's player (PlayScreen, controls, info panel, tracks, subtitle style, resume points), with an
@@ -211,7 +213,7 @@ stored or editable. Never hardcode another client's identity, or a secret.
 - Images: Coil with OkHttp, kept on disk by `KeptStore` (`data/Pictures.kt`, `docs/preloading.md`), only for TMDB CDN URLs built by `TmdbImages`; WebDAV uses OkHttp too (`network/WebDav.kt`: the platform's client has no PROPFIND); everything else uses `net/Http.kt`.
 
 ## Security (same as Replayer for LG)
-- Secrets (debrid keys, TMDB key, resolver address and secret, Origin key, Usenet and network servers with their passwords, kept file links) sealed with an Android Keystore AES-GCM key; never logged.
+- Secrets (debrid keys, TMDB key, resolver address and secret, Origin key, addons' addresses, Usenet and network servers with their passwords, kept file links) sealed with an Android Keystore AES-GCM key; never logged.
 - Test values in `local.properties` (`trvl.*`) reach debug and perf builds, all of them, and a release none (`testValues` in `app/build.gradle.kts`), through BuildConfig. Each is sealed
   into the Keystore once on first launch, the same path as a key typed in Settings, so Settings shows what is used and
   Remove sticks. Never a read-time fallback. Those APKs carry the keys in plain text: never share them.

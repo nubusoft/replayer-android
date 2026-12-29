@@ -22,7 +22,7 @@
 </p>
 
 > [!IMPORTANT]
-> Replayer ships **no catalog, provider, key or server address**. A fresh install is empty until you add
+> Replayer ships **no catalog, addon, provider, key or server address**. A fresh install is empty until you add
 > your own. Catalogs belong to third parties unrelated to Replayer: only watch what you have the right to.
 
 Built with the help of AI coding assistants, directed, reviewed and tested by its author on real devices.
@@ -31,18 +31,22 @@ Built with the help of AI coding assistants, directed, reviewed and tested by it
 
 You need Android 7.0 or later, and something to watch:
 
-- a **catalog**, and what plays its files: a debrid account (AllDebrid or TorBox) or, for Origin's releases, a Usenet server; or
-- a **server of your own** (SMB, NFS, SFTP, FTPS, FTP or WebDAV). It needs no catalog.
+- an **addon** with a catalog, and what plays its files: a debrid account (AllDebrid or TorBox) for Nebula's, a Usenet server for Origin's releases, and
+  nothing else for those that an addon of Stremio's protocol gives as an https link; or
+- a **server of your own** (SMB, NFS, SFTP, FTPS, FTP or WebDAV). It needs no addon.
 
 1. Download the APK from [Releases](https://git.nebula.sarl/Hammr7/replayer-android/releases) and install it. The same file works
    on TVs, tablets and phones.
-2. For a catalog, press **Add addon** and choose its kind. On a TV, *Configure from phone* does it all from a QR code, with no typing on the remote.
+2. For an addon, press **Add addon** and choose its kind. On a TV, *Configure from phone* does it all from a QR code, with no typing on the remote.
    - *Nebula* takes the HTTPS address of a Kodi addon's site, or of its ZIP. Replayer only reads the catalog's location from
      it and never installs or runs the addon.
    - *Origin* takes an address and an API key.
+   - *Stremio protocol* takes the address of the addon's `manifest.json`, already configured: https only. It is a secret, as it can hold your keys, so it is kept
+     encrypted and never shown again. An addon is run by a third party, who sees what you open. Its links are played as they are, never through
+     your debrid account; torrents and web pages aren't played.
 3. In **Settings → Content providers**, enter your debrid key or your Usenet servers.
 4. For a server of your own, open the **Network** tab and add it.
-5. Optional: a **TMDB** API key, for title logos, for the details of Origin's titles, and to put folders of your own servers in the catalog.
+5. Optional: a **TMDB** API key, for title logos, for the details of Origin's and the addons' titles, and to put folders of your own servers in the catalog.
 
 The catalog updates as the app opens, if a day has passed since the last time, and, optionally, once a day in the background (Wi-Fi only,
 battery not low).
@@ -58,6 +62,7 @@ again yourself.
 - On a TV, a title you stop on in Continue watching plays behind Home for 30 seconds. It can be turned off.
 - Films, Series, My List, Network, Search and Random, with sagas and filters, also by sound: TrueHD Atmos, DD+ Atmos, DTS:X, TrueHD, DTS-HD.
 - Title pages with artwork, seasons, episodes, and logos in the order of languages you choose.
+- As many addons of Stremio's protocol as you want, in your order: their titles join the rest, and they are asked for the files of what you open.
 - Every file of a title with its quality, HDR, size and languages, with filters. Files your device can't play are marked.
 - Long press a card (long OK on a remote) to mark it as watched, add it to My List, play a random episode of a series
   or take it out of Continue watching.
@@ -159,7 +164,8 @@ app/src/main/java/com/replayer/app/
   net/       the only HTTP code path: https only, size caps, timeouts
   nebula/    Nebula catalog: boot config, signed manifests, encrypted boxes, SQLite, sync, resolver
   origin/    Origin catalog: a Newznab-style API
-  catalog/   the one catalog the screens see, from both
+  addon/     addons of Stremio's protocol: their list, titles and files
+  catalog/   the one catalog the screens see, from all of them
   debrid/    debrid services: link unlocking
   usenet/    Usenet playback: NNTP over TLS, NZB, yEnc
   network/   the user's own servers: SMB, NFS, SFTP, FTPS, FTP, WebDAV

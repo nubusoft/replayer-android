@@ -53,6 +53,10 @@ field, so a TV never needs the remote's keyboard. Code: `remote/RemoteConfigServ
 - **Addons:** `catalog.importUrl` adds Nebula, `catalog.removeNebula` forgets it; `origin` holds Origin's address
   and key (an empty `url` removes it) and both on/off switches (`enabled` for Origin, `nebula`); one switched off is asked for nothing: the page then shows only its switch and its removal, and an update or a `check` of it (or of a Usenet server that is off) is a 400. Adding either needs `catalog.acceptNotice: true` once
   (`catalog.noticeAccepted` says whether it was given), the same notice as in Settings.
+  `addons` is the list of those of Stremio's protocol, whole and in order: `{id, enabled, off}` for one that is there, with `address` only to set it up again,
+  and `{address}` for a new one, which needs that notice too; one left out is removed. The manifest of each address sent is read before anything is saved, and one that doesn't
+  answer isn't (standard F16). It is given with the name, the host, the logo inside the document (`data:`, the only pictures the page may show) and what it gives, never its address.
+  `{"check": {"addon": <id>}}` reads its manifest again.
 
 ## The page
 - In the app's language, whatever the phone's (`appLanguage`, standard F19). Its texts are the app's string resources, the same as in Settings
