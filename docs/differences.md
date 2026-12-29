@@ -1,6 +1,6 @@
 # Where Android differs from the standard
 
-Against the shared standard, version 67.57.4 (`STANDARD`; the rules are in `../replayer-standard`). Nothing in it is owed: only what Android or a
+Against the shared standard, version 67.58.0 (`STANDARD`; the rules are in `../replayer-standard`). Nothing in it is owed: only what Android or a
 player doesn't allow, and what is built and not yet proven on such a device. A line goes away with the change that makes it untrue.
 What only this app has is in the standard's "Not in the standard".
 
@@ -37,10 +37,8 @@ Info panel rows left out, or told in part (B676):
 - **B643**: the app's own mix down to stereo, on both engines. It needs an output of two channels: headphones, a phone's speakers, an optical link
   or HDMI that takes no more. On ExoPlayer it was measured up to what Android is given, on MPV with FFmpeg on a computer.
 - **Opening again after an update**, on Android 7 to 9 (`Reopener`): tested off a device only. It takes two releases signed alike.
-- **F144 to F150**: moving from trvl (`trvl/`), with a made-up trvl and a release server of the tests' own only. Not seen: Android's question before it
-  updates trvl, and coming back from it, a real trvl's provider, the start again by itself once the
-  data is taken, the app's language put in place
-  (Android 13 and later), and Android's own question before it uninstalls trvl.
+- **F144 to F150**: moving from trvl (`trvl/`) was seen whole on the TV emulator, with development builds of both apps and a server on the computer in
+  the place of the release. Not seen: the released pair, and trvl's real release.
 - **B652**: the boost on MPV, the same effect as on ExoPlayer, on a session of the app's own.
 - **B900 to B919**: the Network tab and its folders in the catalog were seen on a TV box with replayer-standard's test servers only, not with
   Nextcloud, Windows or a NAS. Not seen there: a server's menu, genres and sagas from TMDB, and the preview of a plain file.

@@ -73,9 +73,12 @@ fun ImportScreen(step: ImportStep, onBring: () -> Unit, onCancel: () -> Unit, on
                         }
                     }
                     // Its data goes with it, and Replayer didn't take it: the focus isn't on that.
-                    ImportStep.Kept -> Buttons {
-                        TvOutlinedButton(onUninstall) { Text(stringResource(R.string.import_uninstall)) }
-                        TvButton(onClose, Modifier.focusRequester(first)) { Text(stringResource(R.string.close)) }
+                    ImportStep.Kept -> {
+                        Text(stringResource(R.string.import_kept))
+                        Buttons {
+                            TvOutlinedButton(onUninstall) { Text(stringResource(R.string.import_uninstall)) }
+                            TvButton(onClose, Modifier.focusRequester(first)) { Text(stringResource(R.string.close)) }
+                        }
                     }
                     is ImportStep.Done -> {
                         Text(stringResource(R.string.import_done))
@@ -105,6 +108,7 @@ private val Why.text: Int get() = when (this) {
     Why.UNREADABLE -> R.string.import_why_unreadable
     Why.SPACE -> R.string.import_why_space
     Why.DOWNLOAD -> R.string.import_why_download
+    Why.DAMAGED -> R.string.import_why_damaged
     Why.NOT_LAST -> R.string.import_why_not_trvl
     Why.DECLINED -> R.string.import_why_declined
 }

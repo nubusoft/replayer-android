@@ -102,6 +102,7 @@ class ImportActivityTest {
         started()
         press(R.string.import_keep)
         focused(R.string.close)
+        assertEquals(true, shown(text(R.string.import_kept)))
         press(R.string.import_uninstall)
         val asked = started()
         assertEquals(Intent.ACTION_DELETE to "package:${trvl.name}", asked?.action to asked?.dataString)
@@ -221,6 +222,9 @@ class ImportActivityTest {
         why = Why.DOWNLOAD
         press(R.string.retry)
         wait(text(R.string.import_failed, text(R.string.import_why_download)))
+        why = Why.DAMAGED
+        press(R.string.retry)
+        wait(text(R.string.import_failed, text(R.string.import_why_damaged)))
         ImportActivity.lastTrvl = { StubTrvl(it) { CompletableDeferred<Unit>().await() } }
         press(R.string.retry)
         wait(text(R.string.update_downloading))

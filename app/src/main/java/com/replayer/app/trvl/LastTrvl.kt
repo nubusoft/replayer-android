@@ -12,12 +12,14 @@ import android.os.Build
 import android.system.ErrnoException
 import android.system.OsConstants
 import androidx.core.content.pm.PackageInfoCompat
+import com.replayer.app.data.DownloadDamaged
 import com.replayer.app.data.InstallRefused
 import com.replayer.app.data.Releases
 import com.replayer.app.data.TRVL_REPO
 import com.replayer.app.data.UpdateDeclined
 import com.replayer.app.data.commitAndWait
 import com.replayer.app.data.downloadExactly
+import com.replayer.app.data.isExactly
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -30,24 +32,33 @@ import kotlinx.coroutines.runInterruptible
 open class LastTrvl(private val context: Context, private val releases: Releases = Releases(TRVL_REPO)) {
     private val trvl = Handover(context).trvl
 
-    /** It comes back once trvl is updated. Throws [HandoverRefused]. Cancelling drops what was downloaded. */
+    /**
+     * It comes back once trvl is updated. Throws [HandoverRefused]. What was downloaded and checked stays until trvl is updated,
+     * for the next time.
+     */
     open suspend fun install(progress: (Float) -> Unit) {
         val apk = File(context.cacheDir, "trvl.apk")
         try {
             runInterruptible(Dispatchers.IO) {
                 val asset = releases.latest()?.let { it.apk("trvl-${it.version}.apk") } ?: throw HandoverRefused(Why.DOWNLOAD, "the release has no trvl")
-                apk.outputStream().use { downloadExactly(asset.url, asset.size, asset.sha256, it, progress) }
-                if (!wanted(apk)) throw HandoverRefused(Why.NOT_LAST, "the APK isn't a newer trvl")
+                try {
+                    if (apk.isExactly(asset.size, asset.sha256)) progress(1f) else apk.outputStream().use { downloadExactly(asset.url, asset.size, asset.sha256, it, progress) }
+                    if (!wanted(apk)) throw HandoverRefused(Why.NOT_LAST, "the APK isn't a newer trvl")
+                } catch (e: Exception) {
+                    apk.delete()
+                    throw e
+                }
             }
             commit(apk)
+            apk.delete()
         } catch (e: UpdateDeclined) {
             throw HandoverRefused(Why.DECLINED, "the update")
         } catch (e: InstallRefused) {
             throw HandoverRefused(if (e.status == PackageInstaller.STATUS_FAILURE_STORAGE) Why.SPACE else Why.DECLINED, "status ${e.status}")
+        } catch (e: DownloadDamaged) {
+            throw HandoverRefused(Why.DAMAGED, "the APK")
         } catch (e: IOException) {
             throw HandoverRefused(if (generateSequence<Throwable>(e) { it.cause }.any { it is ErrnoException && it.errno == OsConstants.ENOSPC }) Why.SPACE else Why.DOWNLOAD, e.javaClass.simpleName)
-        } finally {
-            apk.delete()
         }
     }
 

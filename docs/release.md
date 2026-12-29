@@ -85,7 +85,8 @@ The trvl that people have hands nothing over, so Replayer first installs the las
 It takes the asset `trvl-X.Y.Z.apk` of the latest release `vX.Y.Z` of trvl's own repository (`TRVL_REPO` in `data/Releases.kt`; how it is published is
 in that repository's `docs/release.md`), and gives it to Android's installer only with the size and the
 SHA-256 that the release publishes, trvl's package, Replayer's own certificate and a higher `versionCode` than the one installed. That release has to be
-public before Replayer's first one, or whoever has trvl can't bring their data. Android asks the person. A
+public before Replayer's first one, or whoever has trvl can't bring their data. Android asks the person. What was
+downloaded and checked stays in the cache until trvl is updated, so trying again doesn't download it again. A
 development build looks for `com.trvl.app.dev`, which no release has: there, install trvl's own debug build by hand.
 
 The rules of the rest are the standard's F144 to F149. In detail, for trvl to match (`trvl/Handover.kt`; `FakeTrvl` in the tests is an example):

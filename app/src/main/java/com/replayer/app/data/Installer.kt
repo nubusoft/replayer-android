@@ -12,9 +12,12 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import com.replayer.app.BuildConfig
+import com.replayer.app.net.TooLargeException
 import com.replayer.app.net.httpRequest
+import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.security.DigestInputStream
 import java.security.MessageDigest
 import kotlinx.coroutines.CompletableDeferred
 
@@ -24,7 +27,10 @@ class UpdateDeclined : IOException()
 /** Android's installer didn't take it. [status]: one of PackageInstaller's. */
 class InstallRefused(val status: Int) : IOException("installer status $status")
 
-/** Writes [url] into [to]. Throws unless it is [size] bytes with that [sha256]: whoever calls must then drop what was written. Blocking. */
+/** What came down whole isn't what the release says. */
+class DownloadDamaged : IOException("the download is damaged")
+
+/** Writes [url] into [to]. Throws, [DownloadDamaged] if it isn't [size] bytes with that [sha256]: whoever calls must then drop what was written. Blocking. */
 internal fun downloadExactly(url: String, size: Long, sha256: String, to: OutputStream, progress: (Float) -> Unit) {
     val hash = MessageDigest.getInstance("SHA-256")
     var done = 0L
@@ -37,10 +43,20 @@ internal fun downloadExactly(url: String, size: Long, sha256: String, to: Output
             progress(done.toFloat() / size)
         }
     }
-    val status = httpRequest(url, out, size, RELEASE_HEADERS)
+    val status = try { httpRequest(url, out, size, RELEASE_HEADERS) } catch (_: TooLargeException) { throw DownloadDamaged() }
     if (status != 200) throw IOException("HTTP $status")
-    if (done != size || hash.digest().joinToString("") { "%02x".format(it) } != sha256) throw IOException("the download is damaged")
+    if (done != size || hash.digest().hex() != sha256) throw DownloadDamaged()
 }
+
+/** Whether it is there and is [size] bytes with that [sha256]. Blocking. */
+internal fun File.isExactly(size: Long, sha256: String): Boolean {
+    if (length() != size) return false
+    val hash = MessageDigest.getInstance("SHA-256")
+    DigestInputStream(inputStream(), hash).use { val buffer = ByteArray(1 shl 16); while (it.read(buffer) >= 0) Unit }
+    return hash.digest().hex() == sha256
+}
+
+private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 
 /** Hands the session over to Android, shows its question and returns once it is installed. Throws [UpdateDeclined] or [InstallRefused]. */
 internal suspend fun PackageInstaller.Session.commitAndWait(context: Context, id: Int) {

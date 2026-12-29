@@ -29,6 +29,8 @@ import org.json.JSONObject
 class FakeReleases(private val name: String, private val tag: String, private val github: Boolean = false) : NanoHTTPD("localhost", 0) {
     private val trusting: javax.net.ssl.SSLSocketFactory = HttpsURLConnection.getDefaultSSLSocketFactory()
     val files = linkedMapOf<String, ByteArray>()
+    /** The files asked for, in order. */
+    val asked: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf<String>())
     /** The file `SHA256SUMS`; null: the release has none. */
     var sums: (() -> String)? = { files.entries.joinToString("") { (name, bytes) -> "${sha256(bytes)}  $name\n" } }
     /** What changes in the answer; and another answer altogether, null being the 404 of a repository that isn't public. */
@@ -54,6 +56,7 @@ class FakeReleases(private val name: String, private val tag: String, private va
         if (github && session.uri.startsWith(page)) return newFixedLengthResponse(Response.Status.REDIRECT, "text/plain", "")
             .apply { addHeader("Location", "https://localhost:$listeningPort/objects/${session.uri.removePrefix(page)}?signed=1") }
         val file = session.uri.removePrefix(if (github) "/objects/" else page)
+        asked += file
         val bytes = when {
             session.uri == "$api/releases/latest" -> answer()?.toByteArray()
             file == "SHA256SUMS" -> sums?.invoke()?.toByteArray()

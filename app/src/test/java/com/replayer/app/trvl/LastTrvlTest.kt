@@ -76,9 +76,9 @@ class LastTrvlTest {
         }
     }
 
-    private fun why(job: Deferred<Unit> = install()): Why? {
+    private fun why(job: Deferred<Unit> = install(), keeps: Boolean = false): Why? {
         until("it ends") { job.isCompleted }
-        assertFalse("nothing is left of it", downloaded.exists() || sessions.isNotEmpty())
+        assertEquals("what is left of it", keeps to 0, downloaded.exists() to sessions.size)
         return job.getCompletionExceptionOrNull()?.let { (it as HandoverRefused).why }
     }
 
@@ -109,8 +109,35 @@ class LastTrvlTest {
         )) {
             val job = handed()
             android(status)
-            assertEquals("$status", said, why(job))
+            assertEquals("$status", said, why(job, keeps = true))
         }
+    }
+
+    @Test fun `what was downloaded and checked isn't downloaded again, unless it changed`() {
+        fun downloads() = forgejo.asked.count { it == "trvl-0.8.0.apk" }
+        fun refused() {
+            val job = handed()
+            android(PackageInstaller.STATUS_FAILURE_ABORTED)
+            assertEquals(Why.DECLINED, why(job, keeps = true))
+        }
+        refused()
+        progress = 0f
+        refused()
+        assertEquals("as whole as before", 1 to 1f, downloads() to progress)
+        forgejo.answer = { null }
+        assertEquals("no network leaves it", Why.DOWNLOAD, why(keeps = true))
+        forgejo.answer = { forgejo.json().toString() }
+        refused()
+        assertEquals(1, downloads())
+        downloaded.writeBytes(apk.copyOf().also { it[5]++ })
+        refused()
+        assertEquals("not what the release says any more", 2, downloads())
+        said(version = FakeTrvl.INSTALLED)
+        assertEquals("looked at again all the same", Why.NOT_LAST to 2, why() to downloads())
+        said()
+        val job = handed()
+        android(PackageInstaller.STATUS_SUCCESS)
+        assertNull(why(job))
     }
 
     @Test fun `what isn't a newer trvl with Replayer's certificate never reaches Android`() {
@@ -127,13 +154,13 @@ class LastTrvlTest {
         assertEquals("gone meanwhile", Why.NOT_LAST, why())
     }
 
-    @Test fun `a damaged download or a release without trvl is a failed download`() {
+    @Test fun `a download that isn't what the release says is damaged, and a release without trvl is a failed one`() {
         val sums = forgejo.sums!!()
         forgejo.sums = { sums }
         for (b in listOf(apk.copyOf().also { it[5]++ }, apk.copyOf(1000), apk + 1)) {
             forgejo.files["trvl-0.8.0.apk"] = b
             forgejo.release = forgejo.asset("trvl-0.8.0.apk") { put("size", apk.size) }
-            assertEquals(Why.DOWNLOAD, why())
+            assertEquals("${b.size}", Why.DAMAGED, why())
         }
         forgejo.files["trvl-0.8.0.apk"] = apk
         fun trvl(change: JSONObject.() -> Unit) = forgejo.asset("trvl-0.8.0.apk", change)
@@ -160,10 +187,10 @@ class LastTrvlTest {
         assertEquals("no network", Why.DOWNLOAD, why())
     }
 
-    @Test fun `cancelling leaves nothing behind`() {
+    @Test fun `cancelling leaves nothing with Android`() {
         val job = handed()
         job.cancel()
-        until("it is gone") { sessions.isEmpty() && !downloaded.exists() }
+        until("it is gone") { sessions.isEmpty() }
         assertTrue(shadowOf(context).registeredReceivers.none { it.intentFilter.hasAction(INSTALL_STATUS) })
     }
 }
