@@ -1262,6 +1262,28 @@ class StatesTest {
         assertEquals(text(R.string.playback), focusedText())
     }
 
+    /** The trial of [PosterDetails]. */
+    @Test fun `beside the focused poster is what the title is, or what is left of a started one`() {
+        Playback.language = { "es" }
+        val library = Library(null) {}
+        open(library) { CatalogState.Ready(repo(200).also { repo ->
+            val film = checkNotNull(repo.card(1))
+            com.replayer.app.data.movieKey(film).let { library.notePlaying(it, com.replayer.app.data.Playing(film, "nebula://1")); library.savePosition(it, 72 * 60_000L, 120 * 60_000L) }
+        }) }
+        press(text(R.string.nav_movies))
+        wait("Avatar 1")
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        // Home has the same title: the grid is there once Down reaches it.
+        rule.waitUntil(10_000) { focused("Avatar 1") || run { key(KeyEvent.KEYCODE_DPAD_DOWN); false } }
+        wait("Quedan 48 min")
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        wait("TrueHD Atmos")
+        // The grid scrolls under the text as it opens and closes.
+        for (arrow in listOf(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP)) repeat(6) { key(arrow) }
+        for (width in listOf(KeyEvent.KEYCODE_B, KeyEvent.KEYCODE_A)) { key(width); repeat(8) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }; repeat(4) { key(KeyEvent.KEYCODE_DPAD_LEFT) } }
+        wait("120 min")
+    }
+
     /** B30 */
     @Test fun `the bar of a started title has half-circle ends in every theme`() {
         open { CatalogState.Ready(repo()) }
