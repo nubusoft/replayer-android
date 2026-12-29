@@ -22,6 +22,11 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.StringRes
 import com.replayer.app.R
+import com.replayer.app.addon.Addon
+import com.replayer.app.addon.AddonRefused
+import com.replayer.app.addon.Addons
+import com.replayer.app.addon.Part
+import com.replayer.app.addon.Refusal
 import com.replayer.app.catalog.Quality
 import com.replayer.app.catalog.SourceInfo
 import com.replayer.app.catalog.TrackCombo
@@ -61,6 +66,7 @@ import com.replayer.app.ui.Themes
 import com.replayer.app.ui.importedThemes
 import com.replayer.app.themes.ThemeRefused
 import com.replayer.app.ui.interfaceMode
+import com.replayer.app.ui.text
 import com.replayer.app.ui.textSize
 import com.replayer.app.ui.themeOf
 import com.replayer.app.ui.languageName
@@ -405,6 +411,8 @@ class RemoteConfigServer private constructor(
             rejected(say(e.text, e.about))
         } catch (e: ImportFailed) {
             rejected(importFailed(e.cause, ::say))
+        } catch (e: AddonRefused) {
+            rejected(say(R.string.provider_add_failed, say(e.why.text)))
         } catch (e: ThemeRefused) {
             rejected(app.themes.explain(e, language))
         } catch (e: KeyRefused) {
@@ -426,6 +434,13 @@ class RemoteConfigServer private constructor(
     private fun checkService(c: JSONObject): Checked {
         val secrets = Playback.secrets
         val service = c.optString("service")
+        if (c.has("addon")) {
+            val addon = secrets.addons.firstOrNull { it.id == c.opt("addon") } ?: throw invalid("check.addon")
+            val answer = ServiceChecks.addon(addon)
+            // What it gives may be other now.
+            if (secrets.addons.any { it.id == addon.id && it.manifest != addon.manifest }) app.catalog.reload()
+            return Checked(addon.manifest.name, answer)
+        }
         Debrid.entries.firstOrNull { it.name == service }?.let { d ->
             return Checked(d.label, secrets.key(d)?.let { ServiceChecks.debrid(d, it) } ?: throw SettingsRejected(R.string.remote_error_no_key))
         }
@@ -480,6 +495,7 @@ class RemoteConfigServer private constructor(
         return JSONObject()
             .put("origin", JSONObject().put("url", secrets.originUrl).put("enabled", secrets.originEnabled)
                 .put("hasKey", secrets.hasOriginKey()).put("nebula", secrets.nebulaEnabled))
+            .put("addons", JSONArray(secrets.addons.map(::addonDocument)))
             .put("usenetLimit", secrets.usenetLimit)
             .put("usenet", JSONArray(secrets.usenetAccounts.map { it.toJson() }))
             .put("network", JSONArray(secrets.networkServers.map { it.toJson() }))
@@ -538,6 +554,33 @@ class RemoteConfigServer private constructor(
             .put("interface", JSONObject().put("mode", prefs.interfaceMode.name))
             .put("theme", themeDocument())
             .apply { languageTag()?.let { put("language", JSONObject().put("tag", it)) } }
+    }
+
+    /** Of its address only the host (standard F17). */
+    private fun addonDocument(a: Addon): JSONObject = JSONObject().put("id", a.id).put("kind", Addon.STREMIO).put("name", a.manifest.name).put("description", a.manifest.description)
+        .put("host", a.host).putOpt("logo", a.logo?.let { "data:image/png;base64,$it" })
+        .put("gives", JSONArray(Part.entries.filter(a::gives).map { it.id })).put("off", JSONArray(a.off.map { it.id })).put("enabled", a.enabled)
+        .put("needsTmdb", a.on(Part.TITLES) && Addons.shared?.titles?.needsKey(a) == true)
+
+    /** One of the list that the page sends: an addon that is there ([old]) or a new one, with the address typed for it if there is one. */
+    private class SentAddon(val old: Addon?, val address: String?, val enabled: Boolean, val off: Set<Part>)
+
+    /** The whole list, in its order (standard F30). Nothing is asked of anybody yet. */
+    private fun sentAddons(list: Any?, saved: List<Addon>): List<SentAddon> {
+        val a = list as? JSONArray ?: throw invalid("addons")
+        val sent = List(a.length()) { i ->
+            val o = a.opt(i) as? JSONObject ?: throw invalid("addons")
+            val old = if (o.has("id")) saved.firstOrNull { it.id == o.opt("id") } ?: throw invalid("addons.id") else null
+            val address = if (o.has("address")) Addon.addressOf(o.text("address", "addons")) ?: throw AddonRefused(Refusal.ADDRESS) else null
+            if (old == null && address == null) throw invalid("addons.address")
+            val off = if (!o.has("off")) old?.off.orEmpty() else (o.opt("off") as? JSONArray ?: throw invalid("addons.off"))
+                .let { off -> List(off.length()) { j -> Part.entries.firstOrNull { it.id == off.opt(j) } ?: throw invalid("addons.off") }.toSet() }
+            // The same address again changes nothing.
+            SentAddon(old, address.takeIf { it != old?.address }, if (o.has("enabled")) bool(o, "enabled", "addons") else old?.enabled ?: true, off)
+        }
+        if (sent.mapNotNull { it.old?.id }.let { it.size != it.toSet().size }) throw invalid("addons.id")
+        if (sent.map { it.address ?: it.old!!.address }.let { it.size != it.toSet().size }) throw AddonRefused(Refusal.ALREADY)
+        return sent
     }
 
     /** A folder in the catalog, with how it is going (standard F28). */
@@ -604,6 +647,8 @@ class RemoteConfigServer private constructor(
                 app.catalog.reload { prefs.catalogBoot.takeIf { on } }
             }
         }
+        val addons = if (doc.has("addons")) sentAddons(doc.opt("addons"), secrets.addons) else null
+        if (addons?.any { it.address != null } == true) requireNotice()
         if (doc.has("usenetLimit")) {
             val limit = doc.opt("usenetLimit")
             if (limit !is Int || limit !in 1..UsenetAccount.MAX_CONNECTIONS)
@@ -834,6 +879,14 @@ class RemoteConfigServer private constructor(
         }
         // Only now, with the whole document known to be valid, does anything leave the device: the keys, then the download.
         val checked = asks.map { ask -> ask().also { if (it.result == ServiceCheck.REFUSED) throw KeyRefused(it) } }
+        if (addons != null) {
+            val shared = Addons.shared!!
+            val list = addons.map { s ->
+                val new = s.address?.let { shared.read(it + Addon.MANIFEST, beside = emptyList()) }
+                if (new != null) new.copy(id = s.old?.id ?: new.id, enabled = s.enabled, off = s.off) else s.old!!.copy(enabled = s.enabled, off = s.off)
+            }
+            saves += { shared.save(list); app.catalog.reload() }
+        }
         if (importUrl.isNotEmpty()) {
             val imported = try {
                 ConfigImporter.download(importUrl)

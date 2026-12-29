@@ -18,11 +18,11 @@ import org.json.JSONObject
  * URL fragment (never sent to the server by the browser) and is attached as a Bearer header on every request.
  */
 object RemotePage {
-    /** What the page may do (standard F12b): run its own script and style, held to their hashes, and ask this server. */
+    /** What the page may do (standard F12b): run its own script and style, held to their hashes, ask this server and show the pictures that came with its answer. */
     fun policy(page: String): String {
         fun hash(tag: String) = java.security.MessageDigest.getInstance("SHA-256").digest(page.substringAfter("<$tag>").substringBefore("</$tag>").toByteArray())
             .let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
-        return "default-src 'none'; script-src 'sha256-${hash("script")}'; style-src 'sha256-${hash("style")}'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        return "default-src 'none'; script-src 'sha256-${hash("script")}'; style-src 'sha256-${hash("style")}'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     }
 
     /** [words]: the app's texts in [language]. */
@@ -64,6 +64,10 @@ object RemotePage {
                        border-radius: 0; padding: 16px; margin: 0; font-size: 16px; text-align: left; }
           button.row + button.row { border-top: 1px solid var(--line); }
           .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card); padding: 16px; margin-bottom: 16px; }
+          .addon { display: flex; gap: 12px; align-items: center; margin-top: 16px; }
+          .addon img, .addon i { width: 40px; height: 40px; flex: none; object-fit: contain; }
+          .addon i { background: var(--soft); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z'/%3E%3C/svg%3E"); }
+          .addon p { margin: 0; }
           .saved { color: var(--ok); font-size: 13px; }
           .error { color: var(--error); font-size: 13px; }
           #status { position: sticky; top: 0; background: var(--bg); margin: 0; }
@@ -295,8 +299,27 @@ object RemotePage {
           // What is asked before any of them goes, whatever its kind.
           const remove = (name, id, onremove) => el('button', {id, className: 'secondary', onclick: () =>
             question(fill(${js(R.string.network_remove_title)}, name), el('p', {}, ${js(R.string.addon_remove_body)}), ${js(R.string.remove)}, onremove)}, ${js(R.string.remove)});
+          const ownAddons = () => doc.addons.map(({id, enabled, off}) => ({id, enabled, off}));
+          function addonRow(a, i) {
+            const change = values => save({addons: ownAddons().map(x => x.id === a.id ? {...x, ...values} : x)});
+            const move = by => { const list = ownAddons(); [list[i], list[i + by]] = [list[i + by], list[i]]; save({addons: list}); };
+            const part = (name, label) => a.gives.includes(name) ? check(label, !a.off.includes(name), v => change({off: v ? a.off.filter(x => x !== name) : [...a.off, name]})) : '';
+            const arrow = (text, label, by) => el('button', {className: 'secondary', ariaLabel: label + ' ' + a.name, onclick: () => move(by)}, text);
+            return [
+              el('div', {className: 'addon'}, a.logo ? el('img', {src: a.logo, alt: ''}) : el('i'), el('div', {}, el('strong', {}, a.name),
+                el('p', {className: 'hint'}, ${js(R.string.addon_kind_stremio)} + ' · ' + a.host), a.description ? el('p', {className: 'hint'}, a.description) : '')),
+              check(${js(R.string.provider_enabled)}, a.enabled, v => change({enabled: v})),
+              ...(a.enabled ? [
+                part('titles', ${js(R.string.addon_titles)}), part('files', ${js(R.string.addon_files)}),
+                i > 0 ? arrow('↑', ${js(R.string.combo_move_up)}, -1) : '', i < doc.addons.length - 1 ? arrow('↓', ${js(R.string.combo_move_down)}, 1) : '',
+                checkButton({addon: a.id}),
+              ] : []),
+              remove(a.name, 'remove-' + a.id, () => save({addons: ownAddons().filter(x => x.id !== a.id)})),
+              a.needsTmdb ? el('p', {className: 'hint'}, ${js(R.string.addon_needs_tmdb)}) : '',
+            ];
+          }
           put(${js(R.string.addons)}, card(${js(R.string.addons)}, ${js(R.string.addon_help)},
-            !doc.catalog.nebula && !rb.url ? el('p', {}, ${js(R.string.addon_none)}) : '',
+            !doc.catalog.nebula && !rb.url && !doc.addons.length ? el('p', {}, ${js(R.string.addon_none)}) : '',
             ...(doc.catalog.nebula ? [
               el('label', {}, 'Nebula'),
               check(${js(R.string.provider_enabled)}, rb.nebula, v => catalogs({nebula: v})),
@@ -312,22 +335,24 @@ object RemotePage {
               rb.enabled ? checkButton({service: 'ORIGIN'}) : '',
               remove('Origin', 'remove-origin', () => catalogs({url: '', enabled: false})),
             ] : []),
+            ...doc.addons.flatMap(addonRow),
             ...(doc.catalog.nebula && rb.nebula ? [
               ...about(${js(R.string.catalog_background)}, ${js(if (isTv(words)) R.string.catalog_background_help_tv else R.string.catalog_background_help)}),
               check(${js(R.string.catalog_background_on)}, doc.catalog.backgroundSync, v => save({catalog: {backgroundSync: v}})),
             ] : []),
-            ...(addonForm === null ? [el('button', {id: 'add-addon', className: 'secondary', onclick: () => { addonForm = ''; render(last); }}, ${js(R.string.addon_add)})] : addAddon()),
+            ...(addonForm === null ? [el('div', {}, el('button', {id: 'add-addon', className: 'secondary', onclick: () => { addonForm = ''; render(last); }}, ${js(R.string.addon_add)}))] : addAddon()),
           ));
 
           // It asks the kind first, and then what that kind needs.
           function addAddon() {
-            const kinds = {nebula: 'Nebula', origin: 'Origin'};
+            const kinds = {nebula: 'Nebula', origin: 'Origin', stremio: ${js(R.string.addon_kind_stremio)}};
             const url = input('addonUrl', '', {placeholder: 'https://…', inputMode: 'url', autocapitalize: 'none'});
             const key = input('addonKey', '', {type: 'password', autocomplete: 'new-password', placeholder: ${js(R.string.debrid_key)}});
             const close = () => { addonForm = null; delete drafts.addonUrl; delete drafts.addonKey; render(last); };
             const send = {
               nebula: () => [{catalog: {importUrl: url.value, acceptNotice: true}}, ${js(R.string.provider_adding)}],
               origin: () => [{origin: {url: url.value, key: key.value.trim(), enabled: true, nebula: rb.nebula}, catalog: {acceptNotice: true}}],
+              stremio: () => [{addons: [...ownAddons(), {address: url.value}], catalog: {acceptNotice: true}}, ${js(R.string.provider_adding)}],
             };
             return [
               el('label', {}, ${js(R.string.phone_type)}),
@@ -337,8 +362,9 @@ object RemotePage {
                   addonForm = kind; delete drafts.addonUrl; delete drafts.addonKey; render(last);
                 }}, name))),
               ...(addonForm ? [
-                (addonForm === 'nebula' ? doc.catalog.nebula : rb.url) ? el('p', {className: 'hint'}, ${js(R.string.provider_add_help)}) : '',
-                el('label', {htmlFor: 'addonUrl'}, ${js(R.string.provider_url)}), url,
+                (addonForm === 'nebula' ? doc.catalog.nebula : addonForm === 'origin' && rb.url) ? el('p', {className: 'hint'}, ${js(R.string.provider_add_help)}) : '',
+                el('label', {htmlFor: 'addonUrl'}, addonForm === 'stremio' ? ${js(R.string.addon_address)} : ${js(R.string.provider_url)}), url,
+                ...(addonForm === 'stremio' ? [el('p', {className: 'error'}, ${js(R.string.addon_warning)}), doc.tmdb.hasKey ? '' : el('p', {className: 'hint'}, ${js(R.string.addon_tmdb_hint)})] : []),
                 ...(addonForm === 'origin' ? [el('label', {htmlFor: 'addonKey'}, ${js(R.string.provider_key)}), key] : []),
                 el('button', {id: 'add-provider', onclick: () => {
                   if (!url.value.trim()) return;

@@ -6,7 +6,15 @@ import android.app.Application
 import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import com.replayer.app.R
 import com.replayer.app.ReplayerApp
+import com.replayer.app.addon.Addon
+import com.replayer.app.addon.AddonClient
+import com.replayer.app.addon.AddonTitles
+import com.replayer.app.addon.Addons
+import com.replayer.app.addon.FakeAddon
+import com.replayer.app.addon.IdSources
+import com.replayer.app.addon.Part
 import com.replayer.app.data.CatalogStore
 import com.replayer.app.data.Kept
 import com.replayer.app.data.Playback
@@ -281,6 +289,69 @@ class RemoteAnswerTest {
         doOutput = true
         outputStream.use { it.write(JSONObject().put("check", JSONObject().put("network", JSONObject(server)).putOpt("accept", accept)).toString().toByteArray()) }
         JSONObject(inputStream.reader().readText()).getJSONObject("networkCheck")
+    }
+
+    /** F16, F17, F26, F28, F30 */
+    @Test fun `the page's list of addons is the list, and never says an address`() {
+        com.replayer.app.data.TestKeyStore.install()
+        val fake = FakeAddon(pages = arrayOf("manifest.json" to FakeAddon.MANIFEST.replaceFirst("{", """{"logo": "https://addon.test/logo.png", """)))
+        val other = FakeAddon("https://other.test/0ther", "manifest.json" to FakeAddon.MANIFEST.replace("Good test addon", "Other"))
+        val client = AddonClient("test") { url, headers -> (if (url.startsWith(fake.address)) fake else other).get(url, headers) }
+        val addons = Addons({ Playback.secrets }, client, { on -> AddonTitles(File(app.cacheDir, "remote-addons.sqlite"), client, on, IdSources(hasKey = { false }, tmdb = { null })) }, { "aa" })
+        Addons.shared = addons
+        try {
+            server
+            assertEquals(400 to "Accept the catalog notice first", send("""{"addons": [{"address": "${fake.address}/manifest.json"}]}"""))
+            assertEquals(200 to "", send("""{"addons": [{"address": "${fake.address}/manifest.json"}], "catalog": {"acceptNotice": true}}"""))
+            val first = addons.all.single()
+            fun refused(body: String, why: String) {
+                assertEquals(body, 400 to why, send(body))
+                assertEquals("nothing is saved", listOf(first), addons.all)
+            }
+            fun own(a: Addon) = """{"id": "${a.id}", "enabled": true, "off": []}"""
+            refused("""{"addons": 1}""", "Invalid field: addons")
+            refused("""{"addons": ["a"]}""", "Invalid field: addons")
+            refused("""{"addons": [{"id": "x"}]}""", "Invalid field: addons.id")
+            refused("""{"addons": [{"id": "${first.id}", "off": ["all"]}]}""", "Invalid field: addons.off")
+            refused("""{"addons": [${own(first)}, ${own(first)}]}""", "Invalid field: addons.id")
+            refused("""{"addons": [${own(first)}, {}]}""", "Invalid field: addons.address")
+            for ((address, reason) in listOf("http://a.test/manifest.json" to R.string.addon_error_address, "${fake.address}/manifest.json" to R.string.addon_error_already, "https://other.test/none/manifest.json" to R.string.addon_error_unreachable))
+                refused("""{"addons": [${own(first)}, {"address": "$address"}]}""", app.getString(R.string.provider_add_failed, app.getString(reason)))
+            assertEquals(200 to "", send("""{"addons": [{"address": "stremio://other.test/0ther/manifest.json"}, {"id": "${first.id}", "enabled": false, "off": ["files"], "name": "Mine"}]}"""))
+            assertEquals(listOf("Other", "Good test addon"), addons.all.map { it.manifest.name })
+            assertEquals(first.copy(enabled = false, off = setOf(Part.FILES)), addons.all[1])
+            val doc = ask()
+            assertFalse("k3y" in doc.toString() || "0ther" in doc.toString())
+            val said = doc.getJSONArray("addons").getJSONObject(1)
+            assertEquals(listOf(first.id, "stremio", "Good test addon", "Titles and files.", "addon.test", "data:image/png;base64,aa", """["titles","files"]""", """["files"]""", "false", "false"),
+                listOf("id", "kind", "name", "description", "host", "logo", "gives", "off", "enabled", "needsTmdb").map { said.get(it).toString().replace("\\/", "/") })
+            // Set up again: another address, the same addon.
+            fake.pages["new/manifest.json"] = FakeAddon.MANIFEST
+            assertEquals(200 to "", send("""{"addons": [{"id": "${first.id}", "address": "${fake.address}/new/manifest.json"}]}"""))
+            assertEquals(listOf(first.id to "${fake.address}/new"), addons.all.map { it.id to it.address })
+            assertEquals(false to setOf(Part.FILES), addons.all.single().let { it.enabled to it.off })
+            fun checked() = JSONObject(answer("""{"check": {"addon": "${first.id}"}}""")).getJSONArray("checked").getJSONObject(0).let { it.getString("service") to it.getString("result") }
+            assertEquals("Good test addon" to "OK", checked())
+            fake.pages["new/manifest.json"] = "{"
+            assertEquals("Good test addon" to "REFUSED", checked())
+            fake.pages["new/manifest.json"] = null
+            assertEquals("Good test addon" to "UNKNOWN", checked())
+            assertEquals(400 to "Invalid field: check.addon", send("""{"check": {"addon": "x"}}"""))
+            assertEquals(200 to "", send("""{"addons": []}"""))
+            assertTrue(addons.all.isEmpty())
+        } finally {
+            Addons.shared = null
+            addons.titles.close()
+        }
+    }
+
+    private fun answer(body: String): String = (URL("http://127.0.0.1:${server.listeningPort}/api/settings").openConnection() as HttpURLConnection).run {
+        setRequestProperty("Authorization", "Bearer $key")
+        setRequestProperty("Content-Type", "application/json")
+        requestMethod = "POST"
+        doOutput = true
+        outputStream.use { it.write(body.toByteArray()) }
+        inputStream.reader().readText()
     }
 
     /** F50: NanoHTTPD's own way leaves what passes 1 KB in a file. */
