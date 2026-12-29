@@ -156,10 +156,11 @@ class HomeBlockTest(private val device: String, private val size: Int, private v
         val user = UserPrefs(prefs("settings")).apply { textSize = size }
         val catalog = CatalogStore(tmp.root, "test", scope).apply { state.value = CatalogState.Ready(checkNotNull(CatalogRepository.open(smallCatalog(File(tmp.root, "nebula.sqlite"))))) }
         val updates = AppUpdates(context, user, scope)
+        val requested = mutableStateOf<com.replayer.app.work.TitleRef?>(null)
         activity = ActivityScenario.launch(ComponentActivity::class.java)
         activity.onActivity { a ->
             a.setContentView(ComposeView(a).apply {
-                setContent { ReplayerTheme { App(Library(null) {}, user, catalog, updates, mutableStateOf<com.replayer.app.work.TitleRef?>(null)) } }
+                setContent { ReplayerTheme { App(Library(null) {}, user, catalog, updates, requested) } }
             })
         }
     }
