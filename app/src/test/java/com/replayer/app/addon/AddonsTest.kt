@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright the Replayer authors
+package com.replayer.app.addon
+
+import android.app.Application
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.test.core.app.ApplicationProvider
+import com.replayer.app.catalog.MediaType
+import com.replayer.app.catalog.Quality
+import com.replayer.app.data.Playback
+import com.replayer.app.data.Secrets
+import com.replayer.app.data.TestKeyStore
+import com.replayer.app.debrid.Debrid
+import com.replayer.app.debrid.Unlocker
+import com.replayer.app.nebula.ResolveError
+import com.replayer.app.nebula.ResolveException
+import java.io.ByteArrayOutputStream
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [36])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class AddonsTest {
+    private val fake = FakeAddon(pages = arrayOf("manifest.json" to FakeAddon.MANIFEST))
+    private val file = File.createTempFile("addons", ".sqlite").apply { delete() }
+    private var now = 1_800_000_000_000L
+    private lateinit var secrets: Secrets
+    private lateinit var addons: Addons
+    private val film = FilesOf(MediaType.MOVIE, 10378)
+    private val path = "stream/movie/tmdb%3A10378.json"
+
+    @Before fun start() {
+        TestKeyStore.install()
+        secrets = Secrets(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("addons", Context.MODE_PRIVATE))
+        Playback.secrets = secrets
+        addons = made()
+        Addons.shared = addons
+    }
+
+    private fun made() = Addons({ secrets }, fake.client(), { on -> AddonTitles(file, fake.client(), on, IdSources(hasKey = { false }, tmdb = { null }), { now }) }, { null }, { now })
+
+    @After fun stop() { Addons.shared = null; addons.titles.close(); file.delete() }
+
+    private fun refused(call: () -> Unit) = assertThrows(AddonRefused::class.java) { call() }.why
+    private fun failed(uri: String) = assertThrows(ResolveException::class.java) { addons.file(uri) }.error
+    private fun ask(of: FilesOf = film, retry: Boolean = false) = runBlocking { addons.ask(of, retry) }
+    private fun streams(vararg entries: String) = """{"streams": [${entries.joinToString(",")}]}"""
+    private fun stream(url: String, name: String, headers: String = "") = """{"url": "$url", "behaviorHints": {"filename": "$name", "videoSize": 5$headers}}"""
+
+    /** B943, F16, F160 */
+    @Test fun `only one whose manifest is read is added, the last, and encrypted`() {
+        assertEquals(Refusal.ADDRESS, refused { addons.add("http://addon.test/k3y/manifest.json") })
+        fake.status = 500
+        assertEquals(Refusal.UNREACHABLE, refused { addons.add("https://addon.test/k3y/manifest.json") })
+        assertTrue(addons.all.isEmpty())
+        fake.status = 200
+        val first = addons.add("stremio://addon.test/k3y/manifest.json")
+        assertEquals("https://addon.test/k3y" to true, first.address to first.enabled)
+        assertEquals(Refusal.ALREADY, refused { addons.add("https://addon.test/k3y/manifest.json") })
+        val stored = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("addons", Context.MODE_PRIVATE).all.values.joinToString()
+        assertFalse("k3y" in stored || "addon.test" in stored)
+        assertEquals("and it is there the next time", listOf(first), Secrets(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("addons", Context.MODE_PRIVATE)).addons)
+    }
+
+    /** B941, F164 */
+    @Test fun `its manifest read again changes what it gives, and a failure nothing`() {
+        val a = addons.add("https://addon.test/k3y/manifest.json")
+        addons.change(a.id) { it.copy(off = setOf(Part.TITLES)) }
+        fake.pages["manifest.json"] = FakeAddon.MANIFEST.replace("Good test addon", "Another name")
+        assertFalse("read less than a day ago", addons.refresh())
+        now += 25 * 60 * 60_000L
+        assertTrue(addons.refresh())
+        assertEquals("Another name" to setOf(Part.TITLES), addons.all.single().let { it.manifest.name to it.off })
+        fake.pages["manifest.json"] = "{"
+        now += 25 * 60 * 60_000L
+        assertFalse(addons.refresh())
+        assertEquals(Refusal.MANIFEST, refused { addons.check(addons.all.single()) })
+        assertEquals("Another name", addons.all.single().manifest.name)
+    }
+
+    /** B957, B958, F171 */
+    @Test fun `files are asked for once while they are good, and a failure can be tried again`() {
+        addons.add("https://addon.test/k3y/manifest.json")
+        assertEquals(Asked.NOT, addons.state(film))
+        ask()
+        assertEquals("a 404 is no answer", Asked.FAILED, addons.state(film))
+        fake.pages[path] = streams(stream("https://a.test/1.mkv", "Film.1080p.mkv"))
+        ask()
+        assertEquals("nor asked again within 30 s", Asked.FAILED, addons.state(film))
+        ask(retry = true)
+        assertEquals(Asked.DONE, addons.state(film))
+        assertEquals(listOf(Quality.FHD), addons.files(film).map { it.quality })
+        val asked = fake.asked.size
+        ask()
+        assertEquals(asked, fake.asked.size)
+        now += 6 * 60_000
+        fake.pages[path] = null
+        ask()
+        assertEquals("what was there stays", 1, addons.files(film).size)
+        fake.pages[path] = streams()
+        now += 6 * 60_000
+        ask()
+        assertEquals(Asked.DONE to 0, addons.state(film) to addons.files(film).size)
+    }
+
+    /** B960, F165, F169 */
+    @Test fun `a link is the addon's as it gave it, never a debrid service's`() {
+        val a = addons.add("https://addon.test/k3y/manifest.json")
+        secrets.setKey(Debrid.TORBOX, "debrid")
+        val asks = Playback.unlocker
+        Playback.unlocker = { _, _ -> error("asked") }
+        try {
+            fake.pages[path] = streams(stream("https://1fichier.com/?k", "Film.mkv", """, "proxyHeaders": {"request": {"X-A": "b"}}"""), stream("http://a.test/2", "Plain.mkv"))
+            ask()
+            val (uri, plain) = addons.files(film).map { it.uri }
+            val link = Playback.resolve(uri)
+            assertEquals(listOf("https://1fichier.com/?k", "Film.mkv", null, mapOf("X-A" to "b")), listOf(link.url, link.filename, link.via, link.addon!!.headers))
+            assertEquals(ResolveError.INSECURE, failed(plain))
+            assertEquals(ResolveError.NOT_AVAILABLE, failed("addon:${a.id}/" + "0".repeat(32)))
+            assertFalse(Playback.isOff(uri))
+            addons.change(a.id) { it.copy(off = setOf(Part.FILES)) }
+            assertTrue(Playback.isOff(uri))
+            assertEquals("switched off, it is asked for nothing", ResolveError.NOT_AVAILABLE, failed(uri))
+            assertTrue(addons.files(film).isEmpty())
+        } finally { Playback.unlocker = asks }
+    }
+
+    /** B960, F169 */
+    @Test fun `a file left on another run is asked for again, and so is one whose link died`() {
+        addons.add("https://addon.test/k3y/manifest.json")
+        fake.pages[path] = streams(stream("https://a.test/1", "Film.mkv"))
+        ask()
+        val uri = addons.files(film).single().uri
+        fake.pages[path] = streams(stream("https://a.test/2", "Film.mkv"))
+        assertEquals("https://a.test/1", addons.file(uri).url)
+        addons.forget(uri)
+        assertEquals("https://a.test/2", addons.file(uri).url)
+        assertFalse(addons.isGone(uri, film))
+        assertTrue(addons.isGone(uri.dropLast(1) + "x", film))
+        assertTrue("its addon was removed", addons.isGone("addon:other/1", film))
+        val later = made()
+        try {
+            assertThrows(ResolveException::class.java) { later.file(uri) }
+            later.note(uri, film)
+            assertEquals("https://a.test/2", later.file(uri).url)
+            fake.status = 429
+            later.forget(uri)
+            assertEquals(ResolveError.RATE_LIMITED, assertThrows(ResolveException::class.java) { later.file(uri) }.error)
+        } finally { later.titles.close() }
+    }
+
+    /** B956, F166 */
+    @Test fun `an episode is asked for by the id that the addon gives it, or else by its number`() {
+        addons.add("https://addon.test/k3y/manifest.json")
+        fake.pages["catalog/series/popular.json"] = """{"metas": [{"id": "tmdb:70523", "type": "series", "name": "Dark"}]}"""
+        fake.pages["meta/series/tmdb%3A70523.json"] = """{"meta": {"id": "tmdb:70523", "type": "series", "name": "Dark", "videos": [{"id": "own-1", "season": 1, "episode": 1}]}}"""
+        addons.titles.ask(MediaType.SERIES, 1, again = true)
+        addons.titles.said(MediaType.SERIES, 70523, ask = true)
+        fake.asked.clear()
+        for (e in 1..2) ask(FilesOf(MediaType.SERIES, 70523, 1, e))
+        assertEquals(listOf("stream/series/own-1.json", "stream/series/tmdb%3A70523%3A1%3A2.json"), fake.asked)
+    }
+
+    /** B944, B961 */
+    @Test fun `their order is the files', and one that goes leaves nothing`() {
+        val a = addons.add("https://addon.test/k3y/manifest.json")
+        val other = FakeAddon.addon()
+        addons.save(listOf(other.copy(address = "https://addon.test/k3y"), a.copy(address = "https://addon.test/k3y")))
+        fake.pages[path] = streams(stream("https://a.test/1", "Film.mkv"))
+        ask()
+        assertEquals(listOf(other.id to 1, a.id to 2), addons.files(film).map { Addons.of(it.uri, addons.all)!!.id to it.order })
+        addons.save(addons.all.reversed())
+        assertEquals("asked for nothing again", listOf(a.id to 1, other.id to 2), addons.files(film).map { Addons.of(it.uri, addons.all)!!.id to it.order })
+        val uri = addons.files(film).first().uri
+        addons.save(listOf(other))
+        assertNull(addons.of(uri))
+        assertEquals(1, addons.files(film).size)
+        assertEquals(ResolveError.NOT_AVAILABLE, failed(uri))
+    }
+
+    /** F170 */
+    @Test fun `a logo is kept small, and only if it is a picture of a known kind`() {
+        fun picture(w: Int, h: Int, format: Bitmap.CompressFormat) = ByteArrayOutputStream().also { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).compress(format, 90, it) }.toByteArray()
+        for (format in listOf(Bitmap.CompressFormat.PNG, Bitmap.CompressFormat.JPEG, Bitmap.CompressFormat.WEBP_LOSSY)) {
+            val kept = Base64.decode(smallLogo(picture(384, 192, format)), Base64.DEFAULT)
+            assertEquals("$format", listOf(96, 48), BitmapFactory.decodeByteArray(kept, 0, kept.size).let { listOf(it.width, it.height) })
+            assertEquals("a PNG", "PNG", String(kept, 1, 3))
+        }
+        assertNull(smallLogo("""<svg xmlns="http://www.w3.org/2000/svg"/>""".toByteArray()))
+        assertNull(smallLogo("GIF89a".toByteArray()))
+        assertNull(smallLogo(ByteArray(0)))
+        assertNull(smallLogo(picture(5, 5, Bitmap.CompressFormat.PNG).copyOf(20)))
+    }
+}

@@ -50,6 +50,9 @@ enum class ResolveError {
 
     NETWORK,
 
+    /** An addon's link that isn't https, or leads to one that isn't (standard F165). */
+    INSECURE,
+
     /** 2xx without a usable `url`, or not JSON. */
     BAD_RESPONSE;
 
@@ -78,6 +81,8 @@ data class ResolvedLink(
     val beside: List<com.replayer.app.player.BesideSubtitle> = emptyList(),
     /** Given for an earlier play (standard B809): it may have died since. */
     val kept: Boolean = false,
+    /** An addon's: how it is read, and never by a debrid service (standard B960). */
+    val addon: com.replayer.app.player.AddonLink? = null,
 ) {
     companion object {
         /** The link of a file whose start is on the disk as [keptAs], until [late] says it. */

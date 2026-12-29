@@ -8,11 +8,16 @@ import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.MalformedURLException
 import java.net.Proxy
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /** The app's only HTTP code path. Blocking: call off the main thread; cancel by interrupting the thread. */
 
-class HttpResult(val status: Int, val body: ByteArray)
+class HttpResult(val status: Int, val body: ByteArray, val cacheControl: String? = null)
 
 /** A response was bigger than its cap. */
 class TooLargeException(what: String) : IOException("response too large: $what")
@@ -45,6 +50,33 @@ fun httpRequest(
     form: Map<String, String>? = null,
     /** It carries a key, token or password, in a header, the address or the form: see [redirected]. */
     keyed: Boolean = false,
+    /** How long all of it may take, redirects included; 0: as long as something keeps coming. */
+    wholeMs: Long = 0,
+    /** The connection that answers in the end, before its body is read. */
+    onAnswer: (HttpURLConnection) -> Unit = {},
+): Int {
+    if (wholeMs <= 0) return follow(url, out, maxBytes, headers, noProxy, allowHttp, form, keyed, {}, onAnswer)
+    val now = AtomicReference<HttpURLConnection?>()
+    val late = AtomicBoolean()
+    // Nothing else ends a read that gets a byte now and then.
+    val end = timers.schedule({ late.set(true); now.get()?.disconnect() }, wholeMs, TimeUnit.MILLISECONDS)
+    try {
+        val status = follow(url, out, maxBytes, headers, noProxy, allowHttp, form, keyed, { now.set(it); if (late.get()) throw SocketTimeoutException("too slow") }, onAnswer)
+        // A body cut there can look like one that ended.
+        if (late.get()) throw SocketTimeoutException("too slow")
+        return status
+    } catch (e: IOException) {
+        throw if (late.get()) SocketTimeoutException("too slow") else e
+    } finally {
+        end.cancel(false)
+    }
+}
+
+private val timers = ScheduledThreadPoolExecutor(1) { Thread(it, "http-timer").apply { isDaemon = true } }.apply { removeOnCancelPolicy = true }
+
+private fun follow(
+    url: String, out: OutputStream, maxBytes: Long, headers: Map<String, String>, noProxy: Boolean, allowHttp: Boolean, form: Map<String, String>?, keyed: Boolean,
+    onConnection: (HttpURLConnection) -> Unit, onAnswer: (HttpURLConnection) -> Unit,
 ): Int {
     for ((k, v) in headers) require('\r' !in k + v && '\n' !in k + v) { "invalid header $k" }
     var u = URL(url)
@@ -59,6 +91,7 @@ fun httpRequest(
         c.instanceFollowRedirects = false
         headers.forEach(c::setRequestProperty)
         try {
+            onConnection(c)
             body?.let { b ->
                 c.requestMethod = "POST"
                 c.doOutput = true
@@ -69,6 +102,7 @@ fun httpRequest(
             val status = c.responseCode
             val location = if (status in REDIRECTS) c.getHeaderField("Location") else null
             if (location == null) {
+                onAnswer(c)
                 val stream = (if (status >= 400) c.errorStream else c.inputStream) ?: return status
                 stream.use { copyCapped(it, out, maxBytes, "${u.host}${u.path}") }
                 return status
@@ -87,10 +121,11 @@ fun httpRequest(
 private val REDIRECTS = setOf(301, 302, 303, 307, 308)
 
 /** [httpRequest] into memory. */
-fun httpGet(url: String, maxBytes: Long, headers: Map<String, String> = emptyMap(), noProxy: Boolean = false, keyed: Boolean = false): HttpResult {
+fun httpGet(url: String, maxBytes: Long, headers: Map<String, String> = emptyMap(), noProxy: Boolean = false, keyed: Boolean = false, wholeMs: Long = 0): HttpResult {
     val out = java.io.ByteArrayOutputStream()
-    val status = httpRequest(url, out, maxBytes, headers, noProxy, keyed = keyed)
-    return HttpResult(status, out.toByteArray())
+    var cacheControl: String? = null
+    val status = httpRequest(url, out, maxBytes, headers, noProxy, keyed = keyed, wholeMs = wholeMs) { cacheControl = it.getHeaderField("Cache-Control") }
+    return HttpResult(status, out.toByteArray(), cacheControl)
 }
 
 /** [httpRequest] with a form body (POST) into memory. */

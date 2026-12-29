@@ -38,6 +38,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.replayer.app.BuildConfig
+import com.replayer.app.addon.Addons
 import com.replayer.app.catalog.CatalogRepository
 import com.replayer.app.catalog.PlaybackPrefs
 import com.replayer.app.catalog.Quality
@@ -129,7 +130,8 @@ internal fun withLeft(left: String, files: List<Source>): List<Source> {
  */
 internal fun previewFile(left: String, files: List<Source>, prefs: PlaybackPrefs, unfit: (String) -> Boolean = { false }): Source? {
     val fit = files.filter {
-        it.playable && !it.hdr && it.hdrFormat == null && !unfit(it.uri) && (it.uri == left || it.uri.startsWith("nebula://") || it.uri.usenet)
+        // Nothing of an addon's is opened before Play (B811).
+        !Addons.isOne(it.uri) && it.playable && !it.hdr && it.hdrFormat == null && !unfit(it.uri) && (it.uri == left || it.uri.startsWith("nebula://") || it.uri.usenet)
     }
     return fit.firstOrNull { it.uri == left && it.quality != Quality.UHD } ?: fit.minWithOrNull(
         compareBy<Source> { it.uri != left && it.uri.usenet }
@@ -298,7 +300,7 @@ private suspend fun play(
         val told = Told().also(player::addListener)
         val cut = java.util.concurrent.atomic.AtomicBoolean()
         try {
-            player.setMediaSource(ProgressiveMediaSource.Factory(videoSource(link, videoHttpFactory()), defaultExtractors { cut.set(true) }).createMediaSource(MediaItem.fromUri(link.url)), from)
+            player.setMediaSource(ProgressiveMediaSource.Factory(videoSource(link, videoHttp()), defaultExtractors { cut.set(true) }).createMediaSource(MediaItem.fromUri(link.url)), from)
             player.prepare()
             // Nothing is decoded before knowing what it is: the TV would already have changed.
             val tracks = inTime { told.tracks.await() }

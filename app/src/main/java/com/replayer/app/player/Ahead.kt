@@ -48,7 +48,7 @@ object Ahead {
             val keeping = withContext(Dispatchers.IO) { Keeping(Kept.store) }
             FileFactsStore.read(context, uri, link, keeping)
             onHeader()
-            val source = videoSource(link, videoHttpFactory(), keeping)
+            val source = videoSource(link, videoHttp(), keeping)
             runInterruptible(Dispatchers.IO) { readStretch(link.url, source.createDataSource(), fromMs * 1000, KEPT_US) { !keeping.wantsMore } }
         }
     }

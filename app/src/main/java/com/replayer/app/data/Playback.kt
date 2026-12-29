@@ -4,6 +4,8 @@ package com.replayer.app.data
 
 import com.replayer.app.catalog.DeviceCaps
 import com.replayer.app.BuildConfig
+import com.replayer.app.addon.Addons
+import com.replayer.app.addon.Part
 import com.replayer.app.debrid.Debrid
 import com.replayer.app.debrid.DebridException
 import com.replayer.app.nebula.NebulaResolver
@@ -11,6 +13,7 @@ import com.replayer.app.nebula.ResolveError
 import com.replayer.app.nebula.ResolveException
 import com.replayer.app.nebula.ResolvedLink
 import com.replayer.app.nebula.ResolverConfig
+import com.replayer.app.player.AddonLink
 import com.replayer.app.player.DeviceAnswers
 import com.replayer.app.player.linkOpens
 import java.net.URI
@@ -56,6 +59,7 @@ object Playback {
     fun isOff(uri: String): Boolean = when {
         uri.startsWith("nebula://") -> !secrets.nebulaEnabled && secrets.hasProvider()
         uri.startsWith("origin:") -> !secrets.originEnabled && secrets.originUrl.isNotEmpty()
+        Addons.isOne(uri) -> Addons.of(uri, secrets.addons)?.on(Part.FILES) == false
         else -> false
     }
 
@@ -70,6 +74,8 @@ object Playback {
      * ResolveException or DebridException (NO_DEBRID when a hoster link needs an account that isn't set).
      */
     fun resolve(uri: String): ResolvedLink {
+        // As it was given, and to nobody else: it can hold a key (standard B960, F165).
+        if (Addons.isOne(uri)) return (Addons.shared ?: throw ResolveException(ResolveError.NOT_AVAILABLE)).file(uri).let { ResolvedLink(it.url, it.filename, addon = AddonLink(it.headers)) }
         if (uri.startsWith("nebula://") && !secrets.nebulaEnabled) throw ResolveException(ResolveError.NOT_CONFIGURED)
         val link = if (uri.startsWith("nebula://")) resolver().resolve(uri) else ResolvedLink(uri, null)
         val host = runCatching { URI(link.url).host?.lowercase() }.getOrNull().orEmpty()
@@ -98,7 +104,7 @@ object Playback {
     /** Set by [com.replayer.app.ReplayerApp] at start. */
     var links: KeptLinks? = null
     /** Whether a link opens. Blocking. */
-    internal var linkWorks: (url: String) -> Boolean = ::linkOpens
+    internal var linkWorks: (link: ResolvedLink) -> Boolean = ::linkOpens
     /** When a file's link was last given or seen to work, on the device's own clock. */
     private val lastWorked = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -111,7 +117,7 @@ object Playback {
         val kept = if (isOff(uri)) null else links?.get(uri)?.first
         if (kept != null) {
             if (lastWorked[uri]?.let { clock - it < LINK_TTL_MS } == true) return@withKey kept
-            if (linkWorks(kept.url)) return@withKey kept.also { lastWorked[uri] = clock }
+            if (linkWorks(kept)) return@withKey kept.also { lastWorked[uri] = clock }
             forget(uri)
         }
         val round = links?.round ?: 0
@@ -126,6 +132,7 @@ object Playback {
     fun forget(uri: String) {
         links?.forget(uri)
         lastWorked.remove(uri)
+        Addons.shared?.forget(uri)
     }
 
     const val LINK_TTL_MS = 10 * 60_000L

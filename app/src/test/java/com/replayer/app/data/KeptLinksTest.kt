@@ -43,7 +43,7 @@ class KeptLinksTest {
         disk = context.getSharedPreferences("links", Context.MODE_PRIVATE)
         Playback.secrets = Secrets(context.getSharedPreferences("secrets", Context.MODE_PRIVATE))
         Playback.secrets.setProvider(ProviderField.URL, "https://resolver.test")
-        Playback.linkWorks = { checked++; it !in dead }
+        Playback.linkWorks = { checked++; it.url !in dead }
         appStarts()
     }
 
@@ -167,5 +167,19 @@ class KeptLinksTest {
         assertTrue(links.get(film) != null)
         now += 60_000
         assertNull(links.get(film))
+    }
+
+    /** F143, F172 */
+    @Test fun `an addon's link is kept with its headers, encrypted, and goes with the addon`() {
+        val uri = "addon:00000000-0000-0000-0000-000000000001/abc"
+        val addon = com.replayer.app.addon.FakeAddon.addon()
+        Playback.secrets.setAddons(listOf(addon))
+        val kept = Playback.links!!
+        kept.put(uri, ResolvedLink("https://a.test/1", "Film.mkv", addon = com.replayer.app.player.AddonLink(mapOf("X-Test" to "s3cret"))), kept.round)
+        assertFalse(disk.all.values.joinToString().let { "s3cret" in it || "a.test" in it })
+        val read = KeptLinks(disk, { Playback.secrets }) { now }
+        assertEquals("https://a.test/1" to mapOf("X-Test" to "s3cret"), read.get(uri)!!.first.let { it.url to it.addon!!.headers })
+        Playback.secrets.setAddons(emptyList())
+        assertNull(KeptLinks(disk, { Playback.secrets }) { now }.get(uri))
     }
 }

@@ -52,13 +52,15 @@ object SourcePicker {
                 .thenByDescending { prefs.preferAtmos && it.atmos }
                 .thenByDescending { prefs.preferRemux && it.remux }
                 .thenByDescending { it.sizeBytes }
+                .thenBy { it.order }
                 .thenBy { it.uri.hashCode() },
         )
     }
 
     /**
      * The file that Play, the next episode and a random one start. Never one that can't be played here, 3D ones included (standard
-     * B328, B329): those are only picked by hand.
+     * B328, B329): those are only picked by hand. One without https only if there is nothing else, to say why it doesn't play (F168).
      */
-    fun best(sources: List<Source>, prefs: PlaybackPrefs, caps: DeviceCaps): Source? = rank(sources, prefs, caps).firstOrNull { it.playable }
+    fun best(sources: List<Source>, prefs: PlaybackPrefs, caps: DeviceCaps): Source? = 
+        rank(sources, prefs, caps).filter { it.playable }.let { all -> all.firstOrNull { it.secure } ?: all.firstOrNull() }
 }

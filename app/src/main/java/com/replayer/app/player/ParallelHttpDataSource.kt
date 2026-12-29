@@ -14,6 +14,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import com.replayer.app.BuildConfig
+import com.replayer.app.nebula.ResolvedLink
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.Collections
@@ -24,9 +25,13 @@ import java.util.Collections
  */
 @UnstableApi
 fun videoHttpFactory(): DefaultHttpDataSource.Factory = DefaultHttpDataSource.Factory()
-    .setUserAgent("replayer-android/${BuildConfig.VERSION_NAME}")
+    .setUserAgent(VIDEO_USER_AGENT)
     .setAllowCrossProtocolRedirects(true)
-    .setConnectTimeoutMs(15_000).setReadTimeoutMs(30_000)
+    .setConnectTimeoutMs(VIDEO_CONNECT_MS).setReadTimeoutMs(VIDEO_READ_MS)
+
+internal const val VIDEO_USER_AGENT = "replayer-android/${BuildConfig.VERSION_NAME}"
+internal const val VIDEO_CONNECT_MS = 15_000
+internal const val VIDEO_READ_MS = 30_000
 
 /** What a server answers when a link has stopped working (standard B610). */
 private val DEAD_LINK = setOf(401, 403, 404, 410, 429, 500, 502, 503)
@@ -43,12 +48,12 @@ internal fun PlaybackException.isDeadLink() = (cause as? HttpDataSource.InvalidR
 @UnstableApi
 internal fun PlaybackException.isOtherFile() = (cause as? IOException)?.let(DataSourceException::isCausedByPositionOutOfRange) == true
 
-/** Whether [url] opens, by asking for its first byte: false for what would stop playing by B610. Blocking, for 5 s at most without an answer. */
+/** Whether [link] opens, by asking for its first byte: false for what would stop playing by B610. Blocking, for 5 s at most without an answer. */
 @UnstableApi
-internal fun linkOpens(url: String): Boolean {
-    val source = videoHttpFactory().setConnectTimeoutMs(5_000).setReadTimeoutMs(5_000).createDataSource()
+internal fun linkOpens(link: ResolvedLink): Boolean {
+    val source = videoHttp(connectMs = 5_000, readMs = 5_000)(link.addon).createDataSource()
     return try {
-        source.open(DataSpec.Builder().setUri(url).setLength(1).build())
+        source.open(DataSpec.Builder().setUri(link.url).setLength(1).build())
         true
     } catch (e: HttpDataSource.InvalidResponseCodeException) {
         e.responseCode !in DEAD_LINK

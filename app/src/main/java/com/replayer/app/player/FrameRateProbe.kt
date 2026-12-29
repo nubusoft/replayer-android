@@ -39,7 +39,7 @@ data class ProbedVideo(val fps: Double?, val fullHd: Boolean?)
  */
 @OptIn(UnstableApi::class)
 internal suspend fun probeVideo(link: ResolvedLink, rate: Boolean, size: Boolean): ProbedVideo? {
-    val source = videoSource(link, videoHttpFactory().setConnectTimeoutMs(SOCKET_TIMEOUT_MS).setReadTimeoutMs(SOCKET_TIMEOUT_MS)).createDataSource()
+    val source = videoSource(link, videoHttp(connectMs = SOCKET_TIMEOUT_MS, readMs = SOCKET_TIMEOUT_MS)).createDataSource()
     // The probe checks its own deadline between reads; this one also ends a read that never comes back (a missing article).
     return withTimeoutOrNull(LIMIT_MS + 1_000) { runInterruptible(Dispatchers.IO) { probe(link.url, source, rate, size) } }
 }

@@ -191,7 +191,7 @@ class KeptDataSourceTest {
         opens.clear()
         val asked = mutableListOf<Uri>()
         val http = DataSource.Factory { val server = Server(); object : DataSource by server { override fun open(dataSpec: DataSpec) = server.open(dataSpec).also { asked += dataSpec.uri } } }
-        fun opened(late: Future<ResolvedLink>) = videoSource(ResolvedLink.awaited("nebula://1", late), http).createDataSource()
+        fun opened(late: Future<ResolvedLink>) = videoSource(ResolvedLink.awaited("nebula://1", late), { http }).createDataSource()
             .also { it.open(DataSpec(Uri.parse("https:///"))) }
         fun DataSource.take(count: Int): ByteArray {
             val out = ByteArray(count)
@@ -237,7 +237,7 @@ class KeptDataSourceTest {
             }
         }
         UsenetStream(NzbFile("a.mkv", segments, film.size.toLong()), listOf(UsenetAccount("example.org", "a", "fixture")), 32 shl 20, 4, client).use { stream ->
-            val s = videoSource(ResolvedLink("usenet:video", "a.mkv", "Usenet", stream, "nebula://1"), DataSource.Factory { error("not from the web") }).createDataSource()
+            val s = videoSource(ResolvedLink("usenet:video", "a.mkv", "Usenet", stream, "nebula://1"), { error("not from the web") }).createDataSource()
             s.open(DataSpec(Uri.parse("usenet:video")))
             val out = ByteArray(film.size)
             var got = 0

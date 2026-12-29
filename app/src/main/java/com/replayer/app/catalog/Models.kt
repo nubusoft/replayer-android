@@ -132,6 +132,10 @@ data class Source(
     val threeD: Boolean = false,
     /** Its end is missing, by its own header (standard F125): it plays as far as it goes. */
     val cut: Boolean = false,
+    /** Its addon's place in the person's order, which only tells apart files that nothing else does (standard B961). */
+    val order: Int = 0,
+    /** False: its link isn't https, and it is only listed to say so (standard F165). */
+    val secure: Boolean = true,
 )
 
 /** One audio track: its ISO 639-1 language (null when the file doesn't say) and its name, "DD+ 5.1". */

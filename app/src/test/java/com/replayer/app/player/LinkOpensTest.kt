@@ -2,6 +2,7 @@
 // Copyright the Replayer authors
 package com.replayer.app.player
 
+import com.replayer.app.nebula.ResolvedLink
 import android.app.Application
 import fi.iki.elonen.NanoHTTPD
 import org.junit.After
@@ -33,7 +34,7 @@ class LinkOpensTest {
     @Before fun start() = server.start()
     @After fun stop() = server.stop()
 
-    private fun opens(status: Int) = linkOpens("http://127.0.0.1:${server.listeningPort}/$status")
+    private fun opens(status: Int) = linkOpens(ResolvedLink("http://127.0.0.1:${server.listeningPort}/$status", null))
 
     @Test fun `only what B610 names is a dead link`() {
         assertTrue(opens(206))
@@ -43,6 +44,6 @@ class LinkOpensTest {
         assertTrue("the player will say what is wrong", opens(451))
         val gone = server.listeningPort
         server.stop()
-        assertFalse("no connection", linkOpens("http://127.0.0.1:$gone/206"))
+        assertFalse("no connection", linkOpens(ResolvedLink("http://127.0.0.1:$gone/206", null)))
     }
 }

@@ -8,6 +8,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.edit
+import com.replayer.app.addon.Addon
 import com.replayer.app.debrid.Debrid
 import com.replayer.app.network.NetworkServer
 import com.replayer.app.network.parseServers
@@ -113,6 +114,20 @@ class Secrets(private val prefs: SharedPreferences) {
         val encoded = JSONArray(value.map { it.toJson(includePassword = true) })
         prefs.edit { if (value.isEmpty()) remove("network") else putString("network", encrypt(encoded.toString())) }
         servers.value = value.toList()
+    }
+
+    private val storedAddons = mutableStateOf(
+        text("addons")?.let { runCatching { JSONArray(decrypt(it)).readable("addons", Addon::id) { one -> Addon.parse(one.getJSONObject(0)) } }.getOrNull() }.orEmpty(),
+    )
+
+    /** The addons of Stremio's kind (standard F160), in the person's order. Their addresses are secrets. Observable. */
+    val addons: List<Addon> get() = storedAddons.value
+
+    @Synchronized fun setAddons(value: List<Addon>) {
+        val before = addons
+        prefs.edit { if (value.isEmpty()) remove("addons") else putString("addons", encrypt(JSONArray(value.map { it.toJson() }).toString())) }
+        storedAddons.value = value.toList()
+        for (b in before) if (value.none { it.id == b.id && it.address == b.address }) Playback.links?.forgetFrom("addon:" + b.id)
     }
 
     /** What the user accepted of [server] (B912), unless it was changed or removed meanwhile. */

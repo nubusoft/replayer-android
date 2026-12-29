@@ -1,0 +1,187 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright the Replayer authors
+package com.replayer.app.addon
+
+import com.replayer.app.catalog.MediaType
+import com.replayer.app.catalog.Quality
+import com.replayer.app.catalog.Source
+import com.replayer.app.catalog.SourceInfo
+import com.replayer.app.catalog.TmdbImages
+import com.replayer.app.network.factsIn
+import com.replayer.app.network.namedFacts
+import com.replayer.app.origin.THREE_D
+import java.net.URI
+import java.security.MessageDigest
+import java.time.LocalDate
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/** Reading what an addon answers (standard F162 to F172): nothing of it is trusted, and an entry that isn't valid is left out alone. */
+
+/** Deeper than any real answer; the parser calls itself for each level, and would run out of stack. */
+private const val DEEPEST = 64
+
+/** The object that [body] holds, or null. */
+internal fun jsonOf(body: ByteArray): JSONObject? {
+    val text = body.decodeToString()
+    var depth = 0
+    var quoted = false
+    var i = 0
+    while (i < text.length) {
+        when (text[i]) {
+            '\\' -> if (quoted) i++
+            '"' -> quoted = !quoted
+            '{', '[' -> if (!quoted && ++depth > DEEPEST) return null
+            '}', ']' -> if (!quoted) depth--
+        }
+        i++
+    }
+    return try { JSONObject(text) } catch (_: JSONException) { null }
+}
+
+/** Only what is text and says something. */
+internal fun JSONObject.text(name: String) = (opt(name) as? String)?.takeIf { it.isNotBlank() }
+internal fun JSONArray.objects(most: Int = Int.MAX_VALUE) = (0 until minOf(length(), most)).mapNotNull(::optJSONObject)
+
+/** As it is shown: in one line, without control characters nor those that turn the text around, [most] characters at most. */
+internal fun String.shown(most: Int): String {
+    val clean = map { if (it.isWhitespace() || it.isISOControl()) ' ' else it }.filterNot { it in '\u202A'..'\u202E' || it in '\u2066'..'\u2069' }
+        .joinToString("").replace(Regex(" +"), " ").trim()
+    return if (clean.codePointCount(0, clean.length) <= most) clean else clean.substring(0, clean.offsetByCodePoints(0, most))
+}
+
+private fun JSONObject.whole(name: String, among: IntRange) = (opt(name) as? Number)?.toDouble()?.takeIf { it % 1 == 0.0 && it >= among.first && it <= among.last }?.toInt()
+
+/** How a title is known: by TMDB's id, by IMDb's, or by both (F166). */
+internal data class TitleId(val tmdb: Long?, val imdb: String?)
+
+private val IMDB = Regex("tt\\d{1,10}")
+internal fun isImdb(id: String) = IMDB.matches(id)
+private val TMDB = Regex("tmdb:(\\d{1,10})")
+
+/** Null: an id of the addon's own. */
+internal fun idsOf(item: JSONObject): TitleId? {
+    val id = item.text("id") ?: return null
+    fun valid(n: Long?) = n?.takeIf { it in 1..Int.MAX_VALUE.toLong() }
+    if (IMDB.matches(id)) return TitleId(valid(item.whole("moviedb_id", 1..Int.MAX_VALUE)?.toLong()), id)
+    return valid(TMDB.matchEntire(id)?.groupValues?.get(1)?.toLong())?.let { TitleId(it, null) }
+}
+
+/** One title of a list, or what an addon says of one (F167). */
+internal data class AddonTitle(
+    /** [own]: its id as the addon writes it, which it is asked by. */
+    val type: MediaType, val own: String, val id: TitleId, val name: String, val year: Int?, val overview: String, val rating: Double?,
+    /** TMDB's own paths: no other picture is asked for (F115). */
+    val poster: String?, val backdrop: String?, val released: String?, val minutes: Int?, val videos: List<AddonVideo>,
+)
+
+/** As [titleOf] reads it, without what nothing is done with. */
+internal fun AddonTitle.toJson(): JSONObject = JSONObject().put("type", type.db).put("id", own).put("moviedb_id", id.tmdb).put("name", name).put("releaseInfo", year?.toString())
+    .put("description", overview).put("imdbRating", rating).put("poster", poster?.let(::pictured)).put("background", backdrop?.let(::pictured)).put("released", released).put("runtime", minutes)
+    .put("videos", JSONArray(videos.map { JSONObject().put("id", it.id).put("season", it.season).put("episode", it.episode).put("title", it.title).put("released", it.released) }))
+
+/** An episode that an addon lists. [id]: what its files are asked by. */
+internal data class AddonVideo(val id: String, val season: Int, val episode: Int, val title: String, val released: String?)
+
+private val PICTURE = Regex("https://image\\.tmdb\\.org/t/p/[A-Za-z0-9_]{1,40}(/[^/?#]+)")
+private fun picture(address: String?) = address?.let { PICTURE.matchEntire(it) }?.groupValues?.get(1)?.takeIf { TmdbImages.poster(it) != null }
+
+private fun pictured(path: String) = "https://image.tmdb.org/t/p/original$path"
+
+/** The day that something came out, `YYYY-MM-DD`. */
+private fun day(text: String?) = text?.take(10)?.takeIf { runCatching { LocalDate.parse(it) }.isSuccess }
+
+internal const val PAGE_TITLES = 500
+private const val EPISODES = 5000
+private const val OVERVIEW = 4000
+private const val TITLE = 300
+
+/** Null if [item] isn't a title of [type] that can be known here. */
+internal fun titleOf(item: JSONObject, type: MediaType): AddonTitle? {
+    if (item.text("type") != type.db) return null
+    val name = item.text("name")?.shown(TITLE)?.ifEmpty { null } ?: return null
+    val id = idsOf(item) ?: return null
+    fun said(field: String) = when (val v = item.opt(field)) { is String -> v; is Number -> v.toString(); else -> "" }
+    return AddonTitle(
+        type, item.text("id")!!, id, name,
+        Regex("(?<!\\d)\\d{4}(?!\\d)").find(said("releaseInfo"))?.value?.toInt()?.takeIf { it > 0 },
+        item.text("description")?.shown(OVERVIEW).orEmpty(), said("imdbRating").toDoubleOrNull()?.takeIf { it > 0 && it <= 10 },
+        picture(item.text("poster")), picture(item.text("background")), day(item.text("released")),
+        Regex("\\d+").find(said("runtime"))?.value?.toIntOrNull()?.takeIf { it in 1..6000 },
+        item.optJSONArray("videos")?.objects(EPISODES).orEmpty().mapNotNull { v ->
+            AddonVideo(
+                v.text("id")?.takeIf { it.length <= Manifest.ID } ?: return@mapNotNull null,
+                v.whole("season", 0..9999) ?: return@mapNotNull null, v.whole("episode", 0..99999) ?: return@mapNotNull null,
+                v.text("title")?.shown(TITLE).orEmpty(), day(v.text("released")),
+            )
+        }.distinctBy { it.season to it.episode },
+    )
+}
+
+/** One page of a list: [received] says where the next one begins, whatever was left out of this one. Null: it isn't one. */
+internal class AddonPage(val titles: List<AddonTitle>, val received: Int)
+internal fun pageOf(body: ByteArray, type: MediaType): AddonPage? {
+    val items = jsonOf(body)?.optJSONArray("metas") ?: return null
+    return AddonPage(items.objects(PAGE_TITLES).mapNotNull { titleOf(it, type) }, items.length())
+}
+
+/** A file that an addon has for a title (F168). [url] and [headers] are secrets: they can hold keys. */
+class AddonFile internal constructor(val source: Source, val filename: String?, val url: String, val headers: Map<String, String>) {
+    override fun toString() = "AddonFile(${source.uri})"
+}
+
+private const val FILES = 500
+private const val LINKS = -1_000_000_000_000L
+private const val URL_MOST = 8192
+
+/** The files among `streams`, each once, or null if it isn't a list of them. [season] and [episode]: what they were asked for. */
+internal fun filesOf(body: ByteArray, addon: String, season: Int?, episode: Int?): List<AddonFile>? {
+    val entries = jsonOf(body)?.optJSONArray("streams") ?: return null
+    return entries.objects(FILES).mapNotNull { fileOf(it, addon, season, episode) }.distinctBy { it.source.uri }
+}
+
+private fun fileOf(entry: JSONObject, addon: String, season: Int?, episode: Int?): AddonFile? {
+    val url = entry.text("url")?.trim()?.takeIf { u ->
+        u.length <= URL_MOST && u.all { it in '!'..'~' } && runCatching { URI(u) }.getOrNull()?.let { it.scheme?.lowercase() in setOf("https", "http") && !it.host.isNullOrEmpty() } == true
+    } ?: return null
+    val hints = entry.optJSONObject("behaviorHints")
+    val headers = if (hints?.has("proxyHeaders") == true) headersOf(hints.optJSONObject("proxyHeaders")) ?: return null else emptyMap()
+    val filename = hints?.text("filename")
+    val size = (hints?.opt("videoSize") as? Number)?.toDouble()?.takeIf { it >= 1 && it < 1e15 }?.toLong()
+    val texts = listOfNotNull(filename, entry.text("name"), entry.text("description") ?: entry.text("title"))
+    // The file's name first, and each of the others for what is still unknown.
+    val facts = listOfNotNull(filename?.let(::namedFacts)) + texts.drop(if (filename == null) 0 else 1).map(::factsIn)
+    val atmos = facts.any { it.atmos }
+    val threeD = texts.any(THREE_D::containsMatchIn)
+    val uri = "addon:$addon/" + hash(if (filename != null && size != null) "$filename\n$size" else url)
+    return AddonFile(
+        Source(
+            // Below those of the user's servers, each its own: the lists on screen go by it.
+            LINKS - hash(uri).take(12).toLong(16), uri, facts.firstOrNull { it.quality != Quality.UNKNOWN }?.quality ?: Quality.UNKNOWN,
+            facts.any { it.hdr }, facts.any { it.remux }, texts.flatMap(SourceInfo::namedLanguages).distinct(),
+            SourceInfo.withAtmos(facts.firstOrNull { it.audio.isNotEmpty() }?.audio.orEmpty(), atmos), atmos, size ?: 0,
+            season = season, episode = episode, playable = !threeD, threeD = threeD, secure = url.startsWith("https://", ignoreCase = true),
+        ),
+        filename?.shown(TITLE), url, headers,
+    )
+}
+
+private fun hash(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
+
+private val TOKEN = Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+/** Those that say how to carry a request, which only whoever makes it can say. */
+private val OURS = setOf("host", "connection", "keep-alive", "te", "trailer", "transfer-encoding", "upgrade", "range", "accept-encoding", "expect")
+private val OURS_BEGIN = listOf("proxy-", "sec-", "content-", "if-")
+
+/** What goes with every request for a file (F172). Null: they can't be sent, so neither can the file be asked for. */
+internal fun headersOf(proxy: JSONObject?): Map<String, String>? {
+    if (proxy == null) return null
+    if (!proxy.has("request")) return emptyMap()
+    val request = proxy.optJSONObject("request") ?: return null
+    val names = request.keys().asSequence().toList()
+    if (names.size > 16 || names.distinctBy { it.lowercase() }.size < names.size) return null
+    val all = names.associateWith { name -> (request.opt(name) as? String)?.takeIf { v -> TOKEN.matches(name) && v.length <= 1024 && v.all { it in ' '..'~' } } ?: return null }
+    if (all.entries.sumOf { it.key.length + it.value.length } > 4096) return null
+    return all.filterKeys { name -> name.lowercase().let { n -> n !in OURS && OURS_BEGIN.none(n::startsWith) } }
+}

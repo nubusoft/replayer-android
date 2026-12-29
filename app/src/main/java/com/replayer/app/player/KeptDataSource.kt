@@ -10,7 +10,7 @@ import androidx.media3.datasource.BaseDataSource
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
-import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.TransferListener
 import com.replayer.app.data.Kept
 import com.replayer.app.data.KeptStore
 import com.replayer.app.nebula.ResolvedLink
@@ -90,14 +90,35 @@ class KeptFilm private constructor(private val store: KeptStore, private val key
     }
 }
 
-/** How [link] is read, whoever reads it: what is kept of it from the disk, the rest from Usenet or from [http]. */
+/** How [link] is read, whoever reads it: what is kept of it from the disk, the rest from Usenet or as [http] says ([videoHttp]). */
 @UnstableApi
-fun videoSource(link: ResolvedLink, http: DataSource.Factory, keeping: Keeping? = null): DataSource.Factory {
+fun videoSource(link: ResolvedLink, http: (AddonLink?) -> DataSource.Factory, keeping: Keeping? = null): DataSource.Factory {
     val upstream = link.usenet?.let { UsenetDataSource.Factory(it) }
         ?: link.network?.let { NetworkDataSource.Factory(it) }
-        ?: link.late?.let { late -> ResolvingDataSource.Factory(http) { spec -> spec.withUri(Uri.parse(await(late).url)) } } ?: http
+        ?: link.late?.let { late -> DataSource.Factory { LateDataSource(late, http) } } ?: http(link.addon)
     val key = link.keptAs ?: return upstream
     return DataSource.Factory { KeptDataSource({ Kept.store }, key, upstream, keeping) }
+}
+
+/** Reads [late] once it is known, as what goes with it asks. */
+@UnstableApi
+private class LateDataSource(private val late: Future<ResolvedLink>, private val http: (AddonLink?) -> DataSource.Factory) : DataSource {
+    private val listeners = mutableListOf<TransferListener>()
+    private var source: DataSource? = null
+
+    override fun addTransferListener(transferListener: TransferListener) { listeners += transferListener }
+
+    override fun open(dataSpec: DataSpec): Long {
+        val link = await(late)
+        val opened = http(link.addon).createDataSource().also { source = it }
+        listeners.forEach(opened::addTransferListener)
+        return opened.open(dataSpec.withUri(Uri.parse(link.url)))
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int) = source!!.read(buffer, offset, length)
+    override fun getUri(): Uri? = source?.uri
+    override fun getResponseHeaders(): Map<String, List<String>> = source?.responseHeaders.orEmpty()
+    override fun close() { source?.close(); source = null }
 }
 
 /** The link once it comes; its failure is the read's. Blocking, as opening a connection is. */

@@ -120,7 +120,7 @@ internal class ExoEngine(
     override val traffic = Traffic()
     private val picture = PictureRate()
     override val stops = LoadingStops(openedAt)
-    private val http = videoHttpFactory().setTransferListener(traffic)
+    private val http = videoHttp(parallel = true, traffic)
 
     /**
      * MKV/MP4 extraction: libass's MKV support when styled ASS is on, wrapped by what makes Dolby Vision profile 7
@@ -195,7 +195,7 @@ internal class ExoEngine(
     }
 
     override fun load(link: ResolvedLink, positionMs: Long) {
-        val source = videoSource(link, ParallelHttpDataSource.Factory(http))
+        val source = videoSource(link, http)
         cut = false
         val item = mediaItem(link, req)
         player.setMediaSource(

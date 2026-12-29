@@ -108,8 +108,11 @@ private val AUDIO = Regex(
     RegexOption.IGNORE_CASE,
 )
 
-fun namedFacts(name: String): NamedFacts {
-    val text = spaced(titleOf(name))
+fun namedFacts(name: String): NamedFacts = factsIn(titleOf(name))
+
+/** [namedFacts] of any other [words]. */
+internal fun factsIn(words: String): NamedFacts {
+    val text = spaced(words)
     val atmos = ATMOS.containsMatchIn(text)
     val audio = AUDIO.findAll(text).mapNotNull { m -> AUDIO_NAMES[m.groupValues[1].lowercase(Locale.ROOT).filter { it.isLetterOrDigit() || it == '+' }] }.distinct().toList()
     // The `HD` of DTS-HD is no quality.

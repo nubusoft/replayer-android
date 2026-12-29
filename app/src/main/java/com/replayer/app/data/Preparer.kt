@@ -5,6 +5,7 @@ package com.replayer.app.data
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.replayer.app.addon.Addons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -56,6 +57,8 @@ class Preparer<T>(
 
     /** The focus arrived at Play or at a file. */
     fun focus(wanted: Wanted) {
+        // Nothing of an addon's is asked for before Play (B811).
+        if (Addons.isOne(wanted.uri)) return
         leaving?.cancel()
         if (playing) under = wanted else if (on()) start(wanted, REST_MS)
     }
@@ -91,7 +94,7 @@ class Preparer<T>(
 
     /** The next episode, when the one playing is about to end. As often as wished. */
     fun next(wanted: Wanted) {
-        if (!playing || !on() || next == wanted.uri) return
+        if (!playing || !on() || next == wanted.uri || Addons.isOne(wanted.uri)) return
         next = wanted.uri
         start(wanted, 0)
     }

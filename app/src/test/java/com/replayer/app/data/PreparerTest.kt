@@ -41,6 +41,13 @@ class PreparerTest {
         assertEquals(listOf("ask 5", "read 5@0"), did)
     }
 
+    /** B811 */
+    @Test fun nothingOfAnAddonIsAskedForBeforePlay() = runTest {
+        val p = preparer()
+        p.focus(film("addon:id/1")); wait(5_000)
+        assertEquals(emptyList<String>(), did)
+    }
+
     @Test fun oneThatIsReadyIsNotPreparedAgainWhileItsLinkLasts() = runTest {
         val p = preparer()
         p.focus(film("a", 90_000)); wait(600)

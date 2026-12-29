@@ -101,7 +101,7 @@ internal data class Release(val id: String, val name: String, val type: MediaTyp
 }
 
 /** "3D" alone may be the title, and SBS alone a television channel. */
-private val THREE_D = Regex("""\b3D\b.*\b(H|HALF|F|FULL)?[-. ]?(SBS|OU|TAB)\b""", RegexOption.IGNORE_CASE)
+internal val THREE_D = Regex("""\b3D\b.*\b(H|HALF|F|FULL)?[-. ]?(SBS|OU|TAB)\b""", RegexOption.IGNORE_CASE)
 
 internal fun releases(bytes: ByteArray): List<Release> {
     val xml = bytes.decodeToString(throwOnInvalidSequence = true)

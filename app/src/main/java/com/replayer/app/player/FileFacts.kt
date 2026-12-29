@@ -282,7 +282,7 @@ private const val LENGTH_TIMEOUT_MS = 15_000L
 
 @OptIn(UnstableApi::class)
 internal suspend fun tracks(context: Context, link: ResolvedLink, keeping: Keeping? = null, onCut: () -> Unit = {}, onLength: (Long) -> Unit = {}): Tracks {
-    val source = videoSource(link, ParallelHttpDataSource.Factory(videoHttpFactory()), keeping)
+    val source = videoSource(link, videoHttp(parallel = true), keeping)
     val player = ExoPlayer.Builder(context, ReplayerRenderersFactory(context, null)).build()
     try {
         // Nothing is decoded: with every type off, the player still lists the tracks and whether it could play them.

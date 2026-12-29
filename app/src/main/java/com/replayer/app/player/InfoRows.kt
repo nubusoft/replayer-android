@@ -24,6 +24,8 @@ import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
 import com.replayer.app.BuildConfig
 import com.replayer.app.R
+import com.replayer.app.addon.Addons
+import com.replayer.app.data.Playback
 import com.replayer.app.data.dayText
 import com.replayer.app.data.decimal
 import com.replayer.app.nebula.ResolvedLink
@@ -195,15 +197,19 @@ private val LAYOUTS = mapOf(
 
 // ---- File and network ----
 
-internal fun fileName(link: ResolvedLink): String? = (link.filename ?: runCatching { URI(link.url).path.substringAfterLast('/') }.getOrNull())?.takeIf { it.isNotBlank() }
+/** Of an addon's only what it says: any part of its address can be a key. */
+internal fun fileName(link: ResolvedLink): String? = (link.filename ?: if (link.addon != null) null else runCatching { URI(link.url).path.substringAfterLast('/') }.getOrNull())?.takeIf { it.isNotBlank() }
 
 /** The host only: the full URL may carry a token. */
 private fun host(link: ResolvedLink): String? = runCatching { URI(link.url).host }.getOrNull()
+
+private fun addonOf(about: InfoAbout) = Addons.of(about.uri, Playback.secrets.addons)
 
 /** The provider's name, or the server's; null for a loose link. */
 private fun giver(about: InfoAbout): String? = about.link.network?.server?.name ?: when {
     about.uri.startsWith("nebula://") -> "Nebula"
     about.uri.startsWith("origin:") -> "Origin"
+    Addons.isOne(about.uri) -> addonOf(about)?.manifest?.name
     else -> null
 }
 
@@ -215,6 +221,8 @@ internal fun fileSection(
     val server = link.network?.server
     val reached = listOfNotNull(
         server?.protocol?.label, giver(about), if (server == null) link.via else null,
+        // The host only (standard B959).
+        if (Addons.isOne(about.uri)) addonOf(about)?.host else null,
         traffic.connections?.takeIf { it > 0 }?.let { countText(ctx, R.string.info_connections, it) },
         // Of what a service gives, which dies: not the user's own servers, nor Usenet, which has none.
         if (server != null || link.usenet != null || link.keptAs == null) null else ctx.getString(if (link.kept) R.string.info_link_kept else R.string.info_link_fresh),

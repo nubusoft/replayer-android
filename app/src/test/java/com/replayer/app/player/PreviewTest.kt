@@ -94,6 +94,12 @@ class PreviewTest {
         assertNull("a link that no title lists is gone", chosen("nebula://x"))
     }
 
+    /** B811 */
+    @Test fun `nothing of an addon's is previewed`() {
+        assertEquals(null, chosen("addon:id/1", file("addon:id/1"), file("addon:id/2")))
+        assertEquals("nebula://1", chosen("addon:id/1", file("addon:id/1"), file("nebula://1")))
+    }
+
     @Test fun aFilmThatHasJustClosedWaitsForTheRemote() {
         val w = com.replayer.app.data.Watching("k", com.replayer.app.data.Playing(com.replayer.app.catalog.TitleCard(1, 1, com.replayer.app.catalog.MediaType.MOVIE, "T", null, null, null, null, Quality.FHD, false), "nebula://a"),
             com.replayer.app.data.ResumePoint(1, 2), java.time.Instant.EPOCH)

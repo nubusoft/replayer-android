@@ -56,6 +56,12 @@ object SourceInfo {
         return if (language == "es" && american) LATIN_AMERICAN else language
     }
 
+    /** Every language that [text] calls by its full name (standard F168). */
+    fun namedLanguages(text: String): List<String> {
+        val named = text.lowercase().split(Regex("[^\\p{L}]+")).filter { it.length >= 5 }.mapNotNull(LANGUAGES::get).distinct()
+        return if (LATIN_LABEL.containsMatchIn(text)) named.map { if (it == "es") LATIN_AMERICAN else it }.distinct() else named
+    }
+
     fun languages(audio: String, mediainfo: String = ""): List<String> {
         probe(mediainfo)?.audioLanguages?.takeIf { it.isNotEmpty() }?.let { return it }
         return audio.lowercase().split(Regex("[^a-z]+")).mapNotNull { LANGUAGES[it] }.distinct()

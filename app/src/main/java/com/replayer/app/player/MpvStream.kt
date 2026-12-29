@@ -19,7 +19,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * mpv's `replayer://<n>` protocol: mpv reads the video through [ParallelHttpDataSource] over [videoHttpFactory], the same
+ * mpv's `replayer://<n>` protocol: mpv reads the video through [ParallelHttpDataSource] over [videoHttp], the same
  * path as ExoPlayer (parallel ranges, http only for video, timeouts), instead of FFmpeg opening the URL. The native
  * side (native/mpvstream) registers the protocol with `mpv_stream_cb_add_ro` and calls the `cb*` methods below from
  * mpv's threads. `<n>` is an opaque number: the URL never reaches mpv, its properties or its log.
@@ -55,7 +55,7 @@ internal object MpvStream {
 
     /** The `replayer://` URI mpv opens for [link]. */
     fun uriFor(link: ResolvedLink, traffic: Traffic? = null): String =
-        add(Entry(link.url) { videoSource(link, ParallelHttpDataSource.Factory(videoHttpFactory().setTransferListener(traffic))) })
+        add(Entry(link.url) { videoSource(link, videoHttp(parallel = true, traffic)) })
 
     /** The same for a subtitle beside it. */
     fun uriFor(subtitle: BesideSubtitle): String = add(Entry(subtitle.uri.toString()) { subtitle.cleanSource() })
