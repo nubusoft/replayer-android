@@ -185,7 +185,7 @@ class StatesTest {
         for (tab in listOf(R.string.nav_home, R.string.nav_movies)) {
             press(text(tab))
             wait(text(R.string.home_empty))
-            assertEquals(0, rule.onAllNodes(hasText(text(R.string.catalog_add))).fetchSemanticsNodes().size)
+            assertEquals(0, rule.onAllNodes(hasText(text(R.string.addon_add))).fetchSemanticsNodes().size)
         }
     }
 
@@ -1408,11 +1408,11 @@ class StatesTest {
     /** B153 */
     @Test fun `on the first run the focus starts on adding a catalog`() {
         open { CatalogState.Empty }
-        rule.waitUntil(5_000) { focused(text(R.string.catalog_add)) }
+        rule.waitUntil(5_000) { focused(text(R.string.addon_add)) }
         // The other tabs leave it in the bar.
         press(text(R.string.nav_movies))
         settle()
-        assertEquals(false, focused(text(R.string.catalog_add)))
+        assertEquals(false, focused(text(R.string.addon_add)))
     }
 
     /** Plays [card] as Nebula's file [id], whose link is at an address where nothing answers. */

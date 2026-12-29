@@ -36,7 +36,7 @@ You need Android 7.0 or later, and something to watch:
 
 1. Download the APK from [Releases](https://git.nebula.sarl/Hammr7/replayer-android/releases) and install it. The same file works
    on TVs, tablets and phones.
-2. For a catalog, press **Add catalog**. On a TV, *Configure from phone* does it all from a QR code, with no typing on the remote.
+2. For a catalog, press **Add addon** and choose its kind. On a TV, *Configure from phone* does it all from a QR code, with no typing on the remote.
    - *Nebula* takes the HTTPS address of a Kodi addon's site, or of its ZIP. Replayer only reads the catalog's location from
      it and never installs or runs the addon.
    - *Origin* takes an address and an API key.

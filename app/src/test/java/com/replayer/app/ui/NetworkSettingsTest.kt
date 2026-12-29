@@ -290,8 +290,8 @@ class NetworkSettingsTest {
         prefs.catalogNotice = true
         val catalog = com.replayer.app.data.CatalogStore(File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "settings-catalog"), "test", scope)
         val add = mutableStateOf(false)
-        show { CatalogSection(catalog, add) { asked++; says } }
-        press("Add provider"); press("Origin")
+        show { AddonsSection(catalog, add) { asked++; says } }
+        press("Add addon"); press("Origin")
         val label = { id: Int -> ApplicationProvider.getApplicationContext<Context>().getString(id) }
         type(label(com.replayer.app.R.string.provider_url), "https://origin.test")
         type(label(com.replayer.app.R.string.provider_key), "k")
@@ -302,7 +302,7 @@ class NetworkSettingsTest {
         press("Add")
         waitFor("Saved without checking: no clear answer from Origin.")
         assertTrue(secrets.originEnabled)
-        assertTrue("over the button that adds another", rule.onNodeWithText("Saved without checking: no clear answer from Origin.").fetchSemanticsNode().boundsInRoot.top < rule.onNodeWithText("Add provider").fetchSemanticsNode().boundsInRoot.top)
+        assertTrue("over the button that adds another", rule.onNodeWithText("Saved without checking: no clear answer from Origin.").fetchSemanticsNode().boundsInRoot.top < rule.onNodeWithText("Add addon").fetchSemanticsNode().boundsInRoot.top)
         press("Enabled")
         assertEquals("switched off, nobody is asked", listOf(2, false), listOf(asked, secrets.originEnabled))
         says = ServiceCheck.REFUSED
@@ -316,13 +316,43 @@ class NetworkSettingsTest {
         assertTrue(secrets.originEnabled)
     }
 
+    /** B942, B944, B407 */
+    @Test fun `an addon's form asks its kind first, and removing one asks before`() {
+        prefs.catalogNotice = true
+        val catalog = com.replayer.app.data.CatalogStore(File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "settings-addons"), "test", scope)
+        val add = mutableStateOf(false)
+        show { AddonsSection(catalog, add) { ServiceCheck.OK } }
+        fun shown(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().size
+        fun focusOn(text: String) = rule.waitUntil(5_000) { rule.waitForIdle(); rule.onAllNodes(androidx.compose.ui.test.isFocused() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText(text)) or (androidx.compose.ui.test.isFocused() and androidx.compose.ui.test.hasText(text))).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1, shown("No addons yet. Add one below."))
+        press("Add addon")
+        focusOn("Nebula")
+        assertEquals("until a kind is chosen, only Cancel", listOf(0, 0, 1), listOf(shown("Address (https://…)"), shown("Add"), shown("Cancel")))
+        press("Origin")
+        type(ApplicationProvider.getApplicationContext<Context>().getString(com.replayer.app.R.string.provider_url), "https://origin.test")
+        type(ApplicationProvider.getApplicationContext<Context>().getString(com.replayer.app.R.string.provider_key), "k")
+        press("Add")
+        waitFor("Addon added.")
+        focusOn("Enabled")
+        press("Remove")
+        waitFor("Remove “Origin”?")
+        focusOn("Cancel")
+        press("Cancel")
+        assertEquals("https://origin.test", Playback.secrets.originUrl)
+        press("Remove")
+        waitFor("Remove “Origin”?")
+        rule.onAllNodesWithText("Remove").let { it[it.fetchSemanticsNodes().size - 1] }.performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(5_000) { rule.waitForIdle(); Playback.secrets.originUrl.isEmpty() }
+        focusOn("Add addon")
+    }
+
     /** B408, B485d */
     @Test fun `under the catalog's row, when it was last updated`() {
         prefs.catalogBoot = com.replayer.app.nebula.Boot("0123456789abcdef", listOf("https://127.0.0.1:1/"), listOf("https://127.0.0.1:1/k"), "")
         Playback.secrets.setCatalogs("https://origin.test", "k", false, true)
         val catalog = com.replayer.app.data.CatalogStore(File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "settings-updated"), "test", scope)
         val add = mutableStateOf(false)
-        show { CatalogSection(catalog, add) }
+        show { AddonsSection(catalog, add) }
         fun updated() = rule.onAllNodesWithText("Updated", substring = true).fetchSemanticsNodes().flatMap { n -> n.config[SemanticsProperties.Text].map { it.text } }
         assertEquals("nothing before the first", listOf("Updated when the app starts."), updated())
         rule.runOnIdle { prefs.catalogUpdated = java.time.LocalDate.of(2025, 3, 9).atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
@@ -346,7 +376,7 @@ class NetworkSettingsTest {
         fun failed() = catalog.syncing.value == null && catalog.state.value is com.replayer.app.data.CatalogState.Failed
         try {
             val add = mutableStateOf(false)
-            show { CatalogSection(catalog, add) }
+            show { AddonsSection(catalog, add) }
             catalog.reload()
             rule.waitUntil(5_000) { rule.waitForIdle(); catalog.current?.hasNebula == true }
             rule.runOnIdle { catalog.refresh(boot) }

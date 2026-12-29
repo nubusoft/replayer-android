@@ -50,7 +50,7 @@ field, so a TV never needs the remote's keyboard. Code: `remote/RemoteConfigServ
   `cancelExplore` of one to stop exploring, which keeps what it had.
   Each of `networkLibrary` is given with `result` (`{titles, leftOut, day}`, `day` as `YYYY-MM-DD`; or `{reason, message}` if it failed; absent if it was
   never explored), `exploring` (files so far; absent when it isn't being explored) and `unmatched` (names below the folder, 500 at most); they are ignored when sent back.
-- **Catalog providers:** `catalog.importUrl` adds Nebula, `catalog.removeNebula` forgets it; `origin` holds Origin's address
+- **Addons:** `catalog.importUrl` adds Nebula, `catalog.removeNebula` forgets it; `origin` holds Origin's address
   and key (an empty `url` removes it) and both on/off switches (`enabled` for Origin, `nebula`); one switched off is asked for nothing: the page then shows only its switch and its removal, and an update or a `check` of it (or of a Usenet server that is off) is a 400. Adding either needs `catalog.acceptNotice: true` once
   (`catalog.noticeAccepted` says whether it was given), the same notice as in Settings.
 

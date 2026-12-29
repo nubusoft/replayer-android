@@ -293,14 +293,14 @@ private fun NoCatalogYet(loading: String? = null, onAdd: (() -> Unit)? = null, p
     if (prefs.networkLibrary.isNotEmpty() && prefs.networkTitles && !com.replayer.app.data.Playback.secrets.run { originEnabled || nebulaEnabled && prefs.catalogBoot != null }) {
         val seen = com.replayer.app.network.NetworkExplorer.shared?.seen.orEmpty()
         if (seen.isNotEmpty()) LoadingView(countText(R.string.network_library_exploring, seen.values.sum())) else EmptyView(stringResource(R.string.home_empty))
-    } else if (onAdd != null && none) FirstCatalog(onAdd, phone, autofocus)
+    } else if (onAdd != null && none) FirstAddon(onAdd, phone, autofocus)
     else if (!com.replayer.app.data.Playback.secrets.run { originEnabled || nebulaEnabled && prefs.catalogBoot != null }) EmptyView(stringResource(if (isTv()) R.string.catalog_not_configured_tv else R.string.catalog_not_configured))
     else if (loading != null) LoadingView(loading) else LoadingView()
 }
 
-/** A fresh install: straight to the form that adds a catalog or, on TV, to the phone's keyboard. */
+/** A fresh install: straight to the form that adds an addon or, on TV, to the phone's keyboard. */
 @Composable
-private fun FirstCatalog(onAdd: () -> Unit, phone: PhoneConfig?, autofocus: Boolean) {
+private fun FirstAddon(onAdd: () -> Unit, phone: PhoneConfig?, autofocus: Boolean) {
     val first = remember { FocusRequester() }
     if (autofocus) FocusOnce(first, true)
     Column(
@@ -310,7 +310,7 @@ private fun FirstCatalog(onAdd: () -> Unit, phone: PhoneConfig?, autofocus: Bool
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(stringResource(R.string.catalog_none), color = Tokens.textMuted, textAlign = TextAlign.Center)
-        TvButton(onAdd, Modifier.focusRequester(first)) { Text(stringResource(R.string.catalog_add)) }
+        TvButton(onAdd, Modifier.focusRequester(first)) { Text(stringResource(R.string.addon_add)) }
         if (phone != null) TvOutlinedButton(phone.open) { Text(stringResource(R.string.remote_configure)) }
         if (phone?.denied == true) Text(stringResource(R.string.remote_permission), color = Tokens.danger, textAlign = TextAlign.Center)
     }
@@ -368,8 +368,8 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
         }
     }
     // Asked from a screen without a catalog, answered by Settings: opens its form to add one.
-    val addCatalog = remember { mutableStateOf(false) }
-    val onAdd = { addCatalog.value = true; tab = Tab.SETTINGS }
+    val addAddon = remember { mutableStateOf(false) }
+    val onAdd = { addAddon.value = true; tab = Tab.SETTINGS }
     // The same from the Network tab without a server.
     val addServer = remember { mutableStateOf(false) }
     // And from a server's menu there: its form, from which Back returns to the tab (B913).
@@ -464,7 +464,7 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
                     }
                 }
                 Tab.SETTINGS -> {
-                    SettingsScreen(nav, catalog, addCatalog, showCatalog, addServer, editServer, settingsTabs)
+                    SettingsScreen(nav, catalog, addAddon, showCatalog, addServer, editServer, settingsTabs)
                     // After the screen's own, to come before them.
                     BackHandler(enabled = shown && tab == Tab.SETTINGS && fromNetwork) {
                         tab = Tab.NETWORK

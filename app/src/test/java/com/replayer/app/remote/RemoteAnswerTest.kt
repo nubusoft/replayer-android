@@ -130,7 +130,7 @@ class RemoteAnswerTest {
             """{"app": 1}""" to "app debe ser un objeto",
             """{"app": {"diskLimit": 1}}""" to "Campo no válido: app.diskLimit",
             """{"check": {"service": "TMDB"}}""" to "No hay ninguna clave guardada",
-            """{"catalog": {"refresh": true}}""" to "Añade primero el proveedor",
+            """{"catalog": {"refresh": true}}""" to "Añade primero el addon",
             """{"catalog": {"importUrl": "https://a.test/a.zip"}}""" to "Acepta primero el aviso del catálogo",
             """{"catalog": {"importUrl": "http://a.test/a.zip", "acceptNotice": true}}""" to "No se ha podido importar Nebula",
             """{"usenet": [{}]}""" to "Cuenta Usenet no válida. Introduce la contraseña para datos nuevos o modificados.",

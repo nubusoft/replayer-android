@@ -72,13 +72,9 @@ import com.replayer.app.data.ServiceChecks
 import com.replayer.app.data.decimal
 import com.replayer.app.data.mustBeAsked
 import com.replayer.app.data.sameLogin
-import com.replayer.app.data.dayText
 import com.replayer.app.debrid.Debrid
 import com.replayer.app.usenet.ServerRole
-import com.replayer.app.origin.Origin
 import com.replayer.app.usenet.UsenetAccount
-import com.replayer.app.nebula.ConfigImporter
-import com.replayer.app.nebula.importFailed
 import com.replayer.app.player.Ahead
 import com.replayer.app.player.AudioDecoding
 import com.replayer.app.player.Chime
@@ -99,14 +95,14 @@ private class SettingsPage(val title: String, val content: @Composable () -> Uni
  * cards). Tablet and TV: tabs across the top, the cards from the rail to the right margin.
  */
 @Composable
-fun SettingsScreen(nav: Navigator, catalog: com.replayer.app.data.CatalogStore, addCatalog: MutableState<Boolean>, showCatalog: MutableState<Boolean>, addServer: MutableState<Boolean>, editServer: MutableState<String?>, tabs: FocusRequester) {
+fun SettingsScreen(nav: Navigator, catalog: com.replayer.app.data.CatalogStore, addAddon: MutableState<Boolean>, showCatalog: MutableState<Boolean>, addServer: MutableState<Boolean>, editServer: MutableState<String?>, tabs: FocusRequester) {
     val tv = isTv()
     val phone = isPhone()
     val bottom = if (phone) (if (isPhoneSideways()) 0.dp else Specs.NavBar.bottomHeight) + Tokens.s1 + LocalNavInset.current else Tokens.s1
     val pages = buildList {
         // On TV, typing the other fields with a remote is painful: offer the phone shortcut before anything else.
         if (tv) add(SettingsPage(stringResource(R.string.remote_configure)) { RemoteConfigSection() })
-        add(SettingsPage(stringResource(R.string.catalog)) { TrvlSection(); CatalogSection(catalog, addCatalog) })
+        add(SettingsPage(stringResource(R.string.addons)) { TrvlSection(); AddonsSection(catalog, addAddon) })
         add(SettingsPage(stringResource(R.string.content_providers)) {
             Debrid.entries.forEach { DebridSection(it) }
             UsenetSection()
@@ -123,7 +119,7 @@ fun SettingsScreen(nav: Navigator, catalog: com.replayer.app.data.CatalogStore, 
         add(SettingsPage(stringResource(R.string.settings_about)) { AboutSection() })
     }
     val shown = remember { mutableStateOf<Int?>(null) }
-    if (addCatalog.value || showCatalog.value) LaunchedEffect(Unit) { shown.value = if (tv) 1 else 0; showCatalog.value = false } // the catalog's place in the list above
+    if (addAddon.value || showCatalog.value) LaunchedEffect(Unit) { shown.value = if (tv) 1 else 0; showCatalog.value = false } // the addons' place in the list above
     if (addServer.value || editServer.value != null) LaunchedEffect(Unit) { shown.value = if (tv) 2 else 1 } // the content providers', after it
     if (phone) PagedSettings(pages, bottom, shown) else TabbedSettings(pages, bottom, shown, tabs)
 }
@@ -260,14 +256,19 @@ internal fun SettingList(content: @Composable () -> Unit) = Column(verticalArran
 
 /**
  * A setting: the label (and its help) on the left, the control on the right; under it, across the box, when the width is short or
- * the control in one line would leave the label less than [Specs.Settings.NAME_SHARE] of it (standard B404, B485c).
+ * the control in one line would leave the label less than [Specs.Settings.NAME_SHARE] of it (standard B404, B485c). [picture] goes
+ * before the label, and [more] under its help, in two lines at most.
  */
 @Composable
-internal fun SettingRow(label: String, help: String? = null, control: @Composable () -> Unit) {
+internal fun SettingRow(label: String, help: String? = null, picture: (@Composable () -> Unit)? = null, more: String? = null, control: @Composable () -> Unit) {
     androidx.compose.ui.layout.Layout({
-        Column {
-            Text(label, style = MaterialTheme.typography.titleMedium)
-            if (help != null) Text(help, style = MaterialTheme.typography.bodySmall, color = Tokens.textSecondary)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.s2)) {
+            picture?.invoke()
+            Column {
+                Text(label, style = MaterialTheme.typography.titleMedium)
+                if (help != null) Text(help, style = MaterialTheme.typography.bodySmall, color = Tokens.textSecondary)
+                if (more != null) Text(more, style = MaterialTheme.typography.bodySmall, color = Tokens.textSecondary, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
         }
         Box { control() }
     }, Modifier.fillMaxWidth()) { (text, controls), room ->
@@ -467,256 +468,6 @@ fun rememberLocalNetwork(): ((granted: Boolean) -> Unit) -> Unit {
     }
 }
 
-/** The catalogs a provider can bring; the app shows all the enabled ones as one. */
-private enum class ProviderType(val label: String) { NEBULA("Nebula"), ORIGIN("Origin") }
-
-/** The catalog providers added so far, each a row of chips, and a button that opens the form to add one. */
-@Composable
-internal fun CatalogSection(
-    catalog: com.replayer.app.data.CatalogStore, addCatalog: MutableState<Boolean>, askOrigin: (Origin) -> ServiceCheck = ServiceChecks::origin,
-) {
-    val busy = catalog.syncing.value != null
-    val secrets = Playback.secrets
-    val prefs = LocalPrefs.current
-    @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
-    val context = LocalContext.current
-    val boot = prefs.catalogBoot
-    val originUrl = secrets.originUrl
-    val originCheck = rememberServiceCheck(ProviderType.ORIGIN.label)
-    var adding by remember { mutableStateOf(false) }
-    if (addCatalog.value) LaunchedEffect(Unit) { adding = true; addCatalog.value = false }
-    // An update asked for here: why it failed brings itself into view.
-    var askedHere by remember { mutableStateOf(false) }
-    // What was said of the one just added, under its row.
-    var message by remember { mutableStateOf<String?>(null) }
-    var about by remember { mutableStateOf(ProviderType.NEBULA) }
-    var failed by remember { mutableStateOf(false) }
-    val said: @Composable (ProviderType) -> Unit = { type ->
-        if (about == type) message?.let { Text(it, Modifier.showItself(it), color = if (failed) MaterialTheme.colorScheme.error else Tokens.textSecondary) }
-    }
-    // What had the focus goes away when a row is removed or the form closes: it moves to the button, not to nowhere.
-    val add = remember { FocusRequester() }
-    var focusAdd by remember { mutableStateOf(false) }
-    SettingsSection(stringResource(R.string.catalog), stringResource(R.string.catalog_help)) {
-        if (boot == null && originUrl.isEmpty() && prefs.networkLibrary.isEmpty()) Text(stringResource(R.string.provider_none), color = Tokens.textSecondary)
-        if (boot != null) SettingRow(ProviderType.NEBULA.label, stringResource(R.string.provider_nebula_stored)) {
-            Chips {
-                SelectChip(stringResource(R.string.provider_enabled), secrets.nebulaEnabled, {
-                    val on = !secrets.nebulaEnabled
-                    message = null
-                    secrets.setCatalogs(originUrl, "", secrets.originEnabled, on)
-                    catalog.reload { prefs.catalogBoot.takeIf { on } }
-                })
-                // One that is off is asked for nothing (F7): only its switch and its removal.
-                if (secrets.nebulaEnabled) ActionChip(stringResource(if (busy) R.string.catalog_updating else R.string.catalog_update), {
-                    if (!busy) {
-                        message = null
-                        askedHere = true
-                        catalog.refresh(boot, byHand = true)
-                    }
-                })
-                ActionChip(stringResource(R.string.remove), {
-                    if (!busy) {
-                        message = null
-                        ConfigImporter.remove(prefs)
-                        catalog.reload()
-                        focusAdd = true
-                    }
-                })
-            }
-        }
-        // Origin has none: it is asked each time, nothing of it is kept to be brought up to date.
-        if (boot != null && prefs.catalogUpdated > 0) {
-            val day = dayText(context, prefs.catalogUpdated)
-            Text(prefs.catalogTitles?.let { stringResource(R.string.catalog_updated_titles, day, countText(R.string.collection_titles, it)) } ?: stringResource(R.string.catalog_updated_on, day), color = Tokens.textSecondary)
-        }
-        catalog.failure.value?.takeIf { it.boot == boot }?.let {
-            Text(
-                stringResource(syncErrorText(it.error, it.online)), if (askedHere && it.byHand) Modifier.showItself(it) else Modifier,
-                color = if (it.byHand) MaterialTheme.colorScheme.error else Tokens.textSecondary,
-            )
-        }
-        if (boot != null) said(ProviderType.NEBULA)
-        if (originUrl.isNotEmpty()) SettingRow(ProviderType.ORIGIN.label, originUrl.removePrefix("https://")) {
-            Chips {
-                SelectChip(stringResource(R.string.provider_enabled), secrets.originEnabled, {
-                    if (secrets.validCatalogs(originUrl, "", !secrets.originEnabled)) {
-                        secrets.setCatalogs(originUrl, "", !secrets.originEnabled, secrets.nebulaEnabled)
-                        catalog.reload()
-                        originCheck.clear()
-                        message = null
-                        // Saved while off, nobody had asked about it (B408).
-                        if (secrets.originEnabled) originCheck.run({ secrets.savedOrigin()?.let(askOrigin) ?: ServiceCheck.REFUSED }, saving = true, stored = true) {
-                            if (it == ServiceCheck.REFUSED && secrets.originEnabled && secrets.originUrl == originUrl) {
-                                secrets.setCatalogs(originUrl, "", false, secrets.nebulaEnabled)
-                                catalog.reload()
-                            }
-                        }
-                    }
-                })
-                if (secrets.originEnabled) ActionChip(stringResource(R.string.service_check), {
-                    message = null
-                    originCheck.run({ secrets.origin()?.let(askOrigin) ?: ServiceCheck.REFUSED })
-                })
-                ActionChip(stringResource(R.string.remove), {
-                    secrets.setCatalogs("", "", false, secrets.nebulaEnabled)
-                    catalog.reload()
-                    originCheck.clear()
-                    message = null
-                    focusAdd = true
-                })
-            }
-        }
-        originCheck.Line()
-        if (originUrl.isNotEmpty()) said(ProviderType.ORIGIN)
-        if (prefs.networkLibrary.isNotEmpty()) SettingRow(stringResource(R.string.provider_network)) {
-            Chips {
-                SelectChip(stringResource(R.string.provider_enabled), prefs.networkTitles, {
-                    prefs.networkTitles = !prefs.networkTitles
-                    catalog.reload()
-                })
-            }
-        }
-        if (boot != null && secrets.nebulaEnabled) SettingRow(stringResource(R.string.catalog_background), stringResource(if (isTv()) R.string.catalog_background_help_tv else R.string.catalog_background_help)) {
-            Chips {
-                SelectChip(stringResource(R.string.catalog_background_on), prefs.backgroundSync, {
-                    prefs.backgroundSync = !prefs.backgroundSync
-                    com.replayer.app.work.CatalogWork.apply(context, prefs.backgroundSync)
-                })
-            }
-        }
-        if (adding) {
-            AddProviderForm(catalog, askOrigin) { type, text, error ->
-                adding = false
-                // What was said of the one it may have replaced.
-                if (text != null) originCheck.clear()
-                message = text
-                about = type
-                failed = error
-                focusAdd = true
-            }
-        } else {
-            TvOutlinedButton(onClick = { adding = true; message = null }, modifier = Modifier.focusRequester(add)) {
-                Text(stringResource(R.string.provider_add))
-            }
-            if (focusAdd) LaunchedEffect(Unit) {
-                runCatching { add.requestFocus() }
-                focusAdd = false
-            }
-        }
-    }
-}
-
-/**
- * One form for every type of provider: its address, and a write-only key where the type has one. [onClose] gets its type and what to
- * say once it is added (and whether that is a problem), or null if cancelled; a refused address stays here to be fixed.
- */
-@Composable
-private fun AddProviderForm(catalog: com.replayer.app.data.CatalogStore, askOrigin: (Origin) -> ServiceCheck, onClose: (ProviderType, String?, Boolean) -> Unit) {
-    val syncing = catalog.syncing.value != null
-    val secrets = Playback.secrets
-    val prefs = LocalPrefs.current
-    val scope = rememberCoroutineScope()
-    val doneText = stringResource(R.string.provider_added)
-    val syncFailedText = stringResource(R.string.provider_added_sync_failed)
-    val failedTemplate = stringResource(R.string.provider_add_failed)
-    val resources = LocalResources.current
-    var type by remember { mutableStateOf(ProviderType.NEBULA) }
-    var url by remember { mutableStateOf("") }
-    var key by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val base = url.trim().trimEnd('/')
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-
-    fun addNebula() = scope.launch {
-        busy = true
-        error = null
-        try {
-            val imported = withContext(Dispatchers.IO) { ConfigImporter.download(url) }
-            ConfigImporter.install(imported, prefs)
-            val synced = catalog.refresh(imported.boot, byHand = true).await()
-            onClose(ProviderType.NEBULA, if (synced) doneText else syncFailedText, !synced)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = String.format(failedTemplate, importFailed(e, resources::getString))
-        } finally {
-            busy = false
-        }
-    }
-
-    /** Only a refusal stops it: without a clear answer it is added, and said not to be confirmed (F16). */
-    fun addOrigin(url: String, key: String) = scope.launch {
-        busy = true
-        error = null
-        try {
-            val answer = withContext(Dispatchers.IO) { (if (key.isEmpty()) secrets.savedOrigin() else Origin(url, key))?.let(askOrigin) ?: ServiceCheck.REFUSED }
-            if (answer == ServiceCheck.REFUSED) {
-                error = String.format(failedTemplate, resources.getString(R.string.service_refused, ProviderType.ORIGIN.label))
-            } else {
-                secrets.setCatalogs(url, key, true, secrets.nebulaEnabled)
-                catalog.reload()
-                val confirmed = answer == ServiceCheck.OK
-                onClose(ProviderType.ORIGIN, if (confirmed) doneText else resources.getString(R.string.service_unknown_saved, ProviderType.ORIGIN.label), !confirmed)
-            }
-        } finally {
-            busy = false
-        }
-    }
-
-    fun add() {
-        when (type) {
-            ProviderType.NEBULA -> addNebula()
-            ProviderType.ORIGIN -> addOrigin(base, key.trim())
-        }
-    }
-    var notice by remember { mutableStateOf(false) }
-    if (notice) CatalogNotice(onAccept = { notice = false; prefs.catalogNotice = true; add() }, onDismiss = { notice = false })
-
-    SettingRow(stringResource(R.string.provider_add), stringResource(R.string.provider_add_help)) {
-        Chips {
-            ProviderType.entries.forEach { t ->
-                SelectChip(t.label, type == t, { if (!busy) { type = t; error = null } }, if (t == ProviderType.NEBULA) Modifier.focusRequester(first) else Modifier)
-            }
-        }
-    }
-    TextInput(url, { url = it; error = null }, stringResource(R.string.provider_url), Modifier.fillMaxWidth().showItself(below = Specs.Settings.formInSight),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
-    if (type == ProviderType.ORIGIN) TextInput(
-        key, { key = it }, stringResource(R.string.provider_key), Modifier.fillMaxWidth(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation(),
-    )
-    val canAdd = when (type) {
-        ProviderType.NEBULA -> !busy && !syncing && url.isNotBlank()
-        ProviderType.ORIGIN -> !busy && secrets.validCatalogs(base, key.trim(), true)
-    }
-    val confirm = remember { FocusRequester() }
-    // Down from a field as wide as the card would land on Cancel, the button nearest to its middle.
-    Box(Modifier.focusProperties { onEnter = { if (canAdd) confirm.requestFocus() } }.focusGroup()) { Chips {
-        TvButton(
-            onClick = { if (prefs.catalogNotice) add() else notice = true },
-            modifier = Modifier.focusRequester(confirm),
-            enabled = canAdd,
-        ) { Text(stringResource(if (busy) R.string.provider_adding else R.string.provider_add_confirm)) }
-        TvOutlinedButton(onClick = { onClose(type, null, false) }, enabled = !busy) { Text(stringResource(R.string.cancel)) }
-    } }
-    error?.let { Text(it, Modifier.showItself(it), color = MaterialTheme.colorScheme.error) }
-}
-
-/** Before the first catalog is added, once: whose they are and what may be watched. The phone page asks the same. */
-@Composable
-private fun CatalogNotice(onAccept: () -> Unit, onDismiss: () -> Unit) {
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
-    AskDialog(
-        onDismiss, stringResource(R.string.catalog_notice_title),
-        confirm = { TvTextButton(onAccept, Modifier.focusRequester(first)) { Text(stringResource(R.string.catalog_notice_accept)) } },
-        dismiss = { TvTextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
-    ) { Text(stringResource(R.string.catalog_notice)) }
-}
-
 /**
  * How the app looks and sounds, but for its theme (standard B485c): the language, the size of the text, a TV's opening sound, and the
  * interface for the TV boxes (or tablets) that [isTv] takes for something else.
@@ -846,7 +597,7 @@ private fun KeySection(
 }
 
 /** Asks a service in the background and says what it answered; one question at a time. */
-private class ServiceCheckState(private val name: String, private val scope: kotlinx.coroutines.CoroutineScope) {
+internal class ServiceCheckState(private val name: String, private val scope: kotlinx.coroutines.CoroutineScope) {
     private var job: kotlinx.coroutines.Job? by mutableStateOf(null)
     private var result by mutableStateOf<ServiceCheck?>(null)
     private var saving = false
@@ -892,7 +643,7 @@ private class ServiceCheckState(private val name: String, private val scope: kot
 }
 
 @Composable
-private fun rememberServiceCheck(name: String): ServiceCheckState {
+internal fun rememberServiceCheck(name: String): ServiceCheckState {
     val scope = rememberCoroutineScope()
     return remember(name) { ServiceCheckState(name, scope) }
 }

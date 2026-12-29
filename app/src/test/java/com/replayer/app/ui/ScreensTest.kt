@@ -114,12 +114,12 @@ class ScreensTest(private val theme: String, private val device: String) {
             press(context.getString(tab))
             intoPage(context.getString(tab), "UUDUUU")
         }
-        for (page in listOf(R.string.catalog, R.string.content_providers, R.string.tmdb, R.string.interface_title, R.string.playback, R.string.subtitles, R.string.storage, R.string.settings_about)) {
+        for (page in listOf(R.string.addons, R.string.content_providers, R.string.tmdb, R.string.interface_title, R.string.playback, R.string.subtitles, R.string.storage, R.string.settings_about)) {
             val name = "Settings, " + context.getString(page)
             press(context.getString(R.string.nav_settings))
             press(context.getString(page))
             check(name)
-            if (page == R.string.catalog) context.getString(if (tv) R.string.catalog_background_help_tv else R.string.catalog_background_help).let { help ->
+            if (page == R.string.addons) context.getString(if (tv) R.string.catalog_background_help_tv else R.string.catalog_background_help).let { help ->
                 if (nodes().none { n -> help in n.text() }) faults += "$name doesn't say: $help"
             }
             if (page == R.string.storage) runCatching { rule.waitUntil(5_000) { nodes().any { n -> "0 KB" in n.text() } } }.onFailure { faults += "$name doesn't say how much is used" }

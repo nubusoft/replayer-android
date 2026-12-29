@@ -184,8 +184,9 @@ internal fun RemoveServerDialog(server: NetworkServer, onCancel: () -> Unit, onR
         onRemoved()
     }
 
+/** Before something of a list in Settings goes, on Cancel (standard B501). */
 @Composable
-private fun RemoveDialog(title: String, body: String, onCancel: () -> Unit, onRemove: () -> Unit) {
+internal fun RemoveDialog(title: String, body: String, onCancel: () -> Unit, onRemove: () -> Unit) {
     val no = remember { FocusRequester() }
     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { no.requestFocus() } }
     AskDialog(

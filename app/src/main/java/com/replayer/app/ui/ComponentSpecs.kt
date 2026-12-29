@@ -258,6 +258,8 @@ object Specs {
         const val NAME_SHARE = 1f / 3
         /** How much of a form below its first field is brought into sight when it opens. */
         val formInSight = 160.dp
+        /** An addon's logo, or the icon in its place. */
+        val addonLogo = 40.dp
     }
 
     /** A theme in Settings, drawn in its own colours. */

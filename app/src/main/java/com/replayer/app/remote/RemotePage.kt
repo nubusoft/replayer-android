@@ -188,7 +188,9 @@ object RemotePage {
           };
           return e;
         };
-        let poll = null, last = null, providerType = 'nebula';
+        let poll = null, last = null;
+        // The form that adds an addon: null while it is closed, and empty until its kind is chosen.
+        let addonForm = null;
         // A folder's place is written as in an address, with %, : and / of its names as %XX.
         const shownPath = path => path.split('/').map(p => { try { return decodeURIComponent(p); } catch (_) { return p; } }).join(' / ');
         const typedPath = text => text.trim().split('/').filter(p => p).map(p => p.replace(/%/g, '%25').replace(/:/g, '%3A')).join('/');
@@ -263,8 +265,7 @@ object RemotePage {
           const again = () => { poll = setTimeout(() => api('GET').then(d => showSync(d.catalog)).catch(again), 3000); };
           if (catalog.syncing) again();
           const adding = document.getElementById('add-provider');
-          if (!adding) return; // another section is open
-          adding.disabled = catalog.syncing;
+          if (adding) adding.disabled = catalog.syncing && addonForm === 'nebula';
           // Only there once a Nebula provider is, and the update only while it is on.
           const refresh = document.getElementById('refresh'), remove = document.getElementById('remove-nebula');
           if (remove) remove.disabled = catalog.syncing;
@@ -291,46 +292,65 @@ object RemotePage {
 
           const rb = doc.origin;
           const catalogs = change => save({origin: {url: rb.url, enabled: rb.enabled, nebula: rb.nebula, ...change}});
-          const none = !doc.catalog.nebula && !rb.url;
-          put(${js(R.string.catalog)}, card(${js(R.string.catalog)}, ${js(R.string.catalog_help)},
-            none ? el('p', {}, ${js(R.string.provider_none)}) : '',
+          // What is asked before any of them goes, whatever its kind.
+          const remove = (name, id, onremove) => el('button', {id, className: 'secondary', onclick: () =>
+            question(fill(${js(R.string.network_remove_title)}, name), el('p', {}, ${js(R.string.addon_remove_body)}), ${js(R.string.remove)}, onremove)}, ${js(R.string.remove)});
+          put(${js(R.string.addons)}, card(${js(R.string.addons)}, ${js(R.string.addon_help)},
+            !doc.catalog.nebula && !rb.url ? el('p', {}, ${js(R.string.addon_none)}) : '',
             ...(doc.catalog.nebula ? [
               el('label', {}, 'Nebula'),
               check(${js(R.string.provider_enabled)}, rb.nebula, v => catalogs({nebula: v})),
               // One that is off is asked for nothing: only its switch and its removal.
               rb.nebula ? el('button', {id: 'refresh', onclick: () => save({catalog: {refresh: true}})}) : '',
-              el('button', {id: 'remove-nebula', className: 'secondary', onclick: () => save({catalog: {removeNebula: true}})}, ${js(R.string.remove)}),
+              remove('Nebula', 'remove-nebula', () => save({catalog: {removeNebula: true}})),
               el('p', {id: 'catalog-updated', className: 'hint'}),
               el('p', {id: 'sync-error'}),
             ] : []),
             ...(rb.url ? [
-              el('label', {}, 'Origin · ' + rb.url),
+              el('label', {}, 'Origin · ' + rb.url.replace('https://', '')),
               check(${js(R.string.provider_enabled)}, rb.enabled, v => catalogs({enabled: v})),
               rb.enabled ? checkButton({service: 'ORIGIN'}) : '',
-              el('button', {className: 'secondary', onclick: () => catalogs({url: '', enabled: false})}, ${js(R.string.remove)}),
+              remove('Origin', 'remove-origin', () => catalogs({url: '', enabled: false})),
             ] : []),
             ...(doc.catalog.nebula && rb.nebula ? [
               ...about(${js(R.string.catalog_background)}, ${js(if (isTv(words)) R.string.catalog_background_help_tv else R.string.catalog_background_help)}),
               check(${js(R.string.catalog_background_on)}, doc.catalog.backgroundSync, v => save({catalog: {backgroundSync: v}})),
             ] : []),
+            ...(addonForm === null ? [el('button', {id: 'add-addon', className: 'secondary', onclick: () => { addonForm = ''; render(last); }}, ${js(R.string.addon_add)})] : addAddon()),
           ));
 
-          const prUrl = input('prUrl', '', {placeholder: 'https://…', inputMode: 'url'});
-          const prKey = input('prKey', '', {type: 'password', autocomplete: 'new-password', placeholder: ${js(R.string.debrid_key)}});
-          const nebula = providerType === 'nebula';
-          put(${js(R.string.catalog)}, card(${js(R.string.provider_add)}, ${js(R.string.provider_add_help)},
-            el('label', {}, ${js(R.string.phone_type)}),
-            select([['nebula', 'Nebula'], ['origin', 'Origin']], providerType, v => { providerType = v; render(last); }),
-            el('label', {}, ${js(R.string.provider_url)}), prUrl,
-            ...(nebula ? [] : [el('label', {}, ${js(R.string.provider_key)}), prKey]),
-            el('button', {id: 'add-provider', onclick: () => {
-              if (!prUrl.value.trim()) return;
-              // Asked once, as on the TV, which refuses to add a catalog without it.
-              if (!last.catalog.noticeAccepted && !confirm(NOTICE)) return;
-              if (nebula) save({catalog: {importUrl: prUrl.value, acceptNotice: true}}, ['prUrl'], ${js(R.string.provider_adding)});
-              else save({origin: {url: prUrl.value, key: prKey.value.trim(), enabled: true, nebula: rb.nebula}, catalog: {acceptNotice: true}}, ['prUrl', 'prKey']);
-            }}, ${js(R.string.provider_add)}),
-          ));
+          // It asks the kind first, and then what that kind needs.
+          function addAddon() {
+            const kinds = {nebula: 'Nebula', origin: 'Origin'};
+            const url = input('addonUrl', '', {placeholder: 'https://…', inputMode: 'url', autocapitalize: 'none'});
+            const key = input('addonKey', '', {type: 'password', autocomplete: 'new-password', placeholder: ${js(R.string.debrid_key)}});
+            const close = () => { addonForm = null; delete drafts.addonUrl; delete drafts.addonKey; render(last); };
+            const send = {
+              nebula: () => [{catalog: {importUrl: url.value, acceptNotice: true}}, ${js(R.string.provider_adding)}],
+              origin: () => [{origin: {url: url.value, key: key.value.trim(), enabled: true, nebula: rb.nebula}, catalog: {acceptNotice: true}}],
+            };
+            return [
+              el('label', {}, ${js(R.string.phone_type)}),
+              el('div', {className: 'order'}, ...Object.entries(kinds).map(([kind, name]) =>
+                el('button', {id: 'kind-' + kind, className: addonForm === kind ? '' : 'secondary', ariaPressed: String(addonForm === kind), onclick: () => {
+                  if (addonForm === kind) return;
+                  addonForm = kind; delete drafts.addonUrl; delete drafts.addonKey; render(last);
+                }}, name))),
+              ...(addonForm ? [
+                (addonForm === 'nebula' ? doc.catalog.nebula : rb.url) ? el('p', {className: 'hint'}, ${js(R.string.provider_add_help)}) : '',
+                el('label', {htmlFor: 'addonUrl'}, ${js(R.string.provider_url)}), url,
+                ...(addonForm === 'origin' ? [el('label', {htmlFor: 'addonKey'}, ${js(R.string.provider_key)}), key] : []),
+                el('button', {id: 'add-provider', onclick: () => {
+                  if (!url.value.trim()) return;
+                  // Asked once, as on the TV, which refuses to add one without it.
+                  if (!last.catalog.noticeAccepted && !confirm(NOTICE)) return;
+                  const [what, busy] = send[addonForm]();
+                  save(what, ['addonUrl', 'addonKey'], busy, () => { addonForm = null; });
+                }}, ${js(R.string.provider_add_confirm)}),
+              ] : []),
+              el('button', {className: 'secondary', onclick: close}, ${js(R.string.cancel)}),
+            ];
+          }
 
           put(${js(R.string.content_providers)}, card(${js(R.string.content_providers)}, '', ...doc.debrid.flatMap(d => {
             const id = 'debrid-' + d.id;
@@ -628,13 +648,14 @@ object RemotePage {
         }
 
         // fields: the text boxes this saves. What is typed in them meanwhile is newer, so it stays.
-        function save(partial, fields = [], busyText) {
+        function save(partial, fields = [], busyText, onsaved) {
           const status = document.getElementById('status');
           status.className = 'saved';
           status.textContent = busyText || '';
           const sent = fields.map(id => [id, drafts[id]]);
           api('POST', partial).then(doc => {
             sent.forEach(([id, value]) => { if (drafts[id] === value) delete drafts[id]; });
+            if (onsaved) onsaved();
             const checked = doc.checked || [];
             status.className = checked.every(c => c.result === 'OK') ? 'saved' : 'error';
             if (partial.language) { location.reload(); return; }

@@ -561,11 +561,11 @@ showing as a box.
 
 ## Settings
 
-Without any provider, the screens that need a catalog show "Add catalog" (Settings → Catalog with its form open) and, on
-TV, "Configure from phone" (`FirstCatalog`). The first provider ever added asks to accept a notice that catalogs are third
+Without any provider, the screens that need a catalog show "Add addon" (Settings → Addons with its form open) and, on
+TV, "Configure from phone" (`FirstAddon`). The first provider ever added asks to accept a notice that catalogs are third
 parties' (`CatalogNotice`, `UserPrefs.catalogNotice`).
 
-One titled section per topic (Interface: the language, the text size, a TV's opening sound and the interface mode as rows of one block, then the themes; Playback, Subtitles, Catalog (a row per provider with chips only, never chips mixed with buttons; "Add provider" opens one form with a type, its address, and a key if the type has one; a new type goes there, never in its own section), one per debrid account (all on the "Content providers" tab, also a new service's),
+One titled section per topic (Interface: the language, the text size, a TV's opening sound and the interface mode as rows of one block, then the themes; Playback, Subtitles, Addons (`AddonSettings.kt`, standard B940 to B945: a row per addon with chips only, never chips mixed with buttons; "Add addon" opens one form, which asks the kind first and then only what that kind needs; a new kind goes there, never in its own section; removing any asks first), one per debrid account (all on the "Content providers" tab, also a new service's),
 then the version line), each a title and help above a hairline card (`SettingsSection`) whose rows are
 `SettingRow`: label and help left, control right (`Chips` of `SelectChip`, a button), stacked when the row is narrower
 than 560 dp or the control in one line would leave the name less than a third of it. What a check or a save answered goes under the row or
