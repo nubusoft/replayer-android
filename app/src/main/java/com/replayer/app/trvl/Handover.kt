@@ -54,7 +54,7 @@ class Handed internal constructor(val holds: Holding, val missing: Set<Part>, in
 }
 
 /** Why nothing can be taken (standard F147). */
-enum class Why { ABSENT, NEWER, UNREADABLE, SPACE }
+enum class Why { ABSENT, NEWER, UNREADABLE, SPACE, DOWNLOAD, DECLINED }
 
 /** Nothing can be taken. [what] it was, for the log: never a value, nor an error's own text, which may quote one. */
 class HandoverRefused(val why: Why, val what: String) : Exception("$why: $what")
@@ -73,9 +73,30 @@ class Handover(private val context: Context) {
 
     fun installed() = context.packageManager.run { checkSignatures(context.packageName, trvl) != PackageManager.SIGNATURE_UNKNOWN_PACKAGE }
 
-    /** trvl itself: its package, signed with Replayer's own certificate, and the provider is its own (F144). */
-    private fun genuine() = context.packageManager.checkSignatures(context.packageName, trvl) == PackageManager.SIGNATURE_MATCH &&
-        @Suppress("DEPRECATION") context.packageManager.resolveContentProvider(authority, 0)?.packageName == trvl
+    /** trvl itself: its package, signed with Replayer's own certificate. */
+    fun genuine() = context.packageManager.checkSignatures(context.packageName, trvl) == PackageManager.SIGNATURE_MATCH
+
+    /** Whether it hands its data over, which only the last trvl does (F150), with a provider that is its own (F144). */
+    @Suppress("DEPRECATION")
+    fun provides() = genuine() && context.packageManager.resolveContentProvider(authority, 0)?.packageName == trvl
+
+    /** Once, on Replayer's first start: whether to offer to bring trvl's data, because it is there and Replayer has none (F150). */
+    fun offers(): Boolean {
+        val stored = prefs(OFFER)
+        if (stored.contains(OFFER)) return false
+        stored.edit { putBoolean(OFFER, true) }
+        return genuine() && !own().any
+    }
+
+    /** Tells trvl that its data is in place here, so that it only offers to open Replayer (F149). If it can't be told, nothing changes here. Blocking. */
+    fun tell() {
+        if (!provides()) return
+        try {
+            context.contentResolver.call("content://$authority".toUri(), "taken", null, null)
+        } catch (_: Exception) {
+            Log.w("replayer.handover", "trvl couldn't be told")
+        }
+    }
 
     /** What Replayer has now. */
     fun own(): Holding {
@@ -94,7 +115,7 @@ class Handover(private val context: Context) {
 
     /** Everything trvl has, checked. Nothing of Replayer's changes. Blocking. Throws [HandoverRefused]. */
     fun read(): Handed {
-        if (!genuine()) throw HandoverRefused(Why.ABSENT, trvl)
+        if (!provides()) throw HandoverRefused(Why.ABSENT, trvl)
         val manifest = json("manifest.json", SMALL)
         val format = manifest.opt("format") as? Int ?: throw HandoverRefused(Why.UNREADABLE, "manifest.json")
         if (format != FORMAT) throw HandoverRefused(Why.NEWER, "format $format")
@@ -254,6 +275,7 @@ class Handover(private val context: Context) {
         const val MAX_THEMES = 100
         const val RESULT = "handover"
         const val MISSING = "missing"
+        const val OFFER = "handover_offer"
         const val STAGED = "handover.json"
         val THEME = Regex("""imported-[0-9a-f-]{36}\.tokens\.json""")
         val NOT_TAKEN = setOf("update_found", "update_declined", "update_reopen", "catalog_updated", "catalog_titles", "catalog_failure")

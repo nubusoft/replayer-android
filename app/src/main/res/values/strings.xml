@@ -652,4 +652,8 @@
     <string name="import_why_newer">Update Replayer first.</string>
     <string name="import_why_unreadable">trvl\'s data couldn\'t be read.</string>
     <string name="import_why_space">The device is out of space.</string>
+    <string name="import_needs_update">To bring your data, trvl has to be updated one last time. Android will ask you.</string>
+    <string name="import_update">Update trvl and bring my data</string>
+    <string name="import_why_download">The download failed. Check the connection and try again.</string>
+    <string name="import_why_declined">trvl\'s update wasn\'t accepted, or Android doesn\'t allow it.</string>
 </resources>

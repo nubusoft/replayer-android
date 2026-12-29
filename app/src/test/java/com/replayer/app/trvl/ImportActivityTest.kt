@@ -21,6 +21,8 @@ import com.replayer.app.data.Secrets
 import com.replayer.app.data.TestKeyStore
 import com.replayer.app.debrid.Debrid
 import com.replayer.app.trvl.FakeTrvl.Companion.released
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -34,7 +36,12 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** F147 to F149, as they are seen. */
+private class StubTrvl(context: Context, private val body: suspend ((Float) -> Unit) -> Unit) : LastTrvl(context) {
+    override suspend fun install(progress: (Float) -> Unit) = body(progress)
+}
+
+/** F147 to F150, as they are seen. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [36], qualifiers = "en-rUS-w960dp-h540dp-land-television-xhdpi-notouch")
 class ImportActivityTest {
@@ -43,6 +50,7 @@ class ImportActivityTest {
     private val handover = Handover(context)
     private val trvl = FakeTrvl(context).released()
     private val restart = ImportActivity.restart
+    private val lastTrvl = ImportActivity.lastTrvl
     private var restarted = 0
     private lateinit var activity: ActivityScenario<ImportActivity>
 
@@ -56,6 +64,7 @@ class ImportActivityTest {
     @After fun end() {
         activity.close()
         ImportActivity.restart = restart
+        ImportActivity.lastTrvl = lastTrvl
     }
 
     private fun open() {
@@ -80,6 +89,7 @@ class ImportActivityTest {
         open()
         until { restarted == 1 }
         assertEquals(true, staged)
+        assertEquals("not in place yet", emptyList<String>(), trvl.calls)
     }
 
     @Test fun `with data in Replayer it asks, saying what each holds, and Keep changes nothing`() {
@@ -94,6 +104,7 @@ class ImportActivityTest {
         until { started()?.component?.className == MainActivity::class.java.name }
         assertEquals(0 to false, restarted to staged)
         assertEquals("own", Playback.secrets.key(Debrid.TORBOX))
+        assertEquals("nothing was taken", emptyList<String>(), trvl.calls)
     }
 
     @Test fun `trvl's data chosen is taken`() {
@@ -137,5 +148,99 @@ class ImportActivityTest {
         press(R.string.close)
         until { started()?.component?.className == MainActivity::class.java.name }
         assertNull("said once", handover.result())
+    }
+
+    @Test fun `trvl is told once its data is in place, and again when the result is next shown`() {
+        trvl.install()
+        handover.stage(handover.read())
+        handover.apply()
+        open()
+        until { trvl.calls == listOf("taken") }
+        activity.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        until { trvl.calls == listOf("taken", "taken") }
+    }
+
+    @Test fun `a trvl that can't be told changes nothing, and another app isn't told`() {
+        trvl.deaf = true
+        trvl.install()
+        handover.stage(handover.read())
+        handover.apply()
+        open()
+        until { trvl.calls.size == 1 }
+        focused(R.string.import_uninstall)
+        assertEquals(true, shown(text(R.string.import_done)) && handover.result() != null)
+        trvl.install(FakeTrvl.THEIRS)
+        handover.tell()
+        assertEquals(1, trvl.calls.size)
+    }
+
+    /** From Settings or on the first start, and not from trvl. */
+    private fun openHere() { activity = ActivityScenario.launch(ImportActivity::class.java) }
+
+    @Test fun `a trvl that hands nothing over is updated first, at the person's word, and then taken`() {
+        trvl.install(provides = false)
+        val asked = CompletableDeferred<(Float) -> Unit>()
+        val done = CompletableDeferred<Unit>()
+        ImportActivity.lastTrvl = { StubTrvl(it) { p -> asked.complete(p); done.await() } }
+        openHere()
+        wait(text(R.string.import_needs_update))
+        assertEquals(false, asked.isCompleted)
+        focused(R.string.import_update)
+        press(R.string.import_update)
+        wait(text(R.string.update_downloading))
+        focused(R.string.cancel)
+        until { asked.isCompleted }
+        asked.getCompleted()(1f)
+        wait(text(R.string.update_installing))
+        trvl.install()
+        done.complete(Unit)
+        until { restarted == 1 }
+        assertEquals(true, staged)
+    }
+
+    @Test fun `an update refused says why, and cancelling it goes back to the offer`() {
+        trvl.install(provides = false)
+        var why = Why.DECLINED
+        ImportActivity.lastTrvl = { StubTrvl(it) { throw HandoverRefused(why, "test") } }
+        openHere()
+        wait(text(R.string.import_needs_update))
+        press(R.string.import_update)
+        wait(text(R.string.import_failed, text(R.string.import_why_declined)))
+        why = Why.DOWNLOAD
+        press(R.string.retry)
+        wait(text(R.string.import_failed, text(R.string.import_why_download)))
+        ImportActivity.lastTrvl = { StubTrvl(it) { CompletableDeferred<Unit>().await() } }
+        press(R.string.retry)
+        wait(text(R.string.update_downloading))
+        press(R.string.cancel)
+        wait(text(R.string.import_needs_update))
+        assertEquals(0 to false, restarted to staged)
+    }
+
+    @Test fun `opened from Replayer it takes nothing until the person says so`() {
+        trvl.install()
+        openHere()
+        focused(R.string.import_title)
+        assertEquals(0 to 0, restarted to trvl.asked)
+        press(R.string.import_title)
+        until { restarted == 1 }
+    }
+
+    @Test fun `the first start offers it once, if trvl is there and Replayer has nothing`() {
+        openHere() // for the end
+        assertEquals("no trvl", false, handover.offers())
+        trvl.install(provides = false)
+        assertEquals("not the first start any more", false, handover.offers())
+        fun again() = context.getSharedPreferences("handover_offer", Context.MODE_PRIVATE).edit().clear().commit()
+        again()
+        assertEquals(true to false, handover.offers() to handover.offers())
+        again()
+        trvl.install(FakeTrvl.THEIRS)
+        assertEquals("another app", false, handover.offers())
+        again()
+        trvl.install()
+        Playback.secrets.setKey(Debrid.TORBOX, "own")
+        assertEquals("with data of its own", false, handover.offers())
     }
 }

@@ -30,18 +30,31 @@ import com.replayer.app.trvl.ImportStep
 import com.replayer.app.trvl.Part
 import com.replayer.app.trvl.Why
 
-/** Moving from trvl (standard F144 to F149): reading it, the question if Replayer has data too, and what came of it. */
+/** Moving from trvl (standard F144 to F150): updating trvl, reading it, the question if Replayer has data too, and what came of it. */
 @Composable
-fun ImportScreen(step: ImportStep, onTake: () -> Unit, onRetry: () -> Unit, onUninstall: () -> Unit, onClose: () -> Unit) {
+fun ImportScreen(step: ImportStep, onBring: () -> Unit, onCancel: () -> Unit, onTake: () -> Unit, onRetry: () -> Unit, onUninstall: () -> Unit, onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = Tokens.background, contentColor = Tokens.textPrimary) {
         if (step == ImportStep.Working) return@Surface LoadingView(stringResource(R.string.import_title))
         Box(Modifier.fillMaxSize().safeDrawingPadding().tvOverscan().padding(Tokens.s2), contentAlignment = Alignment.Center) {
             Column(Modifier.widthIn(max = Specs.Dialog.maxWidth).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
                 Text(stringResource(R.string.import_title), style = MaterialTheme.typography.titleLarge)
                 // Another page, another first button.
-                val first = remember(step) { FocusRequester() }
+                // The download's progress is the same page.
+                val page: Any = if (step is ImportStep.Updating) ImportStep.Updating::class else step
+                val first = remember(page) { FocusRequester() }
                 when (step) {
                     ImportStep.Working -> Unit
+                    is ImportStep.Offer -> {
+                        if (step.update) Text(stringResource(R.string.import_needs_update))
+                        Buttons {
+                            TvButton(onBring, Modifier.focusRequester(first)) { Text(stringResource(if (step.update) R.string.import_update else R.string.import_title)) }
+                            TvOutlinedButton(onClose) { Text(stringResource(R.string.update_later)) }
+                        }
+                    }
+                    is ImportStep.Updating -> {
+                        InstallProgress(step.progress)
+                        Buttons { TvOutlinedButton(onCancel, Modifier.focusRequester(first)) { Text(stringResource(R.string.cancel)) } }
+                    }
                     is ImportStep.Asking -> {
                         Text(stringResource(R.string.import_question))
                         Text(counts("trvl", step.trvl), color = Tokens.textSecondary)
@@ -68,7 +81,7 @@ fun ImportScreen(step: ImportStep, onTake: () -> Unit, onRetry: () -> Unit, onUn
                         }
                     }
                 }
-                key(step) { FocusOnce(first, true) }
+                key(page) { FocusOnce(first, true) }
             }
         }
     }
@@ -86,6 +99,8 @@ private val Why.text: Int get() = when (this) {
     Why.NEWER -> R.string.import_why_newer
     Why.UNREADABLE -> R.string.import_why_unreadable
     Why.SPACE -> R.string.import_why_space
+    Why.DOWNLOAD -> R.string.import_why_download
+    Why.DECLINED -> R.string.import_why_declined
 }
 
 @Composable

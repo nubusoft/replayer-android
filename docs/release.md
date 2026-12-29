@@ -32,13 +32,18 @@ with any other files (`SHA256SUMS`). With a new version of libmpv-android, check
    Android refuses an update signed with another key.
 3. The tag is `vX.Y.Z` and the APK's asset `replayer-X.Y.Z.apk`: installed apps look for exactly those. They show the release's notes as plain text, up to
    `**Instalación**`.
-4. The source goes beside the APK, below. Without it the release isn't published.
+4. The last trvl goes along in **every** release, as `trvl-X.Y.Z.apk` with `trvl-X.Y.Z-source.tar.gz`: the same two files as in the release before.
+   Replayer looks for it only in the latest release, so one without it leaves whoever still has trvl with no way to bring their data.
+5. The source goes beside the APK, below. Without it the release isn't published.
 
 ### Source beside the APK
 
 LGPL-2.1 (section 6d), GPL-3.0 (section 6d) and the standard (B490) ask for it. These are assets of the same GitHub release:
 
 - Replayer's own source at that tag (`git archive`), which has the build of every native part it builds: `native/`.
+- trvl's own source at the commit its APK was built from: all that builds it, without its tests and working notes, which name what isn't ours to publish
+  (`git archive --prefix=trvl-X.Y.Z/ <commit> -- . ':(exclude)app/src/test' ':(exclude)docs' ':(exclude)AGENTS.md' ':(exclude)CLAUDE.md'`). Its libraries
+  are Replayer's, at the same versions, so what follows serves both.
 - The exact source archives of each LGPL or GPL part as built, at the versions and commits of `ui/Notices.kt`: libnfs and libsmb2 (the
   archives that `app/build.gradle.kts` fetches), libmpv-android with its build scripts, mpv, FFmpeg 9.0.3 with Mbed TLS, dav1d and libxml2 (the archives
   that `native/ffmpeg/Dockerfile` fetches; its patch, its scripts and the wrapper of its encoders, `ddp.c`, are in Replayer's own source), libplacebo
@@ -53,7 +58,12 @@ The repository that About names is public by then, as `licences_help` says.
 
 ## Moving from trvl
 
-The rules are the standard's F144 to F149. In detail, for trvl to match (`trvl/Handover.kt`; `FakeTrvl` in the tests is an example):
+The trvl that people have hands nothing over, so Replayer first installs the last one over it (`trvl/LastTrvl.kt`, standard F150), which keeps its data.
+It takes the asset `trvl-X.Y.Z.apk` of its own latest release, whatever the version, and gives it to Android's installer only with the size and the
+SHA-256 that GitHub publishes, trvl's package, Replayer's own certificate and a higher `versionCode` than the one installed. Android asks the person. A
+development build looks for `com.trvl.app.dev`, which no release has: there, install trvl's own debug build by hand.
+
+The rules of the rest are the standard's F144 to F149. In detail, for trvl to match (`trvl/Handover.kt`; `FakeTrvl` in the tests is an example):
 
 - trvl opens the action `com.replayer.app.action.IMPORT_FROM_TRVL` in Replayer's package, with nothing in it. Replayer never takes data from an intent.
 - The packages are `com.trvl.app` and `com.replayer.app`, each with `.dev` in a development build. Both signed with the same certificate.
@@ -68,3 +78,6 @@ The rules are the standard's F144 to F149. In detail, for trvl to match (`trvl/H
 
 Replayer writes all of it, the secrets sealed, in one file (`handover.json`), which is the moment it is taken. It is put in place at the next start,
 before anything reads the app's data, and done again if that was cut short.
+
+When it shows that the data is in place, and each time it shows it again, Replayer calls the method `taken` of the provider, with nothing in it. trvl
+checks the caller as for its files, and from then on only offers to open Replayer. A trvl that has no such method changes nothing here.

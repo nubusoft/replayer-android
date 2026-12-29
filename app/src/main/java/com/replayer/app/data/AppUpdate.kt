@@ -2,24 +2,16 @@
 // Copyright the Replayer authors
 package com.replayer.app.data
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.os.Build
 import androidx.compose.runtime.mutableStateOf
-import androidx.core.content.ContextCompat
-import androidx.core.content.IntentCompat
 import com.replayer.app.BuildConfig
 import com.replayer.app.MainActivity
 import com.replayer.app.net.httpGet
-import com.replayer.app.net.httpRequest
 import java.io.IOException
-import java.io.OutputStream
-import java.security.MessageDigest
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -35,7 +27,7 @@ data class AppRelease(val version: String, val notes: String, val url: String, v
         const val MAX_APK_BYTES = 200L * 1024 * 1024
         private const val MAX_NOTES = 4_000
         private val VERSION = Regex("""\d{1,4}\.\d{1,4}\.\d{1,4}""")
-        private val SHA256 = Regex("[0-9a-f]{64}")
+        internal val SHA256 = Regex("[0-9a-f]{64}")
 
         /** GitHub's answer for the latest release; null when it is not one this app can install. */
         fun parse(json: JSONObject): AppRelease? {
@@ -81,9 +73,6 @@ class Reopener : BroadcastReceiver() {
     }
 }
 
-/** The user said no in Android's own dialog. */
-class UpdateDeclined : IOException()
-
 /**
  * Updates from GitHub's releases: looked for each time the app opens, installed only when the user says so. Android itself refuses
  * an APK that isn't signed like the installed one, so this is off in debug and perf builds ([enabled]).
@@ -108,7 +97,7 @@ class AppUpdates(private val context: Context, private val prefs: UserPrefs, pri
     /** Asks GitHub now. The newer version, or null when this is the latest. */
     suspend fun check(): AppRelease? {
         val answer = runInterruptible(Dispatchers.IO) {
-            httpGet("https://api.github.com/repos/${AppRelease.REPO}/releases/latest", 1L shl 20, HEADERS + ("Accept" to "application/vnd.github+json"))
+            httpGet("https://api.github.com/repos/${AppRelease.REPO}/releases/latest", 1L shl 20, GITHUB_HEADERS + ("Accept" to "application/vnd.github+json"))
         }
         if (answer.status != 200) throw IOException("HTTP ${answer.status}")
         val release = AppRelease.parse(JSONObject(answer.body.decodeToString()))
@@ -133,70 +122,20 @@ class AppUpdates(private val context: Context, private val prefs: UserPrefs, pri
         // From the second update on, Android can skip its own question: the user has just pressed Update here.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         val id = runInterruptible(Dispatchers.IO) { installer.createSession(params) }
-        var receiver: BroadcastReceiver? = null
         try {
             installer.openSession(id).use { session ->
-                runInterruptible(Dispatchers.IO) { download(release, session, progress) }
-                val result = CompletableDeferred<Unit>()
-                receiver = listen(id, result)
-                val intent = Intent(ACTION).setPackage(context.packageName)
-                // Mutable: the installer adds its answer to it.
+                runInterruptible(Dispatchers.IO) {
+                    session.openWrite("replayer.apk", 0, release.size).use { downloadExactly(release.url, release.size, release.sha256, it, progress); session.fsync(it) }
+                }
                 prefs.updateReopen = release.version
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-                session.commit(PendingIntent.getBroadcast(context, id, intent, flags).intentSender)
-                result.await()
+                session.commitAndWait(context, id)
             }
         } catch (e: Throwable) {
             prefs.updateReopen = null
             throw e
         } finally {
-            receiver?.let(context::unregisterReceiver)
             runCatching { installer.abandonSession(id) }
         }
-    }
-
-    private fun download(release: AppRelease, session: PackageInstaller.Session, progress: (Float) -> Unit) {
-        val hash = MessageDigest.getInstance("SHA-256")
-        var done = 0L
-        session.openWrite("replayer.apk", 0, release.size).use { file ->
-            val out = object : OutputStream() {
-                override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
-                override fun write(b: ByteArray, off: Int, len: Int) {
-                    file.write(b, off, len)
-                    hash.update(b, off, len)
-                    done += len
-                    progress(done.toFloat() / release.size)
-                }
-            }
-            val status = httpRequest(release.url, out, release.size, HEADERS)
-            if (status != 200) throw IOException("HTTP $status")
-            session.fsync(file)
-        }
-        val sha256 = hash.digest().joinToString("") { "%02x".format(it) }
-        if (done != release.size || sha256 != release.sha256) throw IOException("the download is damaged")
-    }
-
-    private fun listen(id: Int, result: CompletableDeferred<Unit>): BroadcastReceiver {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(c: Context, intent: Intent) {
-                if (intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != id) return
-                when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-                    PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                        val ask = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
-                        runCatching { context.startActivity(ask!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                            .onFailure { result.completeExceptionally(IOException("Android can't ask for confirmation", it)) }
-                    }
-                    PackageInstaller.STATUS_SUCCESS -> result.complete(Unit)
-                    PackageInstaller.STATUS_FAILURE_ABORTED -> result.completeExceptionally(UpdateDeclined())
-                    else -> {
-                        android.util.Log.w("replayer.update", "installer status $status: ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.take(200)}")
-                        result.completeExceptionally(IOException("installer status $status"))
-                    }
-                }
-            }
-        }
-        ContextCompat.registerReceiver(context, receiver, IntentFilter(ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
-        return receiver
     }
 
     companion object {
@@ -207,7 +146,5 @@ class AppUpdates(private val context: Context, private val prefs: UserPrefs, pri
          * and phones alike, unless the user lets it draw over other apps: too much to ask for this.
          */
         val reopens get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
-        private const val ACTION = "${BuildConfig.APPLICATION_ID}.UPDATE_STATUS"
-        private val HEADERS = mapOf("User-Agent" to "replayer-android/${BuildConfig.VERSION_NAME}")
     }
 }

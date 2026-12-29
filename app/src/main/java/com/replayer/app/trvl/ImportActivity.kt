@@ -25,22 +25,28 @@ import com.replayer.app.ui.ImportScreen
 import com.replayer.app.ui.ReplayerTheme
 import com.replayer.app.ui.appTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Where moving from trvl is. */
 sealed interface ImportStep {
     data object Working : ImportStep
+    /** Nothing is taken until the person says so. [update]: trvl has to be updated first. */
+    class Offer(val update: Boolean) : ImportStep
+    /** The last trvl is on its way. [progress] of the download; 1 while Android installs it. */
+    data class Updating(val progress: Float) : ImportStep
     class Asking(val trvl: Holding, val own: Holding) : ImportStep
     class Failed(val why: Why) : ImportStep
     class Done(val missing: Set<Part>, val trvlInstalled: Boolean) : ImportStep
 }
 
-/** What trvl opens to move a person's data here (standard F144 to F149). It takes nothing from the intent. */
+/** Moves a person's data here from trvl (standard F144 to F150). Of the intent only the action counts: trvl's own means that the person has already said yes there. */
 class ImportActivity : ComponentActivity() {
     private val handover by lazy { Handover(this) }
     private var step by mutableStateOf<ImportStep>(ImportStep.Working)
     private var handed: Handed? = null
+    private var updating: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
@@ -48,15 +54,39 @@ class ImportActivity : ComponentActivity() {
         setContent {
             val light = appTheme.value.light
             SideEffect { WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light } }
-            ReplayerTheme { ImportScreen(step, onTake = { handed?.let(::take) }, onRetry = ::read, onUninstall = ::uninstall, onClose = ::close) }
+            ReplayerTheme { ImportScreen(step, onBring = ::bring, onCancel = ::cancel, onTake = { handed?.let(::take) }, onRetry = ::bring, onUninstall = ::uninstall, onClose = ::close) }
         }
-        if (handover.result() == null) read()
+        if (handover.result() == null) { if (intent.action == ASKED && handover.provides()) read() else offer() }
+    }
+
+    private fun offer() {
+        step = if (handover.genuine()) ImportStep.Offer(update = !handover.provides()) else ImportStep.Failed(Why.ABSENT)
+    }
+
+    private fun bring() {
+        if (handover.provides() || !handover.genuine()) return read()
+        step = ImportStep.Updating(0f)
+        updating = lifecycleScope.launch {
+            try {
+                lastTrvl(this@ImportActivity).install { p -> runOnUiThread { if (step is ImportStep.Updating) step = ImportStep.Updating(p) } }
+                read()
+            } catch (e: HandoverRefused) {
+                failed(e)
+            }
+        }
+    }
+
+    private fun cancel() {
+        updating?.cancel()
+        offer()
     }
 
     /** Also on coming back from Android's own question, answered or not. */
     override fun onResume() {
         super.onResume()
-        handover.result()?.let { step = ImportStep.Done(it, handover.installed()) }
+        val missing = handover.result() ?: return
+        step = ImportStep.Done(missing, handover.installed())
+        lifecycleScope.launch(Dispatchers.IO) { handover.tell() }
     }
 
     private fun read() {
@@ -108,6 +138,11 @@ class ImportActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = HeldKeys.dispatch(event, window.decorView) { super.dispatchKeyEvent(it) }
 
     internal companion object {
+        const val ASKED = "com.replayer.app.action.IMPORT_FROM_TRVL"
+
+        /** Where the last trvl comes from. */
+        var lastTrvl: (android.content.Context) -> LastTrvl = ::LastTrvl
+
         /** All the app has in memory is of the data before: a new process, back on this page, reads what was taken. */
         var restart: (Activity) -> Unit = {
             it.startActivity(Intent.makeRestartActivityTask(ComponentName(it, ImportActivity::class.java)))

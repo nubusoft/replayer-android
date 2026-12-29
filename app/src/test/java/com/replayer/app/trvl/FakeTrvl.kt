@@ -28,6 +28,10 @@ internal class FakeTrvl(private val context: Context) {
     /** What each file holds; one that isn't here can't be read. */
     val files = HashMap<String, String>()
     var asked = 0
+    /** The calls it got, but for its files. */
+    val calls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    /** As a trvl that doesn't know the call, or fails at it. */
+    var deaf = false
 
     init {
         shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).signatures = arrayOf(Signature(OURS))
@@ -37,9 +41,10 @@ internal class FakeTrvl(private val context: Context) {
         files["library.json"] = "{}"
     }
 
-    fun install(certificate: String = OURS) = apply {
+    /** [provides]: as the last trvl, and not as the one that people have. */
+    fun install(certificate: String = OURS, provides: Boolean = true) = apply {
         val provider = ProviderInfo().also { it.packageName = name; it.authority = "$name.handover"; it.name = Provider::class.java.name; it.exported = true }
-        shadowOf(context.packageManager).installPackage(PackageInfo().apply { packageName = this@FakeTrvl.name; signatures = arrayOf(Signature(certificate)); providers = arrayOf(provider) })
+        shadowOf(context.packageManager).installPackage(PackageInfo().apply { packageName = this@FakeTrvl.name; signatures = arrayOf(Signature(certificate)); versionCode = INSTALLED; if (provides) providers = arrayOf(provider) })
         current = this
         Robolectric.buildContentProvider(Provider::class.java).create(provider)
     }
@@ -56,6 +61,11 @@ internal class FakeTrvl(private val context: Context) {
             val file = File.createTempFile("trvl", null, context!!.cacheDir).apply { writeText(text) }
             return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         }
+        override fun call(method: String, arg: String?, extras: android.os.Bundle?): android.os.Bundle? {
+            trvl().calls += method
+            check(!current.deaf)
+            return null
+        }
         override fun getType(uri: Uri) = null
         override fun insert(uri: Uri, values: ContentValues?) = null
         override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
@@ -64,6 +74,7 @@ internal class FakeTrvl(private val context: Context) {
 
     companion object {
         const val OURS = "3082aa"
+        const val INSTALLED = 23
         const val THEIRS = "3082bb"
         const val THEME = "imported-1b4e28ba-2fa1-41d2-883f-0016d3cca427"
         /** What must never be seen in a log, an error or a file. */

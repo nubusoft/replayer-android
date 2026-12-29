@@ -38,6 +38,13 @@ internal fun updateErrorText(e: Exception): Int {
     return if (offline) R.string.network_error_unreachable else R.string.unknown_error
 }
 
+/** An APK on its way: [progress] of its download, and at 1 Android installs it. */
+@Composable
+internal fun InstallProgress(progress: Float) {
+    Text(stringResource(if (progress < 1f) R.string.update_downloading else R.string.update_installing))
+    LinearProgressIndicator({ progress }, Modifier.fillMaxWidth(), color = Tokens.accentFill, trackColor = Tokens.surfaceHigh)
+}
+
 /** A new version: what it brings, and Update. It stays open until Android takes over; closing it cancels the download. */
 @Composable
 fun UpdateDialog(updates: AppUpdates, release: AppRelease) {
@@ -76,10 +83,7 @@ fun UpdateDialog(updates: AppUpdates, release: AppRelease) {
                 Tokens.textSecondary, style = MaterialTheme.typography.bodySmall,
             )
             error?.let { Text(stringResource(R.string.update_failed, stringResource(it)), color = Tokens.danger) }
-            if (job != null) {
-                Text(stringResource(if (progress < 1f) R.string.update_downloading else R.string.update_installing))
-                LinearProgressIndicator({ progress }, Modifier.fillMaxWidth(), color = Tokens.accentFill, trackColor = Tokens.surfaceHigh)
-            }
+            if (job != null) InstallProgress(progress)
             val first = remember(job != null) { FocusRequester() }
             Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s1)) {
                 if (job == null) {
