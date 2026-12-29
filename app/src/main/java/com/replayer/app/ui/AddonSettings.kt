@@ -2,7 +2,10 @@
 // Copyright the Replayer authors
 package com.replayer.app.ui
 
+import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.annotation.StringRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +20,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -26,12 +31,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.replayer.app.R
+import com.replayer.app.addon.Addon
+import com.replayer.app.addon.AddonRefused
+import com.replayer.app.addon.Addons
+import com.replayer.app.addon.Part
+import com.replayer.app.addon.Refusal
 import com.replayer.app.data.CatalogStore
 import com.replayer.app.data.Playback
 import com.replayer.app.data.ServiceCheck
@@ -47,14 +60,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** The kinds of addon (standard B940): how one is added, and what is on its row. */
-private enum class AddonKind(val label: String?, @StringRes val text: Int = 0) { NEBULA("Nebula"), ORIGIN("Origin") }
+private enum class AddonKind(val label: String?, @StringRes val text: Int = 0) { NEBULA("Nebula"), ORIGIN("Origin"), STREMIO(null, R.string.addon_kind_stremio) }
 
 @Composable
 private fun AddonKind.name() = label ?: stringResource(text)
 
+@get:StringRes
+internal val Refusal.text get() = when (this) {
+    Refusal.ADDRESS -> R.string.addon_error_address
+    Refusal.UNREACHABLE -> R.string.addon_error_unreachable
+    Refusal.MANIFEST -> R.string.addon_error_manifest
+    Refusal.CONFIGURE -> R.string.addon_error_configure
+    Refusal.NOTHING -> R.string.addon_error_nothing
+    Refusal.ALREADY -> R.string.addon_error_already
+}
+
 /** Everything that gives titles or files, a row each, and a button that opens the form to add another (standard B940). */
 @Composable
-internal fun AddonsSection(catalog: CatalogStore, addAddon: MutableState<Boolean>, askOrigin: (Origin) -> ServiceCheck = ServiceChecks::origin) {
+internal fun AddonsSection(catalog: CatalogStore, addAddon: MutableState<Boolean>, addons: Addons? = Addons.shared, askOrigin: (Origin) -> ServiceCheck = ServiceChecks::origin) {
     val busy = catalog.syncing.value != null
     val secrets = Playback.secrets
     val prefs = LocalPrefs.current
@@ -88,7 +111,7 @@ internal fun AddonsSection(catalog: CatalogStore, addAddon: MutableState<Boolean
         }
     }
     SettingsSection(stringResource(R.string.addons), stringResource(R.string.addon_help)) {
-        if (boot == null && originUrl.isEmpty()) Text(stringResource(R.string.addon_none), color = Tokens.textSecondary)
+        if (boot == null && originUrl.isEmpty() && secrets.addons.isEmpty()) Text(stringResource(R.string.addon_none), color = Tokens.textSecondary)
         if (boot != null) SettingRow(nebula, stringResource(R.string.provider_nebula_stored), { AddonLogo() }) {
             Chips {
                 SelectChip(stringResource(R.string.provider_enabled), secrets.nebulaEnabled, {
@@ -160,6 +183,24 @@ internal fun AddonsSection(catalog: CatalogStore, addAddon: MutableState<Boolean
         }
         originCheck.Line()
         if (originUrl.isNotEmpty()) said(origin)
+        if (addons != null) secrets.addons.let { all ->
+            all.forEachIndexed { i, addon ->
+                key(addon.id) {
+                    StremioRow(
+                        addon, addons, first = i == 0, last = i == all.lastIndex, focus, onChanged = { message = null; catalog.reload() },
+                        onMove = { by ->
+                            val to = i + by
+                            // The arrow goes with its row, or is gone at an end: then the focus takes the other (B426).
+                            focus.next = addon.id to (if (by < 0 && to > 0 || by > 0 && to == all.lastIndex) UP else DOWN)
+                            addons.save(all.toMutableList().apply { add(to, removeAt(i)) })
+                            catalog.reload()
+                        },
+                        onRemove = { removing = addon.manifest.name to { addons.save(addons.all.filter { it.id != addon.id }); catalog.reload() } },
+                    )
+                    said(addon.id)
+                }
+            }
+        }
         if (boot != null && secrets.nebulaEnabled) SettingRow(stringResource(R.string.catalog_background), stringResource(if (isTv()) R.string.catalog_background_help_tv else R.string.catalog_background_help)) {
             Chips {
                 SelectChip(stringResource(R.string.catalog_background_on), prefs.backgroundSync, {
@@ -177,7 +218,7 @@ internal fun AddonsSection(catalog: CatalogStore, addAddon: MutableState<Boolean
             }
         }
         if (adding) {
-            AddAddonForm(catalog, askOrigin) { row, text, error ->
+            AddAddonForm(catalog, addons, askOrigin) { row, text, error ->
                 adding = false
                 // What was said of the one it may have replaced.
                 if (row == origin) originCheck.clear()
@@ -195,7 +236,44 @@ internal fun AddonsSection(catalog: CatalogStore, addAddon: MutableState<Boolean
     }
 }
 
-/** What stands before an addon's name: it has no logo of its own. */
+/** Which arrow of a row the focus goes to. */
+private const val UP = "up"
+private const val DOWN = "down"
+
+/** One of Stremio's kind (standard B941): of its address only the host is ever shown. */
+@Composable
+private fun StremioRow(addon: Addon, addons: Addons, first: Boolean, last: Boolean, focus: FocusTo, onChanged: () -> Unit, onMove: (Int) -> Unit, onRemove: () -> Unit) {
+    val m = addon.manifest
+    val check = rememberServiceCheck(m.name)
+    fun change(new: (Addon) -> Addon) { addons.change(addon.id, new); check.clear(); onChanged() }
+    SettingRow(m.name, stringResource(R.string.addon_kind_stremio) + " · " + addon.host, { AddonLogo(addon.logo) }, more = m.description.ifEmpty { null }) {
+        Chips {
+            SelectChip(stringResource(R.string.provider_enabled), addon.enabled, { change { it.copy(enabled = !it.enabled) } }, focus.on(addon.id))
+            if (addon.enabled) {
+                for ((part, label) in listOf(Part.TITLES to R.string.addon_titles, Part.FILES to R.string.addon_files)) if (addon.gives(part))
+                    SelectChip(stringResource(label), part !in addon.off, { change { it.copy(off = if (part in it.off) it.off - part else it.off + part) } })
+                val up = stringResource(R.string.combo_move_up)
+                val down = stringResource(R.string.combo_move_down)
+                if (!first) ActionChip("↑", { onMove(-1) }, focus.on(addon.id to UP).semantics { contentDescription = up })
+                if (!last) ActionChip("↓", { onMove(1) }, focus.on(addon.id to DOWN).semantics { contentDescription = down })
+                ActionChip(stringResource(R.string.service_check), { check.run({ ServiceChecks.addon(addon) }) { if (addons.all.any { it.id == addon.id && it.manifest != m }) onChanged() } })
+            }
+            ActionChip(stringResource(R.string.remove), onRemove)
+        }
+    }
+    val hasKey = Playback.secrets.hasTmdbKey()
+    val needsKey by produceState(false, addon, hasKey) { value = withContext(Dispatchers.IO) { addon.on(Part.TITLES) && addons.titles.needsKey(addon) } }
+    if (needsKey) Text(stringResource(R.string.addon_needs_tmdb), color = Tokens.textSecondary)
+    check.Line()
+}
+
+/** What stands before an addon's name: its own [logo], or an icon. */
+@Composable
+private fun AddonLogo(logo: String?) {
+    val picture = remember(logo) { logo?.let { Base64.decode(it, Base64.DEFAULT) }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap() }
+    if (picture == null) AddonLogo() else Image(picture, null, Modifier.size(Specs.Settings.addonLogo))
+}
+
 @Composable
 private fun AddonLogo() = Icon(Icons.Rounded.Extension, null, Modifier.size(Specs.Settings.addonLogo), Tokens.textSecondary)
 
@@ -204,7 +282,7 @@ private fun AddonLogo() = Icon(Icons.Rounded.Extension, null, Modifier.size(Spec
  * whether that is a problem, or nulls if cancelled; a refused address stays here to be fixed.
  */
 @Composable
-private fun AddAddonForm(catalog: CatalogStore, askOrigin: (Origin) -> ServiceCheck, onClose: (Any?, String?, Boolean) -> Unit) {
+private fun AddAddonForm(catalog: CatalogStore, addons: Addons?, askOrigin: (Origin) -> ServiceCheck, onClose: (Any?, String?, Boolean) -> Unit) {
     val syncing = catalog.syncing.value != null
     val secrets = Playback.secrets
     val prefs = LocalPrefs.current
@@ -261,8 +339,21 @@ private fun AddAddonForm(catalog: CatalogStore, askOrigin: (Origin) -> ServiceCh
         }
     }
 
+    /** Without an answer nothing would be known of it: only one that gives its manifest is added (F16). */
+    fun addStremio(addons: Addons) = adding {
+        try {
+            val new = withContext(Dispatchers.IO) { addons.add(url) }
+            catalog.reload()
+            Triple(new.id, doneText, false)
+        } catch (e: AddonRefused) {
+            error = String.format(failedTemplate, resources.getString(e.why.text))
+            null
+        }
+    }
+
     fun add() {
         when (kind) {
+            AddonKind.STREMIO -> addons?.let(::addStremio)
             AddonKind.NEBULA -> addNebula()
             AddonKind.ORIGIN -> addOrigin(base, key.trim())
             null -> Unit
@@ -290,7 +381,14 @@ private fun AddAddonForm(catalog: CatalogStore, askOrigin: (Origin) -> ServiceCh
         key, { key = it }, stringResource(R.string.provider_key), fieldSize,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), visualTransformation = PasswordVisualTransformation(),
     )
+    if (kind == AddonKind.STREMIO) {
+        // To be read while it is typed, and never after.
+        TextInput(url, { url = it; error = null }, stringResource(R.string.addon_address), inSight, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
+        Text(stringResource(R.string.addon_warning), color = Tokens.danger)
+        if (!secrets.hasTmdbKey()) Text(stringResource(R.string.addon_tmdb_hint), color = Tokens.textSecondary)
+    }
     val canAdd = !busy && when (kind) {
+        AddonKind.STREMIO -> url.isNotBlank()
         AddonKind.NEBULA -> !syncing && url.isNotBlank()
         AddonKind.ORIGIN -> secrets.validCatalogs(base, key.trim(), true)
         null -> false

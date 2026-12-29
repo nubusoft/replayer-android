@@ -244,7 +244,6 @@ class NetworkSettingsTest {
     @Test fun `a new Usenet login that is refused is not saved`() {
         show { UsenetSection { ServiceCheck.REFUSED } }
         press("Add Usenet server")
-        val label = { id: Int -> ApplicationProvider.getApplicationContext<Context>().getString(id) }
         type(label(com.replayer.app.R.string.usenet_host), "news.test")
         type(label(com.replayer.app.R.string.usenet_user), "u")
         type(label(com.replayer.app.R.string.usenet_password), "p")
@@ -261,7 +260,6 @@ class NetworkSettingsTest {
         val asked = mutableListOf<String>()
         show { UsenetSection { asked += it.user; says } }
         press("News · Parallel")
-        val label = { id: Int -> ApplicationProvider.getApplicationContext<Context>().getString(id) }
         type(label(com.replayer.app.R.string.usenet_user), "2")
         type(label(com.replayer.app.R.string.usenet_password), "p")
         save()
@@ -292,7 +290,6 @@ class NetworkSettingsTest {
         val add = mutableStateOf(false)
         show { AddonsSection(catalog, add) { asked++; says } }
         press("Add addon"); press("Origin")
-        val label = { id: Int -> ApplicationProvider.getApplicationContext<Context>().getString(id) }
         type(label(com.replayer.app.R.string.provider_url), "https://origin.test")
         type(label(com.replayer.app.R.string.provider_key), "k")
         press("Add")
@@ -345,6 +342,54 @@ class NetworkSettingsTest {
         rule.waitUntil(5_000) { rule.waitForIdle(); Playback.secrets.originUrl.isEmpty() }
         focusOn("Add addon")
     }
+
+    /** B940 to B944, B426 */
+    @Test fun `an addon of Stremio's kind is added by its manifest, moved, switched and removed`() {
+        prefs.catalogNotice = true
+        val fakes = listOf("One", "Two").map { com.replayer.app.addon.FakeAddon("https://$it.test/k3y".lowercase(), "manifest.json" to com.replayer.app.addon.FakeAddon.MANIFEST.replace("Good test addon", it)) }
+        val client = com.replayer.app.addon.AddonClient("test") { url, headers -> fakes.first { url.startsWith(it.address) }.get(url, headers) }
+        val cache = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        val addons = com.replayer.app.addon.Addons({ Playback.secrets }, client, { on ->
+            com.replayer.app.addon.AddonTitles(File(cache, "settings-titles.sqlite"), client, on, com.replayer.app.addon.IdSources(hasKey = { false }, tmdb = { null }))
+        }, { null })
+        val catalog = com.replayer.app.data.CatalogStore(File(cache, "settings-stremio"), "test", scope)
+        val add = mutableStateOf(false)
+        fun shown(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
+        fun focusOn(text: String) = rule.waitUntil(5_000) { rule.waitForIdle(); rule.onAllNodes(isFocused() and (hasText(text) or androidx.compose.ui.test.hasContentDescription(text))).fetchSemanticsNodes().isNotEmpty() }
+        fun names() = addons.all.map { it.manifest.name }
+        try {
+            show { AddonsSection(catalog, add, addons) }
+            press("Add addon"); press("Stremio protocol")
+            assertEquals("the warning, and that a TMDB key is worth having", listOf(1, 1), listOf(shown(label(com.replayer.app.R.string.addon_warning)), shown(label(com.replayer.app.R.string.addon_tmdb_hint))))
+            type(label(com.replayer.app.R.string.addon_address), "http://one.test/k3y/manifest.json")
+            press("Add")
+            waitFor(label(com.replayer.app.R.string.addon_error_address))
+            assertEquals(emptyList<String>(), names())
+            type(label(com.replayer.app.R.string.addon_address), "https://one.test/k3y/manifest.json")
+            press("Add")
+            waitFor("one.test")
+            focusOn("Enabled")
+            assertEquals("only its host", 0, shown("k3y"))
+            addons.add("https://two.test/k3y/manifest.json")
+            waitFor("two.test")
+            rule.onNode(androidx.compose.ui.test.hasContentDescription(label(com.replayer.app.R.string.combo_move_down))).performSemanticsAction(SemanticsActions.OnClick)
+            assertEquals(listOf("Two", "One"), names())
+            // At the end there is no arrow down: the focus goes to the other.
+            focusOn(label(com.replayer.app.R.string.combo_move_up))
+            press(label(com.replayer.app.R.string.addon_files))
+            assertEquals(setOf(com.replayer.app.addon.Part.FILES), addons.all[0].off)
+            press("Enabled")
+            assertEquals(false, addons.all[0].enabled)
+            assertEquals("of one switched off, only that and Remove", 1, shown(label(com.replayer.app.R.string.addon_files)))
+            press("Remove")
+            waitFor("Remove “Two”?")
+            rule.onAllNodesWithText("Remove").let { it[it.fetchSemanticsNodes().size - 1] }.performSemanticsAction(SemanticsActions.OnClick)
+            rule.waitUntil(5_000) { rule.waitForIdle(); names() == listOf("One") }
+            focusOn("Add addon")
+        } finally { addons.titles.close() }
+    }
+
+    private fun label(id: Int) = ApplicationProvider.getApplicationContext<Context>().getString(id)
 
     /** B408, B485d */
     @Test fun `under the catalog's row, when it was last updated`() {

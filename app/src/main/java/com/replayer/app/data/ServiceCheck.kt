@@ -2,6 +2,10 @@
 // Copyright the Replayer authors
 package com.replayer.app.data
 
+import com.replayer.app.addon.Addon
+import com.replayer.app.addon.AddonRefused
+import com.replayer.app.addon.Addons
+import com.replayer.app.addon.Refusal
 import com.replayer.app.debrid.Debrid
 import com.replayer.app.debrid.DebridException
 import com.replayer.app.origin.Origin
@@ -32,6 +36,15 @@ internal object ServiceChecks {
     fun debrid(d: Debrid, key: String): ServiceCheck = of { if (d.client(cleanKey(key), USER_AGENT).account()) ServiceCheck.OK else ServiceCheck.NOT_PREMIUM }
     fun tmdb(key: String): ServiceCheck = of { ofStatus(TmdbLogos.status(cleanKey(key))) }
     fun origin(origin: Origin): ServiceCheck = of { ofStatus(origin.status()) }
+    /** Reads its manifest again, and keeps what it says (standard B941). One that isn't an addon any more has refused; one that doesn't answer hasn't. */
+    fun addon(addon: Addon): ServiceCheck = of {
+        try {
+            Addons.shared!!.check(addon)
+            ServiceCheck.OK
+        } catch (e: AddonRefused) {
+            if (e.why == Refusal.UNREACHABLE) ServiceCheck.UNKNOWN else ServiceCheck.REFUSED
+        }
+    }
     fun usenet(account: UsenetAccount): ServiceCheck = of { NntpClient(account).use { it.connect() }; ServiceCheck.OK }
 
     fun ofStatus(status: Int): ServiceCheck = when (status) {
