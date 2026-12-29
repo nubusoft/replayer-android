@@ -180,7 +180,8 @@ fun PosterCard(title: String, subtitle: String?, poster: String?, onClick: () ->
                 androidx.compose.material3.Icon(icon, null, Modifier.size(Specs.Network.cardIcon), Tokens.textMuted)
             }
             else if (!loaded) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Tokens.surfaceHigh, Tokens.surface)))) {
-                Text(
+                // Not written under a poster at hand, which covers it in the same frame: fitting its size was most of making a row.
+                if (!posterAtHand(poster)) Text(
                     title, Modifier.align(Alignment.Center).padding(Tokens.s1), textAlign = TextAlign.Center,
                     color = Tokens.textMuted, maxLines = 4, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
@@ -227,6 +228,13 @@ fun PosterCard(title: String, subtitle: String?, poster: String?, onClick: () ->
         Text(subtitle ?: "", maxLines = 1, color = Tokens.textMuted, style = subtitleStyle,
             modifier = seen.height(subtitleStyle.line()))
     }
+}
+
+/** Whether [poster] is in memory, as [PrefetchPosters] leaves the next ones. */
+@Composable
+internal fun posterAtHand(poster: String?): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember(poster) { poster != null && coil3.SingletonImageLoader.get(context).memoryCache?.get(coil3.memory.MemoryCache.Key(poster)) != null }
 }
 
 /** The size of the text, or as much less as its longest word needs to stay in one line: down to half. */
