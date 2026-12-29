@@ -27,8 +27,8 @@ Three levels, each made only of the one above. **A colour, size, corner or durat
 - `Arrangements`: the menu at the side or along the top, Home with or without the big title and its artwork, names under the
   posters, poster size. They are for wide screens, except names and poster size: a phone always has its tabs at the bottom, where
   the thumb reaches.
-- A `light` theme: films stay dark (`AppTheme.overFilm`, while the player is on screen); titles are written instead of using their
-  logos, which are mostly white; the phone's system bars get dark icons.
+- A `light` theme: films stay dark (`AppTheme.overFilm`, while the player is on screen); a title's logo is shown only if it
+  reads there (`readableLogo`, `Specs.TitlePage.LOGO_LIGHT`), as most are white, and the title is written instead (standard B304); the phone's system bars get dark icons.
 - Settings → Interface shows every theme as a sample of itself; it changes at once, with the focus where it was. The phone page
   takes the same colours, corners and typeface (`remote/PageTheme.kt`).
 - Material's own components take the theme through `ReplayerTheme` (colour scheme and shapes).

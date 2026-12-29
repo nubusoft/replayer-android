@@ -457,7 +457,8 @@ private fun HomeHero(top: Dp, repo: CatalogRepository) {
     val order = LocalPrefs.current.let { p -> p.revision.intValue; p.logoOrder }
     val url = card?.let { com.replayer.app.data.TmdbLogos.url(it.type, it.tmdbId, order) }
     var failed by remember(url) { mutableStateOf(false) }
-    val logo = url.takeUnless { failed || !Tokens.titleLogos }
+    var loaded by remember(url) { mutableStateOf(false) }
+    val logo = readableLogo(url).takeUnless { failed }
     var overview by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(card?.titleId, card?.let(::titleKey)) {
         overview = null
@@ -475,12 +476,15 @@ private fun HomeHero(top: Dp, repo: CatalogRepository) {
         val told = corrected(repo, card)
         Column(Modifier.fillMaxHeight().fillMaxWidth(Specs.Hero.WIDTH), verticalArrangement = Arrangement.Top) {
             // Prefer the TMDB clearlogo (docs/ui.md); the text title is the fallback and the layout space while it loads.
-            if (logo != null) {
-                TitleLogo(logo, card.title, Modifier.fillMaxWidth().height(Specs.Hero.logoHeight), Alignment.CenterStart, shadow = false) { failed = true }
-            } else {
+            val written: @Composable () -> Unit = {
                 // One line: long titles shrink down to heroTitleMinTv instead of wrapping.
                 Text(card.title, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = Specs.Hero.titleMin, maxFontSize = Specs.Hero.title), style = MaterialTheme.typography.displaySmall.copy(fontSize = Specs.Hero.title, lineHeight = Specs.Hero.title * Specs.Hero.TITLE_LINE, shadow = Tokens.textShadow), fontWeight = FontWeight.ExtraBold)
             }
+            if (logo != null) Box {
+                TitleLogo(logo, card.title, Modifier.fillMaxWidth().height(Specs.Hero.logoHeight), Alignment.CenterStart, shadow = false, onLoaded = { loaded = true }) { failed = true }
+                // A light theme may turn out not to show it.
+                if (Tokens.lightTheme && !loaded) written()
+            } else written()
             Text(
                 listOfNotNull(
                     card.year?.toString(),

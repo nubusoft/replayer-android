@@ -53,8 +53,14 @@ class DarkLogoTest {
     @Test fun `a dark one that is black or grey is white`() {
         assertEquals(LogoLook.White, look(Color.BLACK, Color.TRANSPARENT, 0x80000000.toInt()))
         assertEquals("a dark grey too", LogoLook.White, look(Color.rgb(40, 42, 48)))
-        assertEquals("not dark", LogoLook.AsItIs, look(Color.WHITE, Color.TRANSPARENT))
-        assertEquals("nothing seen", LogoLook.AsItIs, look(Color.TRANSPARENT))
+        assertEquals("not dark", LogoLook.AsItIs, look(Color.GRAY, Color.TRANSPARENT))
+        assertEquals("nothing seen", LogoLook.Light, look(Color.TRANSPARENT))
+    }
+
+    @Test fun `from 60 percent on it is too light for a light theme`() {
+        assertEquals(LogoLook.Light, look(Color.WHITE, Color.TRANSPARENT))
+        assertEquals(LogoLook.Light, look(Color.rgb(153, 153, 153)))
+        assertEquals(LogoLook.AsItIs, look(Color.rgb(152, 152, 152)))
     }
 
     /** 67.59.0: Resident Evil's red, a navy and a bottle green. */

@@ -221,6 +221,8 @@ object Specs {
         const val LOGO_SHADOW_COPIES = 3
         /** A logo whose visible pixels are darker than this on average is drawn in white, or gets a light glow, blurred by [logoGlowBlur], if it has any colour. */
         const val LOGO_DARK = 0.25f
+        /** From this on a light theme doesn't show it: it wouldn't read there. */
+        const val LOGO_LIGHT = 0.6f
         /** It is of one colour if this share of them is no further than [LOGO_COLOUR_REACH] from their mean, in a straight line in 0-255 RGB. */
         const val LOGO_ONE_COLOUR = 0.99
         const val LOGO_COLOUR_REACH = 48
