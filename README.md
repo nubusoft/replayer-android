@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Hammr7/replayer-android/releases">Download</a> ·
+  <a href="https://git.nebula.sarl/Hammr7/replayer-android/releases">Download</a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#features">Features</a> ·
   <a href="#building">Building</a>
@@ -34,7 +34,7 @@ You need Android 7.0 or later, and something to watch:
 - a **catalog**, and what plays its files: a debrid account (AllDebrid or TorBox) or, for Reborn's releases, a Usenet server; or
 - a **server of your own** (SMB, NFS, SFTP, FTPS, FTP or WebDAV). It needs no catalog.
 
-1. Download the APK from [Releases](https://github.com/Hammr7/replayer-android/releases) and install it. The same file works
+1. Download the APK from [Releases](https://git.nebula.sarl/Hammr7/replayer-android/releases) and install it. The same file works
    on TVs, tablets and phones.
 2. For a catalog, press **Add catalog**. On a TV, *Configure from phone* does it all from a QR code, with no typing on the remote.
    - *Nebula* takes the HTTPS address of a Kodi addon's site, or of its ZIP. Replayer only reads the catalog's location from
@@ -47,7 +47,7 @@ You need Android 7.0 or later, and something to watch:
 The catalog updates as the app opens, if a day has passed since the last time, and, optionally, once a day in the background (Wi-Fi only,
 battery not low).
 
-Replayer also looks for new versions of itself on GitHub each time it opens, and installs one only when you press Update.
+Replayer also looks for new versions of itself on its releases page each time it opens, and installs one only when you press Update.
 Settings → About turns that off. The app closes while it installs. On Android 7 to 9 it opens again by itself; later versions don't allow it, so open it
 again yourself.
 
@@ -115,7 +115,7 @@ again yourself.
 - The phone configuration page runs over HTTPS with a one-time key carried in the QR code. Its passwords are write-only.
 - Nebula's catalog updates are signed, verified and applied only when complete.
 - Data moves here only from trvl, the app Replayer replaces, and only if it is signed with the same key. Its keys are sealed again before they are written.
-- An app update is installed only if it matches the SHA-256 GitHub publishes, and Android checks its signature.
+- An app update is installed only if it matches the SHA-256 published with it, and Android checks its signature.
 
 ## Building
 
@@ -177,7 +177,7 @@ app/src/main/java/com/replayer/app/
   and no open port. Usenet files go through one more source of the same kind. Expired links are re-resolved silently, at most twice, at the same position. MPV gets there through
   a `replayer://` stream protocol registered with libmpv by `native/mpvstream`.
 
-Both apps follow one shared standard. Rule numbers in the code and docs, such as `B642` or `F61`, are in [replayer-standard](https://github.com/Hammr7/replayer-standard), at the version the `STANDARD` file names.
+Both apps follow one shared standard. Rule numbers in the code and docs, such as `B642` or `F61`, are in [replayer-standard](https://git.nebula.sarl/Hammr7/replayer-standard), at the version the `STANDARD` file names.
 
 Further design notes: [docs/ui.md](docs/ui.md) (UI standard: navigation, layout, focus, player),
 [docs/usenet.md](docs/usenet.md), [docs/preloading.md](docs/preloading.md) (what is got ready and kept), [docs/remote-config.md](docs/remote-config.md),

@@ -10,48 +10,35 @@ import android.os.Build
 import androidx.compose.runtime.mutableStateOf
 import com.replayer.app.BuildConfig
 import com.replayer.app.MainActivity
-import com.replayer.app.net.httpGet
-import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import org.json.JSONObject
 
-/** A published version of Replayer: GitHub's release `vX.Y.Z` with the asset `replayer-X.Y.Z.apk`. */
+/** A published version of Replayer: the release `vX.Y.Z` with the asset `replayer-X.Y.Z.apk`. */
 data class AppRelease(val version: String, val notes: String, val url: String, val size: Long, val sha256: String) {
     fun toJson() = JSONObject().put("version", version).put("notes", notes).put("url", url).put("size", size).put("sha256", sha256)
 
     companion object {
-        const val REPO = "Hammr7/replayer-android"
-        const val MAX_APK_BYTES = 200L * 1024 * 1024
         private const val MAX_NOTES = 4_000
         private val VERSION = Regex("""\d{1,4}\.\d{1,4}\.\d{1,4}""")
-        internal val SHA256 = Regex("[0-9a-f]{64}")
 
-        /** GitHub's answer for the latest release; null when it is not one this app can install. */
-        fun parse(json: JSONObject): AppRelease? {
-            val version = json.optString("tag_name").removePrefix("v")
-            if (json.optBoolean("draft") || json.optBoolean("prerelease")) return null
-            val assets = json.optJSONArray("assets") ?: return null
-            val apk = (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull { it.optString("name") == "replayer-$version.apk" } ?: return null
-            return AppRelease(
-                version, plainNotes(json.optString("body")), apk.optString("browser_download_url"),
-                apk.optLong("size"), apk.optString("digest").removePrefix("sha256:"),
-            ).takeIf { it.valid() }
-        }
+        /** The release as an update; null when it is not one this app can install. Throws when its checksum can't be had. Blocking. */
+        fun of(release: Releases.Release): AppRelease? =
+            release.apk("replayer-${release.version}.apk")?.let { AppRelease(release.version, plainNotes(release.notes), it.url, it.size, it.sha256) }
 
-        fun stored(json: JSONObject) = AppRelease(
+        fun stored(json: JSONObject, releases: Releases) = AppRelease(
             json.optString("version"), json.optString("notes"), json.optString("url"), json.optLong("size"), json.optString("sha256"),
-        ).takeIf { it.valid() }
+        ).takeIf {
+            VERSION.matches(it.version) && Releases.SHA256.matches(it.sha256) && it.size in 1..Releases.MAX_APK_BYTES &&
+                it.url == releases.address("v${it.version}", "replayer-${it.version}.apk")
+        }
 
         /** The notes are Markdown: only its bold and lists are used, and how to install by hand is no news here. */
         internal fun plainNotes(body: String) = body.replace("\r", "").substringBefore("**Instalación**").replace("**", "")
             .replace(Regex("(?m)^- "), "• ").trim().take(MAX_NOTES)
     }
-
-    private fun valid() = VERSION.matches(version) && SHA256.matches(sha256) && size in 1..MAX_APK_BYTES &&
-        url == "https://github.com/$REPO/releases/download/v$version/replayer-$version.apk"
 
     fun newerThan(installed: String): Boolean {
         fun parts(v: String) = v.split('.').map { it.toIntOrNull() ?: 0 }
@@ -74,14 +61,14 @@ class Reopener : BroadcastReceiver() {
 }
 
 /**
- * Updates from GitHub's releases: looked for each time the app opens, installed only when the user says so. Android itself refuses
+ * Updates from Replayer's own releases: looked for each time the app opens, installed only when the user says so. Android itself refuses
  * an APK that isn't signed like the installed one, so this is off in debug and perf builds ([enabled]).
  */
-class AppUpdates(private val context: Context, private val prefs: UserPrefs, private val scope: CoroutineScope) {
+class AppUpdates(private val context: Context, private val prefs: UserPrefs, private val scope: CoroutineScope, private val releases: Releases = Releases(REPLAYER_REPO)) {
     /** The version being offered on screen, over any screen but the player. */
     val offered = mutableStateOf<AppRelease?>(null)
 
-    private fun found(): AppRelease? = prefs.updateFound?.let { runCatching { AppRelease.stored(JSONObject(it)) }.getOrNull() }
+    private fun found(): AppRelease? = prefs.updateFound?.let { runCatching { AppRelease.stored(JSONObject(it), releases) }.getOrNull() }
         ?.takeIf { it.newerThan(BuildConfig.VERSION_NAME) }
 
     /** Each time the app comes to the front. A version turned down is not offered again by itself. */
@@ -94,13 +81,9 @@ class AppUpdates(private val context: Context, private val prefs: UserPrefs, pri
         }
     }
 
-    /** Asks GitHub now. The newer version, or null when this is the latest. */
+    /** Asks the releases page now. The newer version, or null when this is the latest. */
     suspend fun check(): AppRelease? {
-        val answer = runInterruptible(Dispatchers.IO) {
-            httpGet("https://api.github.com/repos/${AppRelease.REPO}/releases/latest", 1L shl 20, GITHUB_HEADERS + ("Accept" to "application/vnd.github+json"))
-        }
-        if (answer.status != 200) throw IOException("HTTP ${answer.status}")
-        val release = AppRelease.parse(JSONObject(answer.body.decodeToString()))
+        val release = runInterruptible(Dispatchers.IO) { releases.latest()?.let(AppRelease::of) }
         prefs.updateFound = release?.toJson()?.toString()
         return found()
     }
@@ -111,7 +94,7 @@ class AppUpdates(private val context: Context, private val prefs: UserPrefs, pri
     }
 
     /**
-     * Downloads straight into Android's installer and hands it over only if every byte matches GitHub's SHA-256. Returns
+     * Downloads straight into Android's installer and hands it over only if every byte matches the release's SHA-256. Returns
      * only by throwing: a finished update closes the app. Cancelling drops what was downloaded.
      */
     suspend fun install(release: AppRelease, progress: (Float) -> Unit) {

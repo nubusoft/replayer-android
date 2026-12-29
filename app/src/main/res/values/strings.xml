@@ -459,7 +459,7 @@
     <string name="closing_system">The system closed it.</string>
     <string name="update_section">Updates</string>
     <string name="update_check">Look for new versions</string>
-    <string name="update_check_help">Asks GitHub each time you open Replayer. Nothing is installed until you say so.</string>
+    <string name="update_check_help">Asks Replayer\'s releases page each time you open Replayer. Nothing is installed until you say so.</string>
     <string name="update_check_on">On opening</string>
     <string name="update_check_now">Check now</string>
     <string name="update_checking">Checking…</string>

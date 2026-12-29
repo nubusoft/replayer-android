@@ -9,19 +9,9 @@ import android.content.pm.PackageInstaller
 import android.content.pm.Signature
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
-import com.replayer.app.data.AppRelease
+import com.replayer.app.data.FakeForgejo
 import com.replayer.app.data.INSTALL_STATUS
-import fi.iki.elonen.NanoHTTPD
 import java.io.File
-import java.math.BigInteger
-import java.security.KeyPairGenerator
-import java.security.KeyStore
-import java.security.MessageDigest
-import java.util.Date
-import javax.net.ssl.HttpsURLConnection
-import javax.net.ssl.KeyManagerFactory
-import javax.net.ssl.SSLContext
-import javax.net.ssl.TrustManagerFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -29,14 +19,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import org.bouncycastle.asn1.x500.X500Name
-import org.bouncycastle.asn1.x509.Extension
-import org.bouncycastle.asn1.x509.GeneralName
-import org.bouncycastle.asn1.x509.GeneralNames
-import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
-import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
-import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
-import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -50,7 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** F150's download and installation, from a GitHub of the test's own, over TLS. */
+/** F150's download and installation, from a Forgejo of the test's own. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [36])
@@ -60,61 +42,28 @@ class LastTrvlTest {
     private val apk = ByteArray(300_000) { (it * 31).toByte() }
     private val trvl = FakeTrvl(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val trusting = HttpsURLConnection.getDefaultSSLSocketFactory()
-    private var served = apk
-    private var answer: () -> String = { release().toString() }
     private var progress = 0f
 
-    private val github = object : NanoHTTPD("localhost", 0) {
-        override fun serve(session: IHTTPSession): Response = when (session.uri) {
-            "/repos/${AppRelease.REPO}/releases/latest" -> answer().let { if (it.isEmpty()) newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "no") else newFixedLengthResponse(it) }
-            "/${AppRelease.REPO}/releases/download/v1.2.0/trvl-0.8.0.apk" -> newFixedLengthResponse(Response.Status.OK, "application/octet-stream", served.inputStream(), served.size.toLong())
-            else -> newFixedLengthResponse(Response.Status.NOT_FOUND, "text/plain", "no")
-        }
-    }
-    private val here get() = "https://localhost:${github.listeningPort}"
-    private val last by lazy { LastTrvl(context, here, here) }
+    private val forgejo = FakeForgejo("trvl-android", "v0.8.0")
+    private val last by lazy { LastTrvl(context, forgejo.releases) }
     private val downloaded get() = File(context.cacheDir, "trvl.apk")
     private val sessions get() = context.packageManager.packageInstaller.mySessions
 
-    /** As a release of Replayer is: its own APK first. */
-    private fun release(name: String = "trvl-0.8.0.apk", size: Int = apk.size, digest: String = "sha256:" + sha256(apk), url: String = "$here/${AppRelease.REPO}/releases/download/v1.2.0/trvl-0.8.0.apk") =
-        JSONObject().put("tag_name", "v1.2.0").put("assets", JSONArray(listOf(asset("replayer-1.2.0.apk", 5, "sha256:" + "a".repeat(64), "$here/x"), asset("trvl-0.8.0-source.tar.gz", 5, "", "$here/y"), asset(name, size, digest, url))))
-
-    private fun asset(name: String, size: Int, digest: String, url: String) = JSONObject().put("name", name).put("size", size).put("digest", digest).put("browser_download_url", url)
-    private fun sha256(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
-
     @Before fun start() {
-        secure()
-        github.start(NanoHTTPD.SOCKET_READ_TIMEOUT, true)
+        forgejo.files += mapOf("trvl-0.8.0-source.tar.gz" to ByteArray(6), "trvl-0.8.0.apk" to apk)
+        forgejo.start(5_000, true)
         trvl.install(provides = false)
         said()
     }
 
     @After fun end() {
         scope.cancel()
-        github.stop()
-        HttpsURLConnection.setDefaultSSLSocketFactory(trusting)
+        forgejo.stop()
     }
 
     /** What Android reads in the file that was downloaded. */
     private fun said(name: String = trvl.name, certificate: String? = FakeTrvl.OURS, version: Int = 24) = shadowOf(context.packageManager)
         .setPackageArchiveInfo(downloaded.path, PackageInfo().apply { packageName = name; versionCode = version; signatures = certificate?.let { arrayOf(Signature(it)) } })
-
-    private fun secure() {
-        val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
-        val own = X500Name("CN=localhost")
-        val now = System.currentTimeMillis()
-        val builder = JcaX509v3CertificateBuilder(own, BigInteger.ONE, Date(now - 60_000), Date(now + 3_600_000), own, pair.public)
-            .addExtension(Extension.subjectAlternativeName, false, GeneralNames(GeneralName(GeneralName.dNSName, "localhost")))
-        val certificate = JcaX509CertificateConverter().getCertificate(builder.build(JcaContentSignerBuilder("SHA256withRSA").build(pair.private)))
-        val keys = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("a", pair.private, CharArray(0), arrayOf(certificate)); setCertificateEntry("b", certificate) }
-        val manager = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keys, CharArray(0)) }
-        val trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(keys) }
-        val tls = SSLContext.getInstance("TLS").apply { init(manager.keyManagers, trust.trustManagers, null) }
-        github.makeSecure(tls.serverSocketFactory, null)
-        HttpsURLConnection.setDefaultSSLSocketFactory(tls.socketFactory)
-    }
 
     private fun install() = scope.async { last.install { progress = it } }
 
@@ -140,7 +89,7 @@ class LastTrvlTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
 
-    @Test fun `trvl's APK of Replayer's release goes over the one installed once the person accepts`() {
+    @Test fun `trvl's APK of its latest release goes over the one installed once the person accepts`() {
         val job = handed()
         assertEquals(1f, progress)
         assertEquals(trvl.name, sessions.single().appPackageName)
@@ -171,30 +120,43 @@ class LastTrvlTest {
         )
         for ((i, b) in bad.withIndex()) {
             b()
-            assertEquals("$i", Why.DOWNLOAD, why())
+            assertEquals("$i", Why.NOT_LAST, why())
         }
         said()
         trvl.uninstall()
-        assertEquals("gone meanwhile", Why.DOWNLOAD, why())
+        assertEquals("gone meanwhile", Why.NOT_LAST, why())
     }
 
     @Test fun `a damaged download or a release without trvl is a failed download`() {
+        val sums = forgejo.sums!!()
+        forgejo.sums = { sums }
         for (b in listOf(apk.copyOf().also { it[5]++ }, apk.copyOf(1000), apk + 1)) {
-            served = b
+            forgejo.files["trvl-0.8.0.apk"] = b
+            forgejo.release = forgejo.asset("trvl-0.8.0.apk") { put("size", apk.size) }
             assertEquals(Why.DOWNLOAD, why())
         }
-        served = apk
-        val bad: List<() -> String> = listOf(
-            { "" }, { "not json" }, { "{}" }, { release(name = "trvl-old.apk").toString() }, { release(name = "trvl-0.9.0.apk").toString() }, { release(digest = "").toString() }, { release(size = 0).toString() },
-            { release(size = 300 shl 20).toString() }, { release().put("draft", true).toString() }, { release().put("prerelease", true).toString() }, { release().put("tag_name", "v1.3.0").toString() },
-            { release(url = "https://example.org/trvl-0.8.0.apk").toString() },
+        forgejo.files["trvl-0.8.0.apk"] = apk
+        fun trvl(change: JSONObject.() -> Unit) = forgejo.asset("trvl-0.8.0.apk", change)
+        val bad = listOf<JSONObject.() -> Unit>(
+            { remove("assets") }, trvl { put("name", "trvl-old.apk") }, trvl { put("name", "trvl-0.9.0.apk") }, trvl { put("size", 0) }, trvl { put("size", 300 shl 20) },
+            { put("draft", true) }, { put("prerelease", true) }, { put("tag_name", "v0.9.0") }, { put("tag_name", "../v0.8.0") }, trvl { put("browser_download_url", "https://example.org/trvl-0.8.0.apk") },
         )
         for ((i, b) in bad.withIndex()) {
-            answer = b
+            forgejo.release = b
             assertEquals("$i", Why.DOWNLOAD, why())
         }
-        answer = { release().toString() }
-        github.stop()
+        forgejo.release = {}
+        for (none in listOf(null, { "" }, { sums.lines().filterNot { it.endsWith(" trvl-0.8.0.apk") }.joinToString("\n") })) {
+            forgejo.sums = none
+            assertEquals("no checksum for it", Why.DOWNLOAD, why())
+        }
+        forgejo.sums = { sums }
+        for (a in listOf(null, "not json", "{}")) {
+            forgejo.answer = { a }
+            assertEquals("$a", Why.DOWNLOAD, why())
+        }
+        forgejo.answer = { forgejo.json().toString() }
+        forgejo.stop()
         assertEquals("no network", Why.DOWNLOAD, why())
     }
 

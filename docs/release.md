@@ -32,18 +32,41 @@ with any other files (`SHA256SUMS`). With a new version of libmpv-android, check
    Android refuses an update signed with another key.
 3. The tag is `vX.Y.Z` and the APK's asset `replayer-X.Y.Z.apk`: installed apps look for exactly those. They show the release's notes as plain text, up to
    `**Instalación**`.
-4. The last trvl goes along in **every** release, as `trvl-X.Y.Z.apk` with `trvl-X.Y.Z-source.tar.gz`: the same two files as in the release before.
-   Replayer looks for it only in the latest release, so one without it leaves whoever still has trvl with no way to bring their data.
-5. The source goes beside the APK, below. Without it the release isn't published.
+4. The source goes beside the APK, below. Without it the release isn't published.
+5. It is published on the project's Forgejo, below. The addresses are in `data/Releases.kt` and go into every APK: apps already installed go on asking
+   there.
+
+### Publishing on Forgejo
+
+Of version 15, the server's when this was written, read in its source and its API's description (`/api/swagger` where the server offers it).
+
+1. The commit is in the repository, and the repository is public: to whoever hasn't signed in, a private one answers 404, which installed apps take as no
+   news. Trying first in a private one is fine.
+2. Make the release as a **draft** with the new tag `vX.Y.Z` on that commit, and its notes. Forgejo makes the tag when the release is published, not before.
+3. Upload every asset, and `SHA256SUMS` last. The web page takes a few files at a time (`max_files` of `/api/v1/settings/attachment`); the API,
+   `POST /api/v1/repos/<owner>/<repo>/releases/<id>/assets?name=<name>` with the file as the form's `attachment`, one a call. The largest is over 400 MB: a proxy
+   before the server may allow less. The token for the API comes from the environment or a file and is never written in a command.
+4. Compare the draft's list with `SHA256SUMS`: every file, by name and size.
+5. Publish it, not as a pre-release. Installed apps see the latest release by date that is neither a draft nor a pre-release, so nothing older is
+   published after it.
+6. Without signing in: `/api/v1/repos/<owner>/<repo>/releases/latest` gives the tag, and the APK and `SHA256SUMS` download from
+   `/<owner>/<repo>/releases/download/vX.Y.Z/<name>` and pass `sha256sum --check --ignore-missing SHA256SUMS`.
+
+A published release's assets aren't changed: an app that found it before keeps the checksum it read. A mistake is a new version.
+
+### `SHA256SUMS`
+
+Forgejo gives no checksum of an asset, so each release has this one, of every other asset. It is what `sha256sum *` (or `shasum -a 256 *`) writes in the
+folder of the assets: for each file, 64 hexadecimal digits in lower case, two spaces (or a space and `*`), and the name with no folder. The app
+takes the size from the release and the SHA-256 from here, both for its own update and for trvl, whose repository's releases have one too. With no such file, no line for the APK, more than one, or a line in another
+form, it refuses the APK: silently on opening, with a message if the person asked. It guards against a damaged or half-made release; against a
+forged one there is Android's check of the certificate, since whoever could change the APK there could change this file too.
 
 ### Source beside the APK
 
-LGPL-2.1 (section 6d), GPL-3.0 (section 6d) and the standard (B490) ask for it. These are assets of the same GitHub release:
+LGPL-2.1 (section 6d), GPL-3.0 (section 6d) and the standard (B490) ask for it. These are assets of the same release:
 
 - Replayer's own source at that tag (`git archive`), which has the build of every native part it builds: `native/`.
-- trvl's own source at the commit its APK was built from: all that builds it, without its tests and working notes, which name what isn't ours to publish
-  (`git archive --prefix=trvl-X.Y.Z/ <commit> -- . ':(exclude)app/src/test' ':(exclude)docs' ':(exclude)AGENTS.md' ':(exclude)CLAUDE.md'`). Its libraries
-  are Replayer's, at the same versions, so what follows serves both.
 - The exact source archives of each LGPL or GPL part as built, at the versions and commits of `ui/Notices.kt`: libnfs and libsmb2 (the
   archives that `app/build.gradle.kts` fetches), libmpv-android with its build scripts, mpv, FFmpeg 9.0.3 with Mbed TLS, dav1d and libxml2 (the archives
   that `native/ffmpeg/Dockerfile` fetches; its patch, its scripts and the wrapper of its encoders, `ddp.c`, are in Replayer's own source), libplacebo
@@ -52,15 +75,17 @@ LGPL-2.1 (section 6d), GPL-3.0 (section 6d) and the standard (B490) ask for it. 
 
 `tools/release-sources.sh <folder>` fetches all but the first from the list `tools/release-sources.tsv` (SHA-256, name, address; about 615 MB) and checks each
 one. Keep the list in step with `ui/Notices.kt`. GitHub and GitLab make an archive of a commit when it is asked for and may one day pack it differently:
-then compare what is inside before writing the new checksum. The list and the checksums of everything go in the release as `SHA256SUMS` and `SOURCES.tsv`.
+then compare what is inside before writing the new checksum. The list goes in the release as `SOURCES.tsv`.
 
 The repository that About names is public by then, as `licences_help` says.
 
 ## Moving from trvl
 
 The trvl that people have hands nothing over, so Replayer first installs the last one over it (`trvl/LastTrvl.kt`, standard F150), which keeps its data.
-It takes the asset `trvl-X.Y.Z.apk` of its own latest release, whatever the version, and gives it to Android's installer only with the size and the
-SHA-256 that GitHub publishes, trvl's package, Replayer's own certificate and a higher `versionCode` than the one installed. Android asks the person. A
+It takes the asset `trvl-X.Y.Z.apk` of the latest release `vX.Y.Z` of trvl's own repository (`TRVL_REPO` in `data/Releases.kt`; how it is published is
+in that repository's `docs/release.md`), and gives it to Android's installer only with the size and the
+SHA-256 that the release publishes, trvl's package, Replayer's own certificate and a higher `versionCode` than the one installed. That release has to be
+public before Replayer's first one, or whoever has trvl can't bring their data. Android asks the person. A
 development build looks for `com.trvl.app.dev`, which no release has: there, install trvl's own debug build by hand.
 
 The rules of the rest are the standard's F144 to F149. In detail, for trvl to match (`trvl/Handover.kt`; `FakeTrvl` in the tests is an example):

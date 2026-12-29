@@ -24,8 +24,6 @@ class UpdateDeclined : IOException()
 /** Android's installer didn't take it. [status]: one of PackageInstaller's. */
 class InstallRefused(val status: Int) : IOException("installer status $status")
 
-internal val GITHUB_HEADERS = mapOf("User-Agent" to "replayer-android/${BuildConfig.VERSION_NAME}")
-
 /** Writes [url] into [to]. Throws unless it is [size] bytes with that [sha256]: whoever calls must then drop what was written. Blocking. */
 internal fun downloadExactly(url: String, size: Long, sha256: String, to: OutputStream, progress: (Float) -> Unit) {
     val hash = MessageDigest.getInstance("SHA-256")
@@ -39,7 +37,7 @@ internal fun downloadExactly(url: String, size: Long, sha256: String, to: Output
             progress(done.toFloat() / size)
         }
     }
-    val status = httpRequest(url, out, size, GITHUB_HEADERS)
+    val status = httpRequest(url, out, size, RELEASE_HEADERS)
     if (status != 200) throw IOException("HTTP $status")
     if (done != size || hash.digest().joinToString("") { "%02x".format(it) } != sha256) throw IOException("the download is damaged")
 }

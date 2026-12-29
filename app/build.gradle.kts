@@ -113,7 +113,7 @@ android {
             // debug build with the data kept and plays. Never distribute it.
             val perf = providers.gradleProperty("replayer.perf").orNull == "true"
             if (perf) development()
-            // GitHub's APK only installs over one signed with the production key.
+            // A release's APK only installs over one signed with the production key.
             buildConfigField("boolean", "SELF_UPDATE", "${!perf}")
             testValues(carried = perf)
             // Without the key the release APK comes out unsigned (not installable), never debug-signed (unless perf).

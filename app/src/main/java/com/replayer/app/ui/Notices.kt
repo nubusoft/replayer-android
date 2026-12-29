@@ -3,6 +3,7 @@
 package com.replayer.app.ui
 
 import com.replayer.app.BuildConfig
+import com.replayer.app.data.REPLAYER_REPO
 
 /**
  * Every part shipped inside the APK, also one built into another, with the copyright lines its own source states, its licence and where its
@@ -20,7 +21,7 @@ val NOTICES = listOf(
     Notice(
         APP_NAME,
         "© ${BuildConfig.BUILD_YEAR} the Replayer authors",
-        "GPL-3.0-or-later", "https://github.com/Hammr7/replayer-android", listOf("GPL-3.0"),
+        "GPL-3.0-or-later", REPLAYER_REPO, listOf("GPL-3.0"),
     ),
     Notice(
         "libmpv-android 1.1.0 (libplayer.so, and how libmpv.so is built)",

@@ -192,7 +192,7 @@ class UserPrefs(private val sp: SharedPreferences, private val language: () -> S
         get() = yes("background_sync", true)
         set(v) = put { putBoolean("background_sync", v) }
 
-    /** Ask GitHub each time the app opens whether there is a newer Replayer ([AppUpdates]). */
+    /** Ask the releases page each time the app opens whether there is a newer Replayer ([AppUpdates]). */
     var updateCheck: Boolean
         get() = yes("x_update_check", true)
         set(v) = put { putBoolean("x_update_check", v) }

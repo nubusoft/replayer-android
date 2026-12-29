@@ -457,7 +457,7 @@
     <string name="closing_system">Lo cerró el sistema.</string>
     <string name="update_section">Actualizaciones</string>
     <string name="update_check">Buscar versiones nuevas</string>
-    <string name="update_check_help">Pregunta a GitHub cada vez que abres Replayer. No se instala nada sin que lo pidas.</string>
+    <string name="update_check_help">Pregunta a la página de versiones de Replayer cada vez que lo abres. No se instala nada sin que lo pidas.</string>
     <string name="update_check_on">Al abrir</string>
     <string name="update_check_now">Buscar ahora</string>
     <string name="update_checking">Buscando…</string>

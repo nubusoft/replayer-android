@@ -11,6 +11,6 @@ The first public release, for TVs, tablets and phones with Android 7.0 or later.
 - Playing from AllDebrid and TorBox, from Usenet servers over TLS, and from SMB, NFS, SFTP, FTPS, FTP and WebDAV servers.
 - Two engines, ExoPlayer and MPV (experimental), with HDR, Dolby Vision, and Dolby and DTS sent untouched where the output takes them.
 - Setting everything up from a phone, in Spanish or English.
-- Updates from GitHub, installed only when you ask.
+- Updates from the releases page, installed only when you ask.
 - Moving everything from trvl, the app Replayer replaces: its settings, accounts, servers, list, watched marks and themes. Replayer updates trvl one last time to
   do it, once you and Android say yes.

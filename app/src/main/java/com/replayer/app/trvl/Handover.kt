@@ -54,7 +54,7 @@ class Handed internal constructor(val holds: Holding, val missing: Set<Part>, in
 }
 
 /** Why nothing can be taken (standard F147). */
-enum class Why { ABSENT, NEWER, UNREADABLE, SPACE, DOWNLOAD, DECLINED }
+enum class Why { ABSENT, NEWER, UNREADABLE, SPACE, DOWNLOAD, /** What was downloaded isn't trvl's, or isn't newer. */ NOT_LAST, DECLINED }
 
 /** Nothing can be taken. [what] it was, for the log: never a value, nor an error's own text, which may quote one. */
 class HandoverRefused(val why: Why, val what: String) : Exception("$why: $what")

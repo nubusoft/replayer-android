@@ -104,7 +104,8 @@ private val Why.text: Int get() = when (this) {
     Why.NEWER -> R.string.import_why_newer
     Why.UNREADABLE -> R.string.import_why_unreadable
     Why.SPACE -> R.string.import_why_space
-    Why.DOWNLOAD -> R.string.import_why_download
+    // The standard has no words of its own yet for the second.
+    Why.DOWNLOAD, Why.NOT_LAST -> R.string.import_why_download
     Why.DECLINED -> R.string.import_why_declined
 }
 
