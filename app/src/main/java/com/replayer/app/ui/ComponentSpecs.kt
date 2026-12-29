@@ -243,6 +243,8 @@ object Specs {
         /** The columns for the quality ("1080p") and the size ("124,3 GB") on wide screens. */
         val qualityWidth = 56.dp
         val sizeWidth = 76.dp
+        /** An addon says its own name, as long as it likes. */
+        val providerMax = 160.dp
         val status = 18.dp
         /** A file being read: a band of the accent crossing the row, this much of it. */
         const val READING_BAND = 0.5f

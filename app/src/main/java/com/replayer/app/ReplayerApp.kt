@@ -3,6 +3,10 @@
 package com.replayer.app
 
 import android.app.Application
+import com.replayer.app.addon.AddonClient
+import com.replayer.app.addon.AddonTitles
+import com.replayer.app.addon.Addons
+import com.replayer.app.addon.IdSources
 import com.replayer.app.data.CatalogStore
 import com.replayer.app.data.Playback
 import com.replayer.app.data.Secrets
@@ -98,7 +102,15 @@ class ReplayerApp : Application() {
         com.replayer.app.player.FileFactsStore.onRead = { uri, facts ->
             if (com.replayer.app.network.NetworkAddress.isOne(uri)) scope.launch(kotlinx.coroutines.Dispatchers.IO) { titles.correct(uri, facts) }
         }
-        catalog = CatalogStore(filesDir, "replayer-android/${packageManager.getPackageInfo(packageName, 0).versionName}", scope, { isOnline() }, { userPrefs.catalogFailure = it }) {
+        val userAgent = "replayer-android/${packageManager.getPackageInfo(packageName, 0).versionName}"
+        val addons = AddonClient(userAgent)
+        Addons.shared = Addons({ Playback.secrets }, addons, { on ->
+            AddonTitles(java.io.File(filesDir, "addons.sqlite"), addons, on, IdSources(
+                here = { type, ids -> catalog.current?.tmdbOf(type, ids).orEmpty() }, hereImdb = { type, id -> catalog.current?.imdbOf(type, id) },
+                hasKey = { Playback.secrets.tmdbKey() != null }, tmdb = { path -> Playback.secrets.tmdbKey()?.let { com.replayer.app.data.TmdbLogos.ask(path, it) } },
+            ))
+        })
+        catalog = CatalogStore(filesDir, userAgent, scope, { isOnline() }, { userPrefs.catalogFailure = it }) {
             userPrefs.catalogTitles = (it.movies + it.series).toInt()
             userPrefs.catalogUpdated = System.currentTimeMillis()
             NetworkExplorer.shared?.catalogUpdated()
@@ -122,6 +134,8 @@ class ReplayerApp : Application() {
         updates.onAppShown()
         scope.launch {
             startup.join()
+            // What they give may have changed since yesterday.
+            launch(Dispatchers.IO) { if (Addons.shared?.refresh() == true) catalog.reload() }
             // Without Nebula nothing says that the catalog is being updated.
             val alone = userPrefs.catalogBoot == null || !Playback.secrets.nebulaEnabled
             NetworkExplorer.shared?.start(if (alone) { last -> CatalogWork.due(last, System.currentTimeMillis()) } else null)

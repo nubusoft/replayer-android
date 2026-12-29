@@ -61,6 +61,8 @@ import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import com.replayer.app.R
+import com.replayer.app.addon.Addons
+import com.replayer.app.addon.FilesOf
 import com.replayer.app.catalog.TitleCard
 import com.replayer.app.data.Playback
 import com.replayer.app.data.Playing
@@ -139,14 +141,17 @@ internal fun sameLength(aMs: Long?, bMs: Long?) = aMs != null && bMs != null && 
 /** Two files of the same film or episode whose lengths, both known, say that they are different cuts (standard B227). */
 internal fun otherCut(aMs: Long?, bMs: Long?) = aMs != null && bMs != null && aMs > 0 && bMs > 0 && !sameLength(aMs, bMs)
 
-/** [PlayFile], once it is known which file of a release it is: its place is that file's. */
+/**
+ * [PlayFile], once it is known which file of a release it is: its place is that file's. [settleNext]: near the end, what [next] is once the
+ * addons were asked for its files.
+ */
 @Composable
-fun PlayScreen(req: PlayRequest, resumeDirectly: Boolean, fromStart: Boolean, leftMs: Long?, next: PlayRequest?, displayRate: DisplayRate?, originalLanguage: String?, onDone: () -> Unit, onEnded: () -> Unit, onFiles: () -> Unit, onSettings: () -> Unit, onNext: (PlayRequest) -> Unit) {
+fun PlayScreen(req: PlayRequest, resumeDirectly: Boolean, fromStart: Boolean, leftMs: Long?, next: PlayRequest?, displayRate: DisplayRate?, originalLanguage: String?, onDone: () -> Unit, onEnded: () -> Unit, onFiles: () -> Unit, onSettings: () -> Unit, onNext: (PlayRequest) -> Unit, settleNext: suspend () -> PlayRequest? = { next }) {
     var file by remember { mutableStateOf(req.takeUnless { it.picksFile && !Playback.isOff(it.uri) }) }
     HideSystemBars()
     when (val f = file) {
         null -> PickFile(req, onDone, onFiles) { file = it }
-        else -> PlayFile(f, resumeDirectly, fromStart, leftMs, next, displayRate, originalLanguage, onDone, onEnded, onFiles, onSettings, onNext)
+        else -> PlayFile(f, resumeDirectly, fromStart, leftMs, next, displayRate, originalLanguage, onDone, onEnded, onFiles, onSettings, settleNext, onNext)
     }
 }
 
@@ -190,7 +195,7 @@ private suspend fun releaseVideos(req: PlayRequest): List<NzbFile> = try {
  * is another provider's: it goes on without asking only if it is as long.
  */
 @Composable
-private fun PlayFile(req: PlayRequest, resumeDirectly: Boolean, fromStart: Boolean, leftMs: Long?, next: PlayRequest?, displayRate: DisplayRate?, originalLanguage: String?, onDone: () -> Unit, onEnded: () -> Unit, onFiles: () -> Unit, onSettings: () -> Unit, onNext: (PlayRequest) -> Unit) {
+private fun PlayFile(req: PlayRequest, resumeDirectly: Boolean, fromStart: Boolean, leftMs: Long?, next: PlayRequest?, displayRate: DisplayRate?, originalLanguage: String?, onDone: () -> Unit, onEnded: () -> Unit, onFiles: () -> Unit, onSettings: () -> Unit, settleNext: suspend () -> PlayRequest?, onNext: (PlayRequest) -> Unit) {
     val library = LocalLibrary.current
     val off = remember { Playback.isOff(req.uri) }
     val resume = remember { library.resumePoint(req.key) }
@@ -200,6 +205,8 @@ private fun PlayFile(req: PlayRequest, resumeDirectly: Boolean, fromStart: Boole
     fun startFrom(ms: Long) { startAt = ms; openedAt = android.os.SystemClock.elapsedRealtime() }
     // The player gets the whole connection. Where it was left is read once it is gone, to go on at once the next time.
     DisposableEffect(Unit) {
+        // Of an addon's, to ask it for the link again (standard B960): before any link is asked for.
+        Addons.shared?.note(req.uri, FilesOf(req.card.type, req.card.tmdbId, req.season, req.episode))
         Ahead.preparer.play(req.uri)
         onDispose {
             HomePreview.filmClosed()
@@ -312,6 +319,7 @@ private fun PlayFile(req: PlayRequest, resumeDirectly: Boolean, fromStart: Boole
             PlaybackError(req.card, stringResource(R.string.resolver_missing), stringResource(R.string.resolver_missing_detail), stringResource(R.string.all_files), onRetry = onFiles)
         (e as? DebridException)?.code == Playback.NO_DEBRID ->
             PlaybackError(req.card, stringResource(R.string.debrid_missing), stringResource(R.string.debrid_missing_detail), stringResource(R.string.all_files), onRetry = onFiles)
+        e != null && insecure(e) -> PlaybackError(req.card, stringResource(R.string.playback_failed), resolveErrorText(e), stringResource(R.string.all_files), onRetry = onFiles)
         e != null -> PlaybackError(req.card, stringResource(if (stoppedAt == null) R.string.playback_failed else R.string.playback_stopped), resolveErrorText(e), onFiles = onFiles) {
             startFrom(stoppedAt ?: startAt!!)
             if (stoppedAt != null) startPaused = false
@@ -321,7 +329,7 @@ private fun PlayFile(req: PlayRequest, resumeDirectly: Boolean, fromStart: Boole
         !screenReady -> ScreenRateGate(req, l, displayRate!!, matchRate, matchSize) { paused -> startPaused = paused; screenReady = true }
         else -> Player(req, originalLanguage, l, startAt!!, openedAt, startPaused, next, onDone, onEnded, onFiles, onRestart = { at ->
             startFrom(at); startPaused = false; link = null; attempt++
-        }, onNext, onLeft = { at -> if (error != null) stoppedAt = at })
+        }, settleNext, onNext, onLeft = { at -> if (error != null) stoppedAt = at })
     }
 }
 
@@ -422,6 +430,9 @@ private fun PlaybackError(card: TitleCard, title: String, error: String, actionL
     }
 }
 
+/** No other try would change it (standard F165). */
+private fun insecure(e: Exception) = e is ResolveException && e.error == ResolveError.INSECURE
+
 @Composable
 private fun resolveErrorText(e: Exception): String = when {
     e is NetworkFailure || e is UntrustedServer -> stringResource(failureText(e))
@@ -435,6 +446,7 @@ private fun resolveErrorText(e: Exception): String = when {
     e is ResolveException && e.error == ResolveError.REJECTED -> stringResource(R.string.resolver_refused)
     e is ResolveException && e.error == ResolveError.RATE_LIMITED -> stringResource(R.string.resolver_limit)
     e is ResolveException && e.error == ResolveError.NETWORK -> stringResource(R.string.resolver_offline)
+    insecure(e) -> stringResource(R.string.addon_insecure)
     e is ResolveException && e.error.noLink -> {
         LaunchedEffect(e) { android.util.Log.w("replayer.player", "no link: ${e.error}") }
         stringResource(R.string.provider_no_link)
@@ -482,7 +494,7 @@ internal fun startSpeed(library: Library, req: PlayRequest): Float = if (req.sea
  * [hdrHandover]); falling back once to the other one if it can't start this file (see [fallbackEngine]).
  */
 @Composable
-private fun Player(req: PlayRequest, originalLanguage: String?, first: ResolvedLink, startAtMs: Long, openedAt: Long, startPaused: Boolean, next: PlayRequest?, onDone: () -> Unit, onEnded: () -> Unit, onFiles: () -> Unit, onRestart: (positionMs: Long) -> Unit, onNext: (PlayRequest) -> Unit, onLeft: (positionMs: Long) -> Unit) {
+private fun Player(req: PlayRequest, originalLanguage: String?, first: ResolvedLink, startAtMs: Long, openedAt: Long, startPaused: Boolean, next: PlayRequest?, onDone: () -> Unit, onEnded: () -> Unit, onFiles: () -> Unit, onRestart: (positionMs: Long) -> Unit, settleNext: suspend () -> PlayRequest?, onNext: (PlayRequest) -> Unit, onLeft: (positionMs: Long) -> Unit) {
     val prefs = com.replayer.app.ui.LocalPrefs.current
     var choice by remember { mutableStateOf(startEngine(prefs.playerEngine, req.hdr)) }
     var fellBack by remember { mutableStateOf(false) }
@@ -492,7 +504,7 @@ private fun Player(req: PlayRequest, originalLanguage: String?, first: ResolvedL
     val library = LocalLibrary.current
     val viewer = remember { ViewerState().apply { paused = startPaused; speed = startSpeed(library, req) } }
     androidx.compose.runtime.key(choice) {
-        EnginePlayer(req, originalLanguage, link, resumeAt, openedAt, choice, viewer, next, onDone, onEnded, onFiles, onRestart, onNext, onLeft, onStartFailed = { at, current, linkFailure ->
+        EnginePlayer(req, originalLanguage, link, resumeAt, openedAt, choice, viewer, next, onDone, onEnded, onFiles, onRestart, settleNext, onNext, onLeft, onStartFailed = { at, current, linkFailure ->
             val other = if (!mpvAvailable) null else fallbackEngine(choice.kind, everReady = false, alreadyFellBack = fellBack, linkFailure = linkFailure)
             if (other != null) { fellBack = true; resumeAt = at; link = current; choice = EngineChoice(other, EngineReason.FALLBACK) }
             other != null
@@ -509,6 +521,7 @@ private fun EnginePlayer(
     onEnded: () -> Unit, onFiles: () -> Unit,
     /** A broken Usenet download can't be prepared again: the whole playback starts over at that position. */
     onRestart: (positionMs: Long) -> Unit,
+    settleNext: suspend () -> PlayRequest?,
     onNext: (PlayRequest) -> Unit,
     /** It goes away, once it had started, at that position. */
     onLeft: (positionMs: Long) -> Unit,
@@ -535,6 +548,8 @@ private fun EnginePlayer(
     var current by remember { mutableStateOf(first) }
     // What plays goes on: it was waiting for this one (B648).
     LaunchedEffect(first) { if (current.late != null) current = first }
+    /** Why a link of an addon's can't be read, whoever asks for it. */
+    fun refused() = (runCatching { current.late?.takeIf { it.isDone }?.get() }.getOrNull() ?: current).addon?.failure
     val savedTracks = remember { library.tracksFor(req.uri) }
     val series = req.season != null
     val seriesTracks = remember { if (series) library.seriesTracksFor(req.card) else null }
@@ -651,7 +666,7 @@ private fun EnginePlayer(
 
             /** [cut] null: to be asked of the file itself. */
             private fun failed(error: PlaybackException, cut: Boolean?) {
-                if (current.usenet?.failure != null || current.network?.failure != null) {
+                if (current.usenet?.failure != null || current.network?.failure != null || refused() != null) {
                     failure = error
                     return
                 }
@@ -734,8 +749,10 @@ private fun EnginePlayer(
                 ended = true
                 savedAt = -1
                 rememberPosition()
+                fun follow(n: PlayRequest?) = if (n != null && !viewer.autoplayCancelled) onNext(n) else if (n == null) onEnded() else onDone()
                 val n = nextNow
-                if (n != null && !viewer.autoplayCancelled) onNext(n) else if (n == null) onEnded() else onDone()
+                // It got here before its last minutes did.
+                if (n?.uri == Addons.UNASKED && !viewer.autoplayCancelled) scope.launch { follow(settleNext()?.takeIf { it.uri != Addons.UNASKED }) } else follow(n)
             }
         }
         player.addListener(listener)
@@ -782,13 +799,14 @@ private fun EnginePlayer(
         }
     }
     // The next episode is got ready in the last two minutes of this one, so autoplay starts without the wait.
-    // From its beginning, where autoplay starts it (B665).
+    // From its beginning, where autoplay starts it (B665). Of an addon only its list of files is asked for (B663).
+    var settled by remember { mutableStateOf(false) }
     LaunchedEffect(player, next) {
         // Nothing of a file of the user's own servers is got ready (B911).
         val n = next?.takeUnless { NetworkAddress.isOne(it.uri) } ?: return@LaunchedEffect
         while (true) {
             val left = player.duration - player.currentPosition
-            if (player.duration > 0 && left < NEXT_AHEAD_MS) { Ahead.preparer.next(n.wanted(library).copy(fromMs = 0)); break }
+            if (player.duration > 0 && left < NEXT_AHEAD_MS) { if (!settled) { settled = true; if (settleNext() != n) break }; Ahead.preparer.next(n.wanted(library).copy(fromMs = 0)); break }
             delay(10_000)
         }
     }
@@ -804,7 +822,11 @@ private fun EnginePlayer(
             PlaybackError(req.card, stringResource(R.string.playback_stopped), stringResource(R.string.file_incomplete_detail), stringResource(R.string.all_files), onRetry = onFiles)
             return
         }
-        val downloadError = current.usenet?.failure ?: current.network?.failure
+        val downloadError = current.usenet?.failure ?: current.network?.failure ?: refused()
+        if (downloadError != null && insecure(downloadError)) {
+            PlaybackError(req.card, title, resolveErrorText(downloadError), stringResource(R.string.all_files), onRetry = onFiles)
+            return
+        }
         if (downloadError != null) {
             PlaybackError(req.card, title, resolveErrorText(downloadError), onFiles = onFiles, onRetry = restart)
             return
@@ -903,7 +925,7 @@ private fun EnginePlayer(
             started = rendered,
             audioNote = { f, supported, selected -> engine.audioNote(context, f, supported, selected) },
         )
-        if (next != null && !viewer.autoplayCancelled) NextEpisodeCard(player, next, nextCard, controlsVisible, onPlay = { onNext(next) }, onCancel = { viewer.autoplayCancelled = true })
+        if (next != null && next.uri != Addons.UNASKED && !viewer.autoplayCancelled) NextEpisodeCard(player, next, nextCard, controlsVisible, onPlay = { onNext(next) }, onCancel = { viewer.autoplayCancelled = true })
     }
 }
 

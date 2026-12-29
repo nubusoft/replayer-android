@@ -74,7 +74,11 @@ fun randomEpisodeOf(repo: CatalogRepository, library: Library, prefs: PlaybackPr
     repeat(EPISODE_TRIES) {
         val season = seasons.randomOrNull() ?: return null
         val episodes = repo.episodes(card.titleId, season.number)
-        val e = (episodes.filter { (it.season to it.episode) !in watched }.ifEmpty { episodes }).randomOrNull() ?: return@repeat
+        val drawn = (episodes.filter { (it.season to it.episode) !in watched }.ifEmpty { episodes }).randomOrNull() ?: return@repeat
+        val e = if (!repo.unasked(card, drawn.season, drawn.episode)) drawn else {
+            repo.askAddons(card, drawn.season, drawn.episode)
+            repo.episodes(card.titleId, season.number).firstOrNull { it.episode == drawn.episode } ?: return@repeat
+        }
         val best = SourcePicker.best(e.sources, prefs.copy(original = detail.originalLanguage), Playback.deviceCaps()) ?: return@repeat
         return PlayRequest(card, best.uri, e.season, e.episode, best.hdr, best.fps)
     }

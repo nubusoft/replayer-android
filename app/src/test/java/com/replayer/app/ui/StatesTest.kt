@@ -399,8 +399,7 @@ class StatesTest {
         try {
             val base = "https://127.0.0.1:${server.localPort}"
             val file = File(tmp.root, "catalog.sqlite")
-            fun origin() = CatalogRepository::class.java.declaredConstructors.first { it.parameterCount == 4 }.apply { isAccessible = true }
-                .newInstance(null, com.replayer.app.origin.Origin(base, "test"), file, null) as CatalogRepository
+            fun origin() = CatalogRepository(null, com.replayer.app.origin.Origin(base, "test"), file)
             origin().close() // Makes the tables.
             com.replayer.app.nebula.CatalogDb.open(file).use { db ->
                 db.exec("INSERT INTO titles VALUES ('movie', 907, '$base', '{\"tmdbid\":907,\"title\":\"Whiplash 7\",\"overview\":\"Lo que se sabe\"}')")
@@ -431,6 +430,84 @@ class StatesTest {
         val root = (rule.onAllNodes(isRoot())[1].fetchSemanticsNode().root as ViewRootForTest).view.rootView
         activity.onActivity { for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) root.dispatchKeyEvent(KeyEvent(action, code)) }
         rule.waitForIdle()
+    }
+
+    /** The app's catalog with one addon beside it, that answers with [fake]'s pages. */
+    private fun withAddon(fake: com.replayer.app.addon.FakeAddon, nebula: Boolean, test: (com.replayer.app.addon.Addons) -> Unit) {
+        com.replayer.app.data.TestKeyStore.install()
+        val addons = com.replayer.app.addon.Addons({ Playback.secrets }, fake.client(), { on ->
+            com.replayer.app.addon.AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on, com.replayer.app.addon.IdSources(hasKey = { false }, tmdb = { null }))
+        }, { null })
+        com.replayer.app.addon.Addons.shared = addons
+        try {
+            open {
+                Playback.secrets.setAddons(listOf(com.replayer.app.addon.FakeAddon.addon()))
+                val local = if (nebula) com.replayer.app.catalog.NebulaReader.open(smallCatalog(File(tmp.root, "nebula.sqlite"), 3)) else null
+                CatalogState.Ready(CatalogRepository(local, null, File(tmp.root, "catalog.sqlite"), null, addons))
+            }
+            test(addons)
+        } finally {
+            com.replayer.app.addon.Addons.shared = null
+            activity.close()
+            addons.titles.close()
+        }
+    }
+    private fun file(name: String) = """{"streams": [{"url": "https://a.test/1", "behaviorHints": {"filename": "$name"}}]}"""
+
+    /** B957, B958 */
+    @Test fun `a film that only an addon has says that it asks, then why there is no Play, and Play comes with its files`() {
+        val path = "stream/movie/tmdb%3A10378.json"
+        val fake = com.replayer.app.addon.FakeAddon(pages = arrayOf("catalog/movie/popular.json" to com.replayer.app.addon.FakeAddon.metas(com.replayer.app.addon.FakeAddon.film(10378, "Big Buck Bunny")), path to null))
+        withAddon(fake, nebula = false) {
+            press(text(R.string.nav_movies))
+            wait("Big Buck Bunny")
+            assertEquals("no film's files are asked for from a list", emptyList<String>(), fake.asked.filter { it.startsWith("stream") })
+            press("Big Buck Bunny")
+            wait(text(R.string.files_failed))
+            rule.waitUntil(5_000) { focused(text(R.string.retry)) }
+            fake.pages[path] = file("Big.Buck.Bunny.1080p.mkv")
+            key(KeyEvent.KEYCODE_DPAD_CENTER)
+            rule.waitUntil(5_000) { focused("Reproducir") }
+            assertEquals(0, rule.onAllNodes(hasText(text(R.string.files_failed))).fetchSemanticsNodes().size)
+        }
+    }
+
+    /** B958 */
+    @Test fun `a film that no addon has a file of says so`() {
+        val fake = com.replayer.app.addon.FakeAddon(pages = arrayOf(
+            "catalog/movie/popular.json" to com.replayer.app.addon.FakeAddon.metas(com.replayer.app.addon.FakeAddon.film(10378, "Big Buck Bunny")), "stream/movie/tmdb%3A10378.json" to """{"streams": []}""",
+        ))
+        withAddon(fake, nebula = false) {
+            press(text(R.string.nav_movies))
+            wait("Big Buck Bunny")
+            press("Big Buck Bunny")
+            wait(text(R.string.addon_no_files))
+        }
+    }
+
+    /** B956 */
+    @Test fun `an episode's files are asked for from its row, which they take the place of`() {
+        val fake = com.replayer.app.addon.FakeAddon(pages = arrayOf(
+            "catalog/series/popular.json" to """{"metas": [{"id": "tmdb:70523", "type": "series", "name": "Dark"}]}""",
+            "meta/series/tmdb%3A70523.json" to """{"meta": {"id": "tmdb:70523", "type": "series", "name": "Dark", "videos": [{"id": "own-1", "season": 1, "episode": 1}, {"id": "own-2", "season": 1, "episode": 2}, {"id": "own-3", "season": 1, "episode": 3}]}}""",
+            "stream/series/own-1.json" to file("Dark.S01E01.1080p.mkv"), "stream/series/own-2.json" to file("Dark.S01E02.720p.mkv"),
+        ))
+        withAddon(fake, nebula = false) {
+            press(text(R.string.nav_series))
+            wait("Dark")
+            press("Dark")
+            rule.waitUntil(5_000) { focused("Reproducir") }
+            assertEquals("only the one that Play takes", listOf("stream/series/own-1.json"), fake.asked.filter { it.startsWith("stream") })
+            press(text(R.string.episodes))
+            wait(text(R.string.addon_look))
+            assertEquals(2, rule.onAllNodes(hasText(text(R.string.addon_look))).fetchSemanticsNodes().size)
+            menuKey(KeyEvent.KEYCODE_DPAD_DOWN)
+            rule.waitUntil(5_000) { focused(text(R.string.addon_look)) }
+            menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
+            rule.waitUntil(5_000) { rule.onAllNodes(hasText(text(R.string.addon_look))).fetchSemanticsNodes().size == 1 }
+            rule.waitUntil(5_000) { focused("720p") }
+            assertEquals("the third isn't asked for", listOf("stream/series/own-1.json", "stream/series/own-2.json"), fake.asked.filter { it.startsWith("stream") })
+        }
     }
 
     /** B252, B13. */

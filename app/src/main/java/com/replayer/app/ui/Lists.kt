@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -59,9 +60,11 @@ import com.replayer.app.catalog.SearchFilter
 import com.replayer.app.catalog.TitleCard
 import com.replayer.app.catalog.TmdbImages
 import com.replayer.app.data.cleanText
+import com.replayer.app.data.titleKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 /** Search as you type: the catalog's own prefix match (accents ignored), most popular first. */
@@ -107,9 +110,19 @@ fun SearchScreen(repo: CatalogRepository, nav: Navigator, opened: Boolean = fals
         runCatching { field.requestFocus() }
         keyboard?.show()
     }
-    LaunchedEffect(repo, query, filter) {
-        delay(SEARCH_DEBOUNCE_MS)
-        answer = Triple(query, filter, if (query.isBlank()) emptyList() else withContext(Dispatchers.IO) { repo.search(query, filter) })
+    // What the addons find by themselves comes later than the rest, and joins it (standard B954).
+    var brought by remember { mutableStateOf(0) }
+    LaunchedEffect(repo, query) {
+        if (query.isBlank() || !repo.seeks) return@LaunchedEffect
+        delay(ADDONS_DEBOUNCE_MS)
+        if (runInterruptible(Dispatchers.IO) { repo.seek(query) }) brought++
+    }
+    val grid = remember(answer.first, answer.second) { LazyGridState() }
+    LaunchedEffect(repo, query, filter, brought) {
+        val again = query.isNotBlank() && answer.first == query && answer.second == filter
+        if (!again) delay(SEARCH_DEBOUNCE_MS)
+        val found = if (query.isBlank()) emptyList() else withContext(Dispatchers.IO) { repo.search(query, filter) }
+        if (again) { if (!repo.isClosed) results.swap(grid, answer.third, found, ::titleKey) { answer = Triple(query, filter, found) } } else answer = Triple(query, filter, found)
     }
     LaunchedEffect(repo, answer.third.isNotEmpty(), repo.learned.intValue) {
         if (answer.third.isNotEmpty() && (genres.isEmpty() || genresAt != repo.learned.intValue)) genres = withContext(Dispatchers.IO) { runCatching { repo.allGenres() }.getOrDefault(emptyList()) }.also { genresAt = repo.learned.intValue }
@@ -125,7 +138,7 @@ fun SearchScreen(repo: CatalogRepository, nav: Navigator, opened: Boolean = fals
         // Up from the first row goes to the first filter, not to the nearest one (standard B254).
         Box(Modifier.fillMaxSize().focusProperties { onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Up && hasFilters) toFilters() } }.focusGroup()) {
         if (query.isBlank()) Box(Modifier.fillMaxSize()) { EmptyView(stringResource(R.string.search_prompt)) }
-        else if (answer.first == query && answer.second == filter) TitleGrid(answer.third, done = true, grid = rememberLazyGridState(), nav = nav, restore = results, topInset = fieldInset, empty = stringResource(R.string.search_none, query.trim()), beside = true, repo = repo)
+        else if (answer.first == query && answer.second == filter) TitleGrid(answer.third, done = true, grid = grid, nav = nav, restore = results, topInset = fieldInset, empty = stringResource(R.string.search_none, query.trim()), beside = true, repo = repo)
         else if (answer.third.isNotEmpty()) TitleGrid(answer.third, done = true, grid = rememberLazyGridState(), nav = nav, topInset = fieldInset, beside = true, repo = repo)
         }
         Column(Modifier.fillMaxWidth().fadeBar().padding(start = LocalContentStart.current, end = LocalContentEnd.current, top = LocalStatusInset.current, bottom = Tokens.s4)) {
@@ -254,4 +267,5 @@ fun CollectionScreen(repo: CatalogRepository, name: String, nav: Navigator) {
 }
 
 private const val SEARCH_DEBOUNCE_MS = 200L
+private const val ADDONS_DEBOUNCE_MS = 500L
 private const val COLLECTIONS_MAX = 200

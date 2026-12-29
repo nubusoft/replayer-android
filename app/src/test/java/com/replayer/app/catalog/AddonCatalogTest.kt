@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright the Replayer authors
+package com.replayer.app.catalog
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.replayer.app.addon.AddonTitles
+import com.replayer.app.addon.Addons
+import com.replayer.app.addon.FakeAddon
+import com.replayer.app.addon.FakeAddon.Companion.film
+import com.replayer.app.addon.FakeAddon.Companion.metas
+import com.replayer.app.addon.IdSources
+import com.replayer.app.addon.Part
+import com.replayer.app.data.Playback
+import com.replayer.app.data.Secrets
+import com.replayer.app.data.TestKeyStore
+import com.replayer.app.player.FileFactsStore
+import com.replayer.app.player.PlayRequest
+import com.replayer.app.ui.nextEpisode
+import com.replayer.app.ui.smallCatalog
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** An addon as one more provider of the catalog (B950 to B957). */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [36])
+class AddonCatalogTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val fake = FakeAddon()
+    private lateinit var addons: Addons
+    private val prefs = PlaybackPrefs()
+
+    @Before fun start() {
+        TestKeyStore.install()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        FileFactsStore.init(context)
+        Playback.device = com.replayer.app.player.DeviceAnswers(context)
+        Playback.secrets = Secrets(context.getSharedPreferences("addon-catalog", Context.MODE_PRIVATE)).apply { setAddons(listOf(FakeAddon.addon())) }
+        addons = Addons({ Playback.secrets }, fake.client(), { on -> AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on, IdSources(hasKey = { false }, tmdb = { null })) }, { null })
+        fake.pages["catalog/movie/popular.json"] = metas(film(901, "Its own word for Avatar"), film(10378, "Big Buck Bunny"))
+        fake.pages["catalog/series/popular.json"] = """{"metas": [{"id": "tmdb:70523", "type": "series", "name": "Dark"}]}"""
+        fake.pages["meta/movie/tmdb%3A10378.json"] = """{"meta": {"id": "tmdb:10378", "type": "movie", "name": "Big Buck Bunny", "description": "A rabbit.", "releaseInfo": "2008"}}"""
+        fake.pages["meta/series/tmdb%3A70523.json"] = """{"meta": {"id": "tmdb:70523", "type": "series", "name": "Dark", "videos": [
+            {"id": "own-1", "season": 1, "episode": 1, "title": "One", "released": "2017-12-01"}, {"id": "own-2", "season": 1, "episode": 2, "released": "2017-12-01"},
+            {"id": "own-3", "season": 2, "episode": 1}, {"id": "own-4", "season": 2, "episode": 2, "released": "2999-01-01"}]}}"""
+    }
+
+    @After fun stop() = addons.titles.close()
+
+    private fun repo(nebula: Boolean = false) =
+        CatalogRepository(if (nebula) NebulaReader.open(smallCatalog(File(tmp.root, "nebula.sqlite"), 3)) else null, null, File(tmp.root, "catalog.sqlite"), null, addons)
+    private fun streams(name: String) = """{"streams": [{"url": "https://a.test/1", "behaviorHints": {"filename": "$name"}}]}"""
+
+    /** B950, B951, B955 */
+    @Test fun `alone, it has rows, a grid, a search and pages`() = repo().use { r ->
+        assertTrue(r.answers())
+        r.refreshRow(RowKind.POPULAR, MediaType.MOVIE)
+        assertEquals(listOf(901L, 10378L), r.row(RowKind.POPULAR, MediaType.MOVIE).map { it.tmdbId })
+        assertEquals("none of those that nobody orders", 0, r.row(RowKind.TOP_RATED, MediaType.MOVIE).size)
+        assertEquals(listOf(Sort.POPULAR), r.sorts)
+        assertEquals(listOf(901L, 10378L), r.browse(BrowseFilter(MediaType.MOVIE), 0, 30).map { it.tmdbId })
+        assertEquals(listOf(10378L), r.search("bunny").map { it.tmdbId })
+        val detail = r.detail(r.card(MediaType.MOVIE, 10378)!!.titleId)!!
+        assertEquals(listOf("A rabbit.", false, 2008), listOf(detail.overview, detail.filesFailed, detail.card.year))
+    }
+
+    /** B953 */
+    @Test fun `a title that another provider has is one title, with the files of both`() = repo(nebula = true).use { r ->
+        r.refreshRow(RowKind.POPULAR, MediaType.MOVIE)
+        val card = r.card(MediaType.MOVIE, 901)!!
+        assertEquals("Nebula's word goes first", "Avatar", card.title.substringBefore(' '))
+        assertEquals(1, r.row(RowKind.POPULAR, MediaType.MOVIE).count { it.tmdbId == 901L })
+        assertEquals(1, r.movieSources(card.titleId).size)
+        fake.pages["stream/movie/tmdb%3A901.json"] = streams("Avatar.1080p.mkv")
+        r.askAddons(card, null, null)
+        assertEquals(setOf("nebula", "addon"), r.movieSources(card.titleId).map { it.uri.substringBefore(':') }.toSet())
+    }
+
+    /** B956, B663 */
+    @Test fun `a series has the episodes that aired, whose files are asked for one by one`() = repo().use { r ->
+        r.browse(BrowseFilter(MediaType.SERIES), 0, 30)
+        val card = r.card(MediaType.SERIES, 70523)!!
+        val detail = r.detail(card.titleId)!!
+        assertEquals(listOf(1 to 2, 2 to 1), detail.seasons.map { it.number to it.episodeCount })
+        assertEquals(listOf(1 to 0, 2 to 0), r.episodes(card.titleId, 1).map { it.episode to it.sources.size })
+        assertEquals(mapOf(1 to "One"), r.episodeNames(card.titleId, 1))
+        assertTrue(r.unasked(card, 1, 2))
+        val at = PlayRequest(card, "addon:x", 1, 1)
+        fake.asked.clear()
+        assertEquals("known to follow, but not which file", listOf(Addons.UNASKED, 1, 2), nextEpisode(r, at, prefs)!!.let { listOf(it.uri, it.season, it.episode) })
+        assertEquals(emptyList<String>(), fake.asked)
+        fake.pages["stream/series/own-2.json"] = streams("Dark.S01E02.1080p.mkv")
+        val next = nextEpisode(r, at, prefs, ask = true)!!
+        assertTrue(Addons.of(next.uri, addons.all) != null)
+        assertEquals(listOf("stream/series/own-2.json"), fake.asked)
+        fake.pages["stream/series/own-3.json"] = """{"streams": []}"""
+        assertNull("none has it: no card", nextEpisode(r, next, prefs, ask = true))
+        assertNull("nor for one that hasn't aired", nextEpisode(r, PlayRequest(card, "addon:x", 2, 1), prefs))
+    }
+
+    /** B961 */
+    @Test fun `with its titles switched off it lists none, and still gives files`() = repo(nebula = true).use { r ->
+        addons.save(addons.all.map { it.copy(off = setOf(Part.TITLES)) })
+        r.refreshRow(RowKind.POPULAR, MediaType.MOVIE)
+        assertNull(r.card(MediaType.MOVIE, 10378))
+        assertEquals(emptyList<String>(), fake.asked)
+        assertTrue(r.unasked(r.card(MediaType.MOVIE, 901)!!, null, null))
+    }
+}

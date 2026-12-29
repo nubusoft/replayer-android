@@ -108,6 +108,27 @@ class NebulaReader private constructor(private val conn: SQLiteConnection, table
         }
     }
 
+    /** The TMDB ids of those of [imdb] that are here (standard F166). */
+    @Synchronized
+    fun tmdbOf(type: MediaType, imdb: Collection<String>): Map<String, Long> = guarded(emptyMap()) {
+        imdb.chunked(500).flatMap { some ->
+            conn.prepare("SELECT imdb_id, tmdb_id FROM $t WHERE media_type = ? AND imdb_id IN (${some.joinToString(",") { "?" }})").use { st ->
+                st.bindText(1, type.db)
+                some.forEachIndexed { i, id -> st.bindText(i + 2, id) }
+                buildList { while (st.step()) add(text(st, 0) to (text(st, 1).toLongOrNull() ?: 0)) }
+            }
+        }.filter { it.second > 0 }.toMap()
+    }
+
+    @Synchronized
+    fun imdbOf(type: MediaType, tmdb: Long): String? = guarded(null) {
+        conn.prepare("SELECT imdb_id FROM $t WHERE media_type = ? AND tmdb_id = ?").use { st ->
+            st.bindText(1, type.db)
+            st.bindText(2, tmdb.toString())
+            if (st.step()) nullable(st, 0) else null
+        }
+    }
+
     /** Popular titles of one category ("Anime", "Dibujo", "Documental"…), any type. */
     @Synchronized
     fun category(category: String, limit: Int = 30, offset: Int = 0): List<TitleCard> = guarded(emptyList()) {

@@ -2,6 +2,9 @@
 // Copyright the Replayer authors
 package com.replayer.app.catalog
 
+import com.replayer.app.addon.Addons
+import com.replayer.app.addon.Asked
+import com.replayer.app.addon.FilesOf
 import com.replayer.app.network.wordsOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -19,7 +22,9 @@ import org.json.JSONObject
 import org.json.JSONArray
 import java.io.File
 import java.io.IOException
+import java.time.LocalDate
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.runBlocking
 
 internal fun mergeRanks(vararg lists: List<TitleCard>): List<TitleCard> {
     val seen = HashSet<Pair<MediaType, Long>>()
@@ -71,6 +76,8 @@ private fun JSONObject.poster() = text("poster")?.substringAfterLast('/')?.let {
 
 class CatalogRepository internal constructor(
     private val nebula: NebulaReader?, private val api: Origin?, file: File?, private val network: NetworkTitles? = null,
+    /** Those of Stremio's kind, on or off: what each gives now is asked each time (standard B950). */
+    internal val addons: Addons? = null,
 ) : AutoCloseable {
     companion object {
         /** What Nebula's catalog is written in. */
@@ -82,16 +89,19 @@ class CatalogRepository internal constructor(
             val secrets = Playback.secrets
             val api = secrets.origin()
             val network = NetworkTitles.shared?.takeIf { it.shows }
+            val addons = Addons.shared
             val n = if (secrets.nebulaEnabled) runCatching { NebulaReader.open(file) }.getOrElse {
-                if (api == null && network == null) throw it else null
+                if (api == null && network == null && addons?.givesTitles != true) throw it else null
             } else null
-            if (n == null && api == null && network == null) return null
-            return CatalogRepository(n, api, File(file.parentFile, "catalog.sqlite"), network)
+            if (n == null && api == null && network == null && addons?.givesTitles != true) return null
+            return CatalogRepository(n, api, File(file.parentFile, "catalog.sqlite"), network, addons)
         }
 
         const val TOP_RATED_POOL = NebulaReader.TOP_RATED_POOL
         const val RECENT_LINKS = NebulaReader.RECENT_LINKS
         const val ROW_PAGE = 30
+        /** How many times the addons' lists are asked for more to fill one page of a filtered grid. */
+        private const val FILTER_ROUNDS = 10
 
         /** Origin's lists by order. None by title or rating, and nothing says what its "new" goes by, so none by date either (B264). */
         private val ORIGIN_LISTS = mapOf(Sort.POPULAR to "popular", Sort.RECENTLY_ADDED to "recent")
@@ -101,8 +111,14 @@ class CatalogRepository internal constructor(
     /** Titles of the user's own servers (B916). */
     val hasNetwork get() = network != null
 
-    /** The orders that some provider has a list for. */
-    val sorts: List<Sort> get() = Sort.entries.filter { nebula != null || network != null || it in ORIGIN_LISTS }
+    /** The addons' titles, if any is asked for them. */
+    private val listed get() = addons?.takeIf { it.givesTitles }?.titles
+
+    /** The orders that some provider has a list for: the addons' only one is their popular (standard B951). */
+    val sorts: List<Sort> get() = Sort.entries.filter { nebula != null || network != null || api != null && it in ORIGIN_LISTS || it == Sort.POPULAR }
+
+    fun tmdbOf(type: MediaType, imdb: Collection<String>) = nebula?.tmdbOf(type, imdb).orEmpty()
+    fun imdbOf(type: MediaType, tmdb: Long) = nebula?.imdbOf(type, tmdb)
 
     private val db = file?.let { BundledSQLiteDriver().open(it.path) }
     private val origin = api?.base.orEmpty()
@@ -160,11 +176,11 @@ class CatalogRepository internal constructor(
     /** [c] with the best of what every provider that is on has of it (F117). */
     private fun best(c: TitleCard): TitleCard {
         if (c.tmdbId <= 0) return c
-        val all = listOfNotNull(c.best to c.hasHdr, saved(c.type, c.tmdbId)?.let(::originsBest), network?.card(c.type, c.tmdbId)?.let { it.best to it.hasHdr })
+        val all = listOfNotNull(c.best to c.hasHdr, saved(c.type, c.tmdbId)?.let(::originsBest), network?.card(c.type, c.tmdbId)?.let { it.best to it.hasHdr }, addons?.best(c.type, c.tmdbId))
         return c.copy(best = all.maxOf { it.first }, hasHdr = all.any { it.second })
     }
 
-    /** One of [network]'s as the catalog shows it: a title has one card, with the best of its files. */
+    /** One of [network]'s or of an addon's as the catalog shows it: a title has one card, with the best of its files. */
     private fun joined(c: TitleCard): TitleCard {
         val other = nebula?.card(c.type, c.tmdbId) ?: saved(c.type, c.tmdbId)?.let { remoteCard(c.type, it) } ?: return c
         return other.copy(posterPath = other.posterPath ?: c.posterPath, best = maxOf(other.best, c.best), hasHdr = other.hasHdr || c.hasHdr)
@@ -190,11 +206,11 @@ class CatalogRepository internal constructor(
         return fresh
     }
 
-    /** Something of Origin's lists was kept. */
-    internal fun hasKept() = execute("SELECT 1 FROM pages WHERE origin=? LIMIT 1", origin).isNotEmpty()
+    /** Something of Origin's lists or of an addon's was kept. */
+    internal fun hasKept() = execute("SELECT 1 FROM pages WHERE origin=? LIMIT 1", origin).isNotEmpty() || listed?.hasKept() == true
 
-    /** Whether Origin answers now. Blocking. */
-    internal fun answers() = runCatching { fetch(MediaType.MOVIE, "popular", 0, ROW_PAGE) }.getOrNull() != null
+    /** Whether Origin or an addon answers now. Blocking. */
+    internal fun answers() = runCatching { fetch(MediaType.MOVIE, "popular", 0, ROW_PAGE) }.getOrNull() != null || listed?.answers() == true
 
     private fun page(type: MediaType, list: String, offset: Int, limit: Int, refresh: Boolean): List<TitleCard> {
         if (api == null || isClosed) return emptyList()
@@ -210,12 +226,19 @@ class CatalogRepository internal constructor(
         val local = nebula?.row(kind, type, limit).orEmpty()
         // Origin has no list by rating: only its first popular ones take part.
         val remote = page(type, list, 0, if (kind == RowKind.TOP_RATED) ROW_PAGE else limit, false)
-        return mergeRanks(local, if (kind == RowKind.TOP_RATED) remote.filter { it.rating != null }.sortedByDescending { it.rating } else remote, network?.row(kind, type, limit).orEmpty().map(::joined)).take(limit).map(::best)
+        return mergeRanks(local, if (kind == RowKind.TOP_RATED) remote.filter { it.rating != null }.sortedByDescending { it.rating } else remote, network?.row(kind, type, limit).orEmpty().map(::joined),
+            // Their one list is by popularity (standard B951).
+            *(if (kind == RowKind.POPULAR) listed?.lists(type, limit).orEmpty() else emptyList()).map { it.map(::joined) }.toTypedArray()).take(limit).map(::best)
     }
 
     fun refreshRow(kind: RowKind, type: MediaType) {
+        if (kind == RowKind.POPULAR) askLists(type, ROW_PAGE, again = true)
         if (api == null || kind == RowKind.TOP_RATED) return
         page(type, when(kind) { RowKind.NEW_RELEASES -> "new"; RowKind.RECENTLY_ADDED -> "recent"; else -> "popular" }, 0, ROW_PAGE, true)
+    }
+
+    private fun askLists(type: MediaType, count: Int, again: Boolean) {
+        listed?.run { ask(type, count, again); news.trySend(Unit) }
     }
 
     /**
@@ -225,6 +248,7 @@ class CatalogRepository internal constructor(
     fun rowPage(kind: RowKind, type: MediaType, offset: Int): List<TitleCard>? {
         val list = when(kind) { RowKind.NEW_RELEASES -> "new"; RowKind.RECENTLY_ADDED -> "recent"; else -> "popular" }
         if (api != null && kind != RowKind.TOP_RATED && fetch(type, list, offset, ROW_PAGE) == null && page(type, list, offset, ROW_PAGE, false).isEmpty()) return null
+        if (kind == RowKind.POPULAR) askLists(type, offset + ROW_PAGE, again = false)
         return row(kind, type, offset + ROW_PAGE).drop(offset)
     }
 
@@ -235,11 +259,12 @@ class CatalogRepository internal constructor(
     fun genres(type: MediaType) = (nebula?.genres(type).orEmpty() + genresOf(type)).distinctBy(::folded)
     fun allGenres() = (nebula?.allGenres().orEmpty() + MediaType.entries.flatMap(::genresOf)).distinctBy(::folded)
 
-    /** The titles of the user's servers and of Origin: neither says their genres or saga, so they are TMDB's (B264, B917). */
+    /** The titles of the user's servers, of Origin and of the addons: none says their genres or saga, so they are TMDB's (B264, B917). */
     private fun others(): Map<MediaType, Set<Long>> {
         val own = network?.ids().orEmpty()
+        val addons = listed?.ids().orEmpty()
         return MediaType.entries.associateWith { type ->
-            own[type].orEmpty() + if (api == null) emptySet() else execute("SELECT tmdb FROM titles WHERE origin=? AND kind=?", origin, type.db).map { it.toLong() }
+            own[type].orEmpty() + addons[type].orEmpty() + if (api == null) emptySet() else execute("SELECT tmdb FROM titles WHERE origin=? AND kind=?", origin, type.db).map { it.toLong() }
         }
     }
 
@@ -348,13 +373,43 @@ class CatalogRepository internal constructor(
         val among = f.genre?.let(::ofGenre)
         // The user's own servers have a list in every order.
         val own = network?.browse(f, offset + limit, among).orEmpty()
-        if (alone && own.isEmpty()) return nebula?.browse(f, offset, limit).orEmpty()
+        val added = addonLists(f, among?.get(f.type), offset, limit)
+        if (alone && own.isEmpty() && added.isEmpty()) return nebula?.browse(f, offset, limit).orEmpty()
         val local = nebula?.browse(f, 0, offset+limit).orEmpty()
-        if (alone || list == null) return mergeSorted(local, if (f.sort in ORIGIN_LISTS) own.map(::joined) else own, f.sort).drop(offset).take(limit)
+        if (list == null) return mergeSorted(local, own, f.sort).drop(offset).take(limit)
         val filtered = f.minYear != null || f.maxYear != null || f.uhdOnly || f.hdrOnly || among != null
-        val remote = if (filtered) matching(f, list, local, own, among?.get(f.type), offset, limit) else page(f.type, list, 0, offset, false) + page(f.type, list, offset, limit, true)
-        return mergeRanks(local, remote, own.map(::joined)).drop(offset).take(limit)
+        val remote = if (alone) emptyList() else if (filtered) matching(f, list, local, own, among?.get(f.type), offset, limit) else page(f.type, list, 0, offset, false) + page(f.type, list, offset, limit, true)
+        return mergeRanks(local, remote, own.map(::joined), *added.toTypedArray()).drop(offset).take(limit)
     }
+
+    /**
+     * What the addons have for the page of [limit] after [offset], one list each. They know no filters (standard B264): of the year, which a
+     * list says, as much more is asked for as the page needs, within reason; what TMDB or the files say is of titles that are here already.
+     */
+    private fun addonLists(f: BrowseFilter, among: Set<Long>?, offset: Int, limit: Int): List<List<TitleCard>> {
+        if (f.sort != Sort.POPULAR || f.category != null || f.sound != null) return emptyList()
+        val titles = listed ?: return emptyList()
+        fun BrowseFilter.passes(cards: List<TitleCard>) = cards.map(::joined).filter { takes(best(it), among) }
+        if (!f.hasFilters) {
+            askLists(f.type, offset + limit, again = offset == 0)
+            return titles.lists(f.type, offset + limit).map { it.map(::joined) }
+        }
+        var before = -1
+        for (round in 0 until FILTER_ROUNDS) {
+            if (!f.uhdOnly && !f.hdrOnly && among == null) askLists(f.type, offset + limit * (round + 1), again = offset == 0 && round == 0)
+            val all = titles.lists(f.type, Int.MAX_VALUE)
+            val passing = all.map { f.passes(it) }
+            val size = all.sumOf { it.size }
+            if (size == before || round == FILTER_ROUNDS - 1 || passing.all { it.size >= offset + limit }) return passing
+            before = size
+        }
+        return emptyList()
+    }
+
+    private val BrowseFilter.hasFilters get() = genre != null || minYear != null || maxYear != null || uhdOnly || hdrOnly
+    /** [among]: those of its genre. */
+    private fun BrowseFilter.takes(c: TitleCard, among: Set<Long>?) = (minYear == null || (c.year ?: 0) >= minYear) && (maxYear == null || (c.year ?: Int.MAX_VALUE) <= maxYear) &&
+        (!uhdOnly || c.best == Quality.UHD) && (!hdrOnly || c.hasHdr) && (genre == null || c.tmdbId in among.orEmpty())
 
     /** How far each of Origin's lists was asked for since a filtered grid began with it: up to there, what was kept is read. */
     private val asked = java.util.concurrent.ConcurrentHashMap<Pair<MediaType, String>, Int>()
@@ -376,10 +431,7 @@ class CatalogRepository internal constructor(
                 if (answers) asked[key] = at + limit
             }
             val part = page(f.type, list, at, limit, false).ifEmpty { break }
-            part.filterTo(found) {
-                (f.minYear == null || (it.year ?: 0) >= f.minYear) && (f.maxYear == null || (it.year ?: Int.MAX_VALUE) <= f.maxYear) &&
-                    (!f.uhdOnly || it.best == Quality.UHD) && (!f.hdrOnly || it.hasHdr) && (among == null || it.tmdbId in among)
-            }
+            part.filterTo(found) { f.takes(it, among) }
             at += limit
         }
         return found
@@ -394,7 +446,8 @@ class CatalogRepository internal constructor(
      */
     fun search(query: String, filter: SearchFilter = SearchFilter(), limit: Int = 40): List<TitleCard> {
         val among = filter.genre?.let(::ofGenre)
-        val local = nebula?.search(query, filter, limit).orEmpty() + network?.search(query, filter, limit, among).orEmpty().map { it.copy(card = joined(it.card)) }
+        val local = nebula?.search(query, filter, limit).orEmpty() + network?.search(query, filter, limit, among).orEmpty().map { it.copy(card = joined(it.card)) } +
+            listed?.search(query).orEmpty().map { found(best(joined(it))) }.filter { filter.takes(it.card, among) }
         if (api == null || query.isBlank()) return ordered(local, query).take(limit).map(::best)
         val hits = runCatching { requireNotNull(api).search(query) }.getOrDefault(emptyList())
         unmatched = query to hits.filter { it.type == null || it.tmdb == null }
@@ -407,19 +460,28 @@ class CatalogRepository internal constructor(
                     .put("quality", files.maxOf { it.quality }.name).put("hdr", files.any { it.hdr })
             }
             execute("INSERT OR IGNORE INTO titles VALUES(?,?,?,?)", type.db, id, origin, t)
-            val meta = execute("SELECT data FROM metadata WHERE kind=? AND tmdb=? AND language=? AND season=-1", type.db, id, askedLanguage(Playback.language())).firstOrNull()?.let(::JSONObject)
             // What was kept of it may be from another search, with fewer of its releases.
             val card = best(remoteCard(type, t)).let { c -> c.copy(best = maxOf(c.best, files.maxOf { it.quality }), hasHdr = c.hasHdr || files.any { it.hdr }) }
-            Found(card, (meta?.text("original_title") ?: meta?.text("original_name")).orEmpty(), meta?.optDouble("popularity", 0.0) ?: 0.0)
-        }.filter { (c) -> (filter.minYear == null || (c.year ?: 0) >= filter.minYear) &&
-            (filter.maxYear == null || (c.year ?: Int.MAX_VALUE) <= filter.maxYear) &&
-            (!filter.uhdOnly || c.best == Quality.UHD) && (!filter.hdrOnly || c.hasHdr) &&
-            (c.type to c.tmdbId in here || filter.sound == null && (among == null || c.tmdbId in among[c.type].orEmpty())) }
+            found(card)
+        }.filter { (c) -> if (c.type to c.tmdbId in here) filter.copy(genre = null, sound = null).takes(c, null) else filter.takes(c, among) }
         if (hits.isNotEmpty()) news.trySend(Unit)
         return ordered(local + remote, query).take(limit).map(::best)
     }
 
-    fun card(type: MediaType, tmdbId: Long): TitleCard? = (nebula?.card(type, tmdbId) ?: saved(type, tmdbId)?.let { remoteCard(type, it) } ?: network?.card(type, tmdbId))?.let(::best)
+    /** One that its provider gives without its original title or its popularity, with what TMDB told of it if it was asked already. */
+    private fun found(card: TitleCard): Found {
+        val meta = keptMetadata(card, askedLanguage(Playback.language()))
+        return Found(card, (meta?.text("original_title") ?: meta?.text("original_name")).orEmpty(), meta?.optDouble("popularity", 0.0) ?: 0.0)
+    }
+
+    private fun SearchFilter.takes(c: TitleCard, among: Map<MediaType, Set<Long>>?) = (minYear == null || (c.year ?: 0) >= minYear) && (maxYear == null || (c.year ?: Int.MAX_VALUE) <= maxYear) &&
+        (!uhdOnly || c.best == Quality.UHD) && (!hdrOnly || c.hasHdr) && sound == null && (genre == null || c.tmdbId in among?.get(c.type).orEmpty())
+
+    /** Whether some addon searches by itself, and asking those that do (standard B954): whether they found something, which [search] then has. Blocking. */
+    val seeks get() = listed?.searches == true
+    fun seek(query: String): Boolean = listed?.seek(query) == true
+
+    fun card(type: MediaType, tmdbId: Long): TitleCard? = (nebula?.card(type, tmdbId) ?: saved(type, tmdbId)?.let { remoteCard(type, it) } ?: network?.card(type, tmdbId) ?: listed?.card(type, tmdbId))?.let(::best)
     fun card(titleId: Long): TitleCard? = if (titleId >= 0) nebula?.card(titleId)?.let(::best)
         else card(MediaType.entries[(-titleId % 2).toInt()], -titleId / 2)
 
@@ -441,8 +503,11 @@ class CatalogRepository internal constructor(
         if (known.none { FileFactsStore.of(it.uri) != null }) return card.copy(best = here.best.takeIf { it != Quality.UNKNOWN } ?: card.best, hasHdr = here.hasHdr)
         val read = known.map(FileFactsStore::apply)
         // Origin says the best of its files before listing them.
-        val unlisted = if (read.none { it.uri.startsWith("origin:") }) saved(here.type, here.tmdbId)?.let(::originsBest) else null
-        return card.copy(best = maxOf(read.maxOf { it.quality }, unlisted?.first ?: Quality.UNKNOWN), hasHdr = read.any { it.hdr } || unlisted?.second == true)
+        val unlisted = listOfNotNull(
+            if (read.none { it.uri.startsWith("origin:") }) saved(here.type, here.tmdbId)?.let(::originsBest) else null,
+            if (read.none { Addons.isOne(it.uri) }) addons?.best(here.type, here.tmdbId) else null,
+        )
+        return card.copy(best = maxOf(read.maxOf { it.quality }, unlisted.maxOfOrNull { it.first } ?: Quality.UNKNOWN), hasHdr = read.any { it.hdr } || unlisted.any { it.second })
     }
 
     /**
@@ -493,19 +558,24 @@ class CatalogRepository internal constructor(
         val releases = files(titleId)
         val own = network?.title(c.type, c.tmdbId)
         val meta = metadata(c)
+        // Waited for only when nobody else tells it: an addon that is slow holds up no page (standard B957).
+        val here = if (c.type == MediaType.SERIES) n?.seasons.orEmpty().isNotEmpty() || releases.isNotEmpty() else meta != null || n != null
+        val said = listed?.run { if (here) said(c.type, c.tmdbId, ask = false).also { addons?.look(c.type, c.tmdbId) } else said(c.type, c.tmdbId, ask = true) }.orEmpty()
+        val told = said.firstOrNull()
         val seasons = n?.seasons.orEmpty().associateBy { it.number }.toMutableMap()
         releases.groupBy { it.season }.forEach { (s, files) ->
             if (s != null && s !in seasons) seasons[s] = SeasonInfo(s, "", null, files.mapNotNull { it.episode }.distinct().size, null)
         }
+        for ((s, count) in airedSeasons(c)) if (s !in seasons) seasons[s] = SeasonInfo(s, "", null, count, null)
         val genres = meta?.optJSONArray("genres") ?: JSONArray()
         val title = meta?.text("title") ?: meta?.text("name") ?: c.title
         return TitleDetail(c.copy(title = title, posterPath = meta?.text("poster_path") ?: c.posterPath,
             backdropPath = meta?.text("backdrop_path") ?: c.backdropPath,
-            rating = meta?.optDouble("vote_average")?.takeIf { it > 0 } ?: c.rating),
+            rating = meta?.optDouble("vote_average")?.takeIf { it > 0 } ?: c.rating ?: told?.rating),
             meta?.text("original_title") ?: meta?.text("original_name") ?: n?.originalTitle ?: own?.original.orEmpty(),
-            meta?.text("overview") ?: listOfNotNull(n?.overview, r?.text("overview"), own?.overview).maxByOrNull { it.length }.orEmpty(),
-            meta?.text("release_date") ?: meta?.text("first_air_date") ?: n?.releaseDate ?: r?.text("release_date") ?: own?.date,
-            meta?.optInt("runtime")?.takeIf { it > 0 }?.times(60) ?: n?.durationSec,
+            meta?.text("overview") ?: listOfNotNull(n?.overview, r?.text("overview"), own?.overview).maxByOrNull { it.length }.orEmpty().ifEmpty { told?.overview.orEmpty() },
+            meta?.text("release_date") ?: meta?.text("first_air_date") ?: n?.releaseDate ?: r?.text("release_date") ?: own?.date ?: told?.released,
+            meta?.optInt("runtime")?.takeIf { it > 0 }?.times(60) ?: n?.durationSec ?: told?.minutes?.times(60),
             (0 until genres.length()).mapNotNull { genres.optJSONObject(it)?.text("name") }.ifEmpty { n?.genres.orEmpty() },
             n?.category.orEmpty(), if (n != null) n.collection else meta?.optJSONObject("belongs_to_collection")?.text("name"), n?.imdbId, seasons.values.sortedBy { it.number }, meta?.text("original_language"),
             filesFailed = answer.isFailure && if (c.type == MediaType.MOVIE) nebula?.movieSources(titleId).isNullOrEmpty() && releases.isEmpty() else seasons.isEmpty())
@@ -519,29 +589,78 @@ class CatalogRepository internal constructor(
         val own = network?.title(c.type, c.tmdbId)
         return Glance(
             corrected(c).copy(rating = meta?.optDouble("vote_average")?.takeIf { it > 0 } ?: c.rating),
-            meta?.text("overview") ?: listOfNotNull(n?.overview, saved(c.type, c.tmdbId)?.text("overview"), own?.overview).maxByOrNull { it.length }.orEmpty(),
+            meta?.text("overview") ?: listOfNotNull(n?.overview, saved(c.type, c.tmdbId)?.text("overview"), own?.overview).maxByOrNull { it.length }.orEmpty()
+                .ifEmpty { listed?.said(c.type, c.tmdbId, ask = false)?.firstOrNull()?.overview.orEmpty() },
             meta?.optInt("runtime")?.takeIf { it > 0 }?.times(60) ?: n?.durationSec,
             n?.seasons?.count { it.number > 0 }?.takeIf { it > 0 } ?: meta?.optInt("number_of_seasons") ?: 0,
             if (c.type == MediaType.MOVIE) movieSources(c.titleId) else emptyList(),
         )
     }
 
-    /** Origin's of a title that was opened, and those of the user's servers. */
+    /**
+     * The episodes that have aired of a series that an addon lists, by season (standard B956): those that the addons say, or else TMDB's, as
+     * an addon doesn't say which it has files of. None of any other series, whose providers list theirs. It asks nobody but TMDB.
+     */
+    private fun aired(c: TitleCard): Map<Int, List<Int>>? {
+        val said = listed?.said(MediaType.SERIES, c.tmdbId, ask = false)?.flatMap { it.videos }.orEmpty().ifEmpty { return null }
+        val today = LocalDate.now().toString()
+        return said.filter { it.released == null || it.released <= today }.groupBy({ it.season }, { it.episode }).mapValues { it.value.distinct() }
+    }
+
+    private fun byAddon(c: TitleCard) = c.type == MediaType.SERIES && c.tmdbId > 0 && listed?.card(c.type, c.tmdbId) != null
+
+    /** The seasons of [aired], with how many episodes each has. */
+    private fun airedSeasons(c: TitleCard): Map<Int, Int> {
+        if (!byAddon(c)) return emptyMap()
+        aired(c)?.let { all -> return all.mapValues { it.value.size } }
+        val seasons = metadata(c)?.optJSONArray("seasons") ?: return emptyMap()
+        val today = LocalDate.now().toString()
+        return (0 until seasons.length()).mapNotNull(seasons::optJSONObject)
+            .filter { it.optInt("episode_count") > 0 && it.text("air_date")?.let { day -> day <= today } == true }.associate { it.optInt("season_number") to it.optInt("episode_count") }
+    }
+
+    private fun airedEpisodes(c: TitleCard, season: Int): List<Int> {
+        if (!byAddon(c)) return emptyList()
+        aired(c)?.let { return it[season].orEmpty() }
+        if (season !in airedSeasons(c)) return emptyList()
+        val episodes = metadata(c, season)?.optJSONArray("episodes") ?: return emptyList()
+        val today = LocalDate.now().toString()
+        return (0 until episodes.length()).mapNotNull(episodes::optJSONObject).filter { it.text("air_date")?.let { day -> day <= today } == true }.map { it.optInt("episode_number") }
+    }
+
+    /** Asks the addons for the files of a film or an episode, those that weren't (standard B957). Blocking. */
+    fun askAddons(card: TitleCard, season: Int?, episode: Int?) {
+        if (card.tmdbId > 0) addons?.let { a -> runBlocking { a.ask(FilesOf(card.type, card.tmdbId, season, episode)) } }
+    }
+
+    /** Whether some addon can be asked for files of [type]: then an episode without any may have them. */
+    fun canAsk(type: MediaType) = addons?.givesFiles(type) == true
+
+    /** Whether some addon that could have them hasn't been asked for the files of this episode. */
+    fun unasked(card: TitleCard, season: Int?, episode: Int?) =
+        card.tmdbId > 0 && addons?.state(FilesOf(card.type, card.tmdbId, season, episode)).let { it == Asked.NOT || it == Asked.WAITING }
+
+    /** Origin's of a title that was opened, those of the user's servers and those that the addons were asked for. */
     private fun files(id: Long): List<Source> =
-        synchronized(opened) { opened[id].orEmpty() } + (if (network == null) null else card(id)?.let { network.sources(it.type, it.tmdbId) }).orEmpty()
+        synchronized(opened) { opened[id].orEmpty() } + (if (network == null && addons?.givesFiles != true) null else card(id)?.let { c -> network?.sources(c.type, c.tmdbId).orEmpty() + addons?.filesOfAny(c.type, c.tmdbId).orEmpty() }).orEmpty()
     fun packs(id: Long, season: Int) = files(id).filter { it.season == season && it.episode == null }
     fun movieSources(titleId: Long) = (nebula?.movieSources(titleId).orEmpty() + files(titleId)).map(FileFactsStore::apply)
     fun episodes(titleId: Long, season: Int): List<Episode> {
         val all = nebula?.episodes(titleId, season).orEmpty().flatMap { it.sources } + files(titleId).filter { it.season == season }
-        return all.filter { it.episode != null }.groupBy { it.episode!! }.toSortedMap().map { (e, s) -> Episode(season, e, s.map(FileFactsStore::apply)) }
+        val files = all.filter { it.episode != null }.groupBy { it.episode!! }
+        val listed = card(titleId)?.let { airedEpisodes(it, season) }.orEmpty().associateWith { emptyList<Source>() }
+        return (listed + files).toSortedMap().map { (e, s) -> Episode(season, e, s.map(FileFactsStore::apply)) }
     }
 
     /** The next season with files of episodes, whatever its number (B660). */
     fun seasonAfter(titleId: Long, season: Int): Int? =
-        (listOfNotNull(nebula?.seasonAfter(titleId, season)) + files(titleId).filter { it.episode != null }.mapNotNull { it.season }.filter { it > season }).minOrNull()
+        (listOfNotNull(nebula?.seasonAfter(titleId, season)) + files(titleId).filter { it.episode != null }.mapNotNull { it.season }.filter { it > season } +
+            card(titleId)?.let(::airedSeasons).orEmpty().keys.filter { it > season }).minOrNull()
 
     fun episodeNames(id: Long, season: Int): Map<Int, String> {
-        val data = card(id)?.let { metadata(it, season) }?.optJSONArray("episodes") ?: return emptyMap()
+        val card = card(id) ?: return emptyMap()
+        val data = metadata(card, season)?.optJSONArray("episodes")
+            ?: return listed?.said(card.type, card.tmdbId, ask = false).orEmpty().flatMap { it.videos }.filter { it.season == season && it.title.isNotEmpty() }.associate { it.episode to it.title }
         return (0 until data.length()).mapNotNull { data.optJSONObject(it) }.associate { it.optInt("episode_number") to it.optString("name") }
     }
 }

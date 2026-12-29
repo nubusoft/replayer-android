@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.replayer.app.R
+import com.replayer.app.addon.Part
 import com.replayer.app.catalog.CatalogRepository
 import com.replayer.app.catalog.MediaType
 import com.replayer.app.catalog.TitleCard
@@ -228,7 +229,8 @@ fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: Catal
                                 runCatching { catalog.repo()?.originalLanguage(route.req.card) }.getOrNull()
                             }
                         }
-                        com.replayer.app.player.PlayScreen(route.req, route.resume, route.fromStart, route.leftMs, route.next, displayRate, original, onDone = back, onEnded = {
+                        var following by remember { mutableStateOf(route.next) }
+                        com.replayer.app.player.PlayScreen(route.req, route.resume, route.fromStart, route.leftMs, following, displayRate, original, onDone = back, onEnded = {
                             if (NetworkAddress.isOne(route.req.uri)) networkList.ended(route.req.uri)
                             // Played from its folder, that is where it goes back to (B908), whatever title it is of.
                             if (NetworkAddress.isOne(route.req.uri) && tab.value == Tab.NETWORK && stack.size == 2) return@PlayScreen back()
@@ -248,12 +250,19 @@ fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: Catal
                             while (stack.size > 1) stack.removeAt(stack.lastIndex)
                             tab.value = Tab.SETTINGS
                             showCatalog.value = true
-                        }) { n ->
+                        }, settleNext = {
+                            val repo = (catalog.state.value as? CatalogState.Ready)?.repo
+                            val n = following
+                            if (repo != null && n != null) withContext(Dispatchers.IO) {
+                                if (repo.unasked(n.card, n.season, n.episode)) following = runCatching { nextEpisode(repo, route.req, prefs.playback(original), ask = true) }.getOrNull()
+                            }
+                            following
+                        }, onNext = { n ->
                             // Autoplay replaces this episode, so Back still returns to the title page; it starts from its
                             // beginning without asking (B665).
                             val repo = (catalog.state.value as? CatalogState.Ready)?.repo
                             stack[stack.lastIndex] = Route.Play(n, next = repo?.let { nextEpisode(it, n, prefs.playback(original)) }, fromStart = true)
-                        }
+                        })
                     }
                 }
             }
@@ -288,13 +297,15 @@ internal fun Modifier.hidden(): Modifier = graphicsLayer { alpha = 0f }
 private fun NoCatalogYet(loading: String? = null, onAdd: (() -> Unit)? = null, phone: PhoneConfig? = null, autofocus: Boolean = false) {
     val prefs = LocalPrefs.current
     @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
-    val none = prefs.catalogBoot == null && com.replayer.app.data.Playback.secrets.originUrl.isEmpty() && prefs.networkLibrary.isEmpty()
+    val secrets = com.replayer.app.data.Playback.secrets
+    val none = prefs.catalogBoot == null && secrets.originUrl.isEmpty() && prefs.networkLibrary.isEmpty() && secrets.addons.none { it.gives(Part.TITLES) }
+    val asked = secrets.originEnabled || secrets.nebulaEnabled && prefs.catalogBoot != null || secrets.addons.any { it.on(Part.TITLES) }
     // A folder of the user's servers is a provider by itself (B152), also while nothing was found in it.
-    if (prefs.networkLibrary.isNotEmpty() && prefs.networkTitles && !com.replayer.app.data.Playback.secrets.run { originEnabled || nebulaEnabled && prefs.catalogBoot != null }) {
+    if (prefs.networkLibrary.isNotEmpty() && prefs.networkTitles && !asked) {
         val seen = com.replayer.app.network.NetworkExplorer.shared?.seen.orEmpty()
         if (seen.isNotEmpty()) LoadingView(countText(R.string.network_library_exploring, seen.values.sum())) else EmptyView(stringResource(R.string.home_empty))
     } else if (onAdd != null && none) FirstAddon(onAdd, phone, autofocus)
-    else if (!com.replayer.app.data.Playback.secrets.run { originEnabled || nebulaEnabled && prefs.catalogBoot != null }) EmptyView(stringResource(if (isTv()) R.string.catalog_not_configured_tv else R.string.catalog_not_configured))
+    else if (!asked) EmptyView(stringResource(if (isTv()) R.string.catalog_not_configured_tv else R.string.catalog_not_configured))
     else if (loading != null) LoadingView(loading) else LoadingView()
 }
 

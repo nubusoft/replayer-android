@@ -63,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.allowHardware
 import com.replayer.app.R
+import com.replayer.app.addon.Addons
+import com.replayer.app.addon.FilesOf
 import com.replayer.app.catalog.CatalogRepository
 import com.replayer.app.catalog.CatalogRepository.Companion.ROW_PAGE
 import com.replayer.app.catalog.MediaType
@@ -333,7 +335,7 @@ private fun WatchingCard(w: Watching, looks: FileTitle?, repo: CatalogRepository
             else if (!tv && !Playback.isOff(p.uri)) nav.open(Route.Title(p.card))
             else if (!opening) scope.launch {
                 opening = true
-                val route = withContext(Dispatchers.IO) { if (Playback.isOff(p.uri)) goOnElsewhere(repo, w, prefs, tv) else goOn(repo, p, prefs) }
+                val route = withContext(Dispatchers.IO) { if (Playback.isOff(p.uri) || isGone(repo, p)) goOnElsewhere(repo, w, prefs, tv) else goOn(repo, p, prefs) }
                 opening = false
                 nav.open(route)
             }
@@ -347,6 +349,10 @@ private fun WatchingCard(w: Watching, looks: FileTitle?, repo: CatalogRepository
     )
 }
 
+/** Whether what was left is an addon's file that it has no more, or that nobody was asked for yet (standard F169). Blocking. */
+private fun isGone(repo: CatalogRepository, p: Playing) =
+    Addons.isOne(p.uri) && (p.uri == Addons.UNASKED || repo.addons?.isGone(p.uri, FilesOf(p.card.type, p.card.tmdbId, p.season, p.episode)) == true)
+
 /** What was left, ready to go on, with the episode after it. Blocking. */
 private fun goOn(repo: CatalogRepository, p: Playing, prefs: com.replayer.app.data.UserPrefs): Route.Play {
     val file = repo.filesOf(p).firstOrNull { it.uri == p.uri }
@@ -356,15 +362,16 @@ private fun goOn(repo: CatalogRepository, p: Playing, prefs: com.replayer.app.da
 }
 
 /**
- * The same when the provider of its file is switched off (standard F7): the best file of those that are on. On touch screens its
+ * The same when the provider of its file is switched off (standard F7), or its addon has it no more: the best file of those that are on. On touch screens its
  * page, as for any other; also when their files can't be played here or didn't come, for the page to say so. If none has it, what
  * was left, whose player says that its provider is off. Blocking.
  */
 private fun goOnElsewhere(repo: CatalogRepository, w: Watching, prefs: com.replayer.app.data.UserPrefs, tv: Boolean): Route {
     val p = w.playing
     val title = runCatching { repo.lookUp(p.card) }.getOrNull()
+    repo.askAddons(p.card, p.season, p.episode)
     val files = repo.filesOf(p)
-    if (files.isEmpty() && title?.filesFailed != true) return Route.Play(PlayRequest(p.card, p.uri, p.season, p.episode))
+    if (files.isEmpty() && title?.filesFailed != true && p.uri != Addons.UNASKED) return Route.Play(PlayRequest(p.card, p.uri, p.season, p.episode))
     val playback = prefs.playback(title?.originalLanguage)
     val best = SourcePicker.best(files, playback, Playback.deviceCaps())
     if (!tv || best == null) return Route.Title(p.card)
