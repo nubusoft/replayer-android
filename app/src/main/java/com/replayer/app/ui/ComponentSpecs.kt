@@ -278,6 +278,8 @@ object Specs {
         const val BOTTOM_NEAR = 0.25f
         /** Pixels across, to measure a picture. */
         const val SAMPLE = 32
+        /** The longer side of a finished one, in pixels: as TMDB's pictures come (`w1280`). */
+        const val BAKED = 1280
     }
 
     /** The logo as the app opens (Intro.kt). */

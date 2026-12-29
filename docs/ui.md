@@ -41,6 +41,8 @@ Three levels, each made only of the one above. **A colour, size, corner or durat
   - `Control` (`ui/Control.kt`): everything pressed that isn't a card, at rest, chosen and focused (buttons, chips, menu, player).
   - `Backdrop` (`ui/Backdrop.kt`): artwork behind text. It measures the picture and adds only the wash that secondary text needs
     to reach 4.5:1 on nineteen in twenty of its pixels; a picture that is dark enough (light, under a light theme) is left alone.
+    Picture, washes and dim are painted once into one opaque bitmap (`bake`), off the main thread, 1280 on its longer side; the last four are kept.
+    Laid over each other on every frame, they alone took a Google TV Streamer's graphics chip more than a frame. Only over Home's preview are the washes drawn live.
   - `Label` (and `Tag`): a word or two, one line, never split. A row that may not fit gets `Modifier.scrollIfCut()`.
 - **`ScreensTest` walks the real app** in every theme and in two imported ones at the ends of every range, as TV, tablet, phone and phone on its side, on the computer: it fails on cut, split
   or half hidden text, and on the remote's focus lost, out of sight or not where it should be. It does not cover the player,

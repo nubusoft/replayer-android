@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.allowHardware
 import com.replayer.app.R
 import com.replayer.app.catalog.CatalogRepository
 import com.replayer.app.catalog.CatalogRepository.Companion.ROW_PAGE
@@ -246,7 +247,7 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
         val posters = (listOf(watching.map(::face)) + rows.orEmpty().map { it.cards }).filter { it.isNotEmpty() }
             .take(2).flatMap { it.take(Tokens.PREFETCH_HOME_CARDS) }.mapNotNull { TmdbImages.poster(it.posterPath) }
         coroutineScope {
-            HomeFocus.value?.let { TmdbImages.backdrop(it.backdropPath) }?.let { launch { loader.execute(coil3.request.ImageRequest.Builder(context).data(it).build()) } }
+            HomeFocus.value?.let { TmdbImages.backdrop(it.backdropPath) }?.let { launch { loader.execute(coil3.request.ImageRequest.Builder(context).data(it).allowHardware(false).build()) } }
             posters.forEach { launch { loader.execute(coil3.request.ImageRequest.Builder(context).data(it).size(cardPx, cardPx * 3 / 2).build()) } }
         }
         // Built and drawn: fading while the rows were still being made stumbled.
