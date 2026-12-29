@@ -1,7 +1,14 @@
 # Changelog
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.0.0] - not published yet
 
-Entries start at the first public release.
+The first public release, for TVs, tablets and phones with Android 7.0 or later. What it does is in the [README](README.md#features).
+
+### Added
+- Catalogs (Nebula and Reborn) and the films and series in folders of your own servers, in one place.
+- Playing from AllDebrid and TorBox, from Usenet servers over TLS, and from SMB, NFS, SFTP, FTPS, FTP and WebDAV servers.
+- Two engines, ExoPlayer and MPV (experimental), with HDR, Dolby Vision, and Dolby and DTS sent untouched where the output takes them.
+- Setting everything up from a phone, in Spanish or English.
+- Updates from GitHub, installed only when you ask.
