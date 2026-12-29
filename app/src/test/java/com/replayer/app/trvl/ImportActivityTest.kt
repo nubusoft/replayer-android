@@ -233,6 +233,31 @@ class ImportActivityTest {
         assertEquals(0 to false, restarted to staged)
     }
 
+    /** F150: Android opens its own page the first time, and doesn't come back from it by itself. */
+    @Test fun `where Replayer may not install yet, the offer to update trvl says how to come back`() {
+        val hint = text(R.string.install_permission_hint)
+        val system = shadowOf(context.packageManager)
+        ImportActivity.lastTrvl = { StubTrvl(it) { CompletableDeferred<Unit>().await() } }
+        system.setCanRequestPackageInstalls(false)
+        trvl.install(provides = false)
+        openHere()
+        wait(text(R.string.import_needs_update))
+        assertEquals(true, shown(hint))
+        press(R.string.import_update)
+        wait(text(R.string.update_downloading))
+        assertEquals("only before", false, shown(hint))
+        system.setCanRequestPackageInstalls(true)
+        press(R.string.cancel)
+        wait(text(R.string.import_needs_update))
+        assertEquals("allowed meanwhile", false, shown(hint))
+        activity.close()
+        system.setCanRequestPackageInstalls(false)
+        trvl.install()
+        openHere()
+        wait(text(R.string.import_offer))
+        assertEquals("nothing to install", false, shown(hint))
+    }
+
     @Test fun `opened from Replayer it takes nothing until the person says so`() {
         trvl.install()
         openHere()

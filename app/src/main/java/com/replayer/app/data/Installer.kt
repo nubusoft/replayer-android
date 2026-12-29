@@ -91,4 +91,7 @@ internal suspend fun PackageInstaller.Session.commitAndWait(context: Context, id
     }
 }
 
+/** Whether Android already lets this app ask to install one. If not, it first opens a page of its settings, and doesn't come back by itself. Before Android 8 that was one switch for the whole device. */
+internal fun mayInstall(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
+
 internal const val INSTALL_STATUS = "${BuildConfig.APPLICATION_ID}.UPDATE_STATUS"
