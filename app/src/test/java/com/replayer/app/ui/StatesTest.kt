@@ -1340,6 +1340,8 @@ class StatesTest {
         tap(text(R.string.nav_movies))
         wait(text(R.string.sort_popular))
         fun poster() = rule.onAllNodes(hasText("Avatar 1") and hasClickAction()).run { get(fetchSemanticsNodes().lastIndex) }
+        // The grid comes after its chips.
+        rule.waitUntil(10_000) { rule.onAllNodes(hasText("Avatar 1") and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
         repeat(2) { poster().performSemanticsAction(SemanticsActions.RequestFocus); rule.waitForIdle() }
         assertTrue("in focus: ${focusedText()}", focused("Avatar 1"))
         rule.mainClock.advanceTimeBy(2 * DETAILS_REST_MS)
