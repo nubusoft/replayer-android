@@ -99,7 +99,8 @@ class HomeBlockTest(private val device: String, private val size: Int, private v
         rule.waitForIdle()
         // The first row down to its focused card, caption included: up to the next row's title or, if that one is off the screen, to the poster.
         val name = if (tv) "Teléfono" else "Avatar"
-        val next = nodes().firstOrNull { popular(R.string.nav_series) in it.text() && it.positionInRoot.y > title }
+        // Rows off the screen are made ahead too, but not placed.
+        val next = nodes().firstOrNull { it.layoutInfo.isPlaced && popular(R.string.nav_series) in it.text() && it.positionInRoot.y > title }
         val end = if (next != null) next.positionInRoot.y - with(Tokens) { s1 * 2 }.value * px
         else nodes().filter { SemanticsActions.OnClick in it.config && it.positionInRoot.y > title && under(it).any { n -> n.text().any { t -> name in t } } }
             .minBy { it.positionInRoot.y }.let { it.positionInRoot.y + it.size.height * if (tv) Tokens.rowZoom else 1f }

@@ -276,6 +276,8 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
                 state = listState,
                 contentPadding = PaddingValues(top = if (tv || tabletHero) 0.dp else top + Tokens.s2, bottom = if (tv) Tokens.overscanV else bottom + Tokens.s2),
                 verticalArrangement = Arrangement.spacedBy(Specs.HomeRow.gap()),
+                // The rows above and below are made while nothing moves, not in the frame that shows them.
+                cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) },
             ) {
                 if (watching.isNotEmpty()) {
                     item(key = "watching") {

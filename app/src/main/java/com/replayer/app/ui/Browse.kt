@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
@@ -290,7 +291,6 @@ fun TitleGrid(
     val nearEnd by remember(grid) {
         derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= grid.layoutInfo.totalItemsCount - 12 }
     }
-    val firstVisible by remember(grid) { derivedStateOf { grid.firstVisibleItemIndex } }
     LaunchedEffect(nearEnd, items.size, done) { if (nearEnd && !done) onNearEnd() }
     PrefetchPosters(grid, items.map { TmdbImages.poster(it.posterPath) })
     when {
@@ -303,13 +303,16 @@ fun TitleGrid(
             horizontalArrangement = Arrangement.spacedBy(Specs.Poster.gap()),
             verticalArrangement = Arrangement.spacedBy(Tokens.s2),
             modifier = modifier.fillMaxSize().onFocusChanged { restore.inGrid = it.hasFocus; if (!it.hasFocus) details?.focused = -1 },
+            // The next row is made while nothing moves, not in the frame that shows it.
+            cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 0.5f, behindFraction = 0.5f) },
         ) {
             itemsIndexed(items, key = { _, it -> gridKey(it) }) { i, card ->
+                val place = restore.placeOf(i, grid)
                 val poster = @Composable { captionHidden: Boolean ->
                     PosterCard(
                         card.title, card.year?.toString(), TmdbImages.poster(card.posterPath), onClick = { nav.open(Route.Title(card)) },
-                        modifier = if (i == firstVisible) Modifier.focusRequester(restore.entry) else Modifier,
-                        focusRequester = restore.requesterFor(i),
+                        modifier = if (place.entry) Modifier.focusRequester(restore.entry) else Modifier,
+                        focusRequester = restore.requester.takeIf { place.last },
                         onFocused = { restore.focused(i); details?.focused = i; if (tv) HomeFocus.value = card },
                         onLongClick = { CardMenu.value = MenuFor(card) },
                         captionHidden = captionHidden,
@@ -432,6 +435,14 @@ class FocusRestore {
     var rested = false
 
     fun requesterFor(i: Int): FocusRequester? = if (i == last) requester else null
+
+    /** What a cell is to the focus: [entry] and [last]. */
+    data class Place(val entry: Boolean, val last: Boolean)
+
+    /** Of the cell [i]. Only those it changes for are composed again as the focus moves, not all on screen. */
+    @Composable
+    fun placeOf(i: Int, grid: LazyGridState): Place =
+        remember(this, i, grid) { derivedStateOf { Place(i == grid.firstVisibleItemIndex, i == last) } }.value
     fun focused(i: Int) { if (restoreTo < 0) { last = i; rested = true } }
 
     /**

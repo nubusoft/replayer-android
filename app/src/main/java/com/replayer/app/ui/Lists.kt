@@ -37,7 +37,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -209,7 +208,6 @@ fun CollectionsScreen(repo: CatalogRepository, nav: Navigator, topInset: Dp = 0.
         list.isEmpty() -> EmptyView(stringResource(R.string.nothing_here))
         else -> {
         PrefetchPosters(collectionsGrid, list.map { TmdbImages.poster(it.posterPath) })
-        val firstVisible by remember(collectionsGrid) { derivedStateOf { collectionsGrid.firstVisibleItemIndex } }
         LazyVerticalGrid(
             state = collectionsGrid,
             columns = GridCells.Adaptive(Specs.Poster.gridWidth()),
@@ -219,10 +217,11 @@ fun CollectionsScreen(repo: CatalogRepository, nav: Navigator, topInset: Dp = 0.
             modifier = Modifier.fillMaxSize().onFocusChanged { restore.inGrid = it.hasFocus },
         ) {
             itemsIndexed(list, key = { _, it -> it.name }) { i, c ->
+                val place = restore.placeOf(i, collectionsGrid)
                 PosterCard(
                     c.displayName, countText(R.string.collection_titles, c.count), TmdbImages.poster(c.posterPath),
-                    modifier = if (i == firstVisible) Modifier.focusRequester(restore.entry) else Modifier,
-                    onClick = { nav.open(Route.Collection(c.name)) }, focusRequester = restore.requesterFor(i), onFocused = { restore.focused(i) },
+                    modifier = if (place.entry) Modifier.focusRequester(restore.entry) else Modifier,
+                    onClick = { nav.open(Route.Collection(c.name)) }, focusRequester = restore.requester.takeIf { place.last }, onFocused = { restore.focused(i) },
                 )
             }
         }
