@@ -88,6 +88,9 @@ data class TitleDetail(
     val filesFailed: Boolean = false,
 )
 
+/** What a grid says of the title in focus ([CatalogRepository.glance]). [seasons]: 0 when unknown; [files]: a film's. */
+data class Glance(val card: TitleCard, val overview: String, val durationSec: Int?, val seasons: Int, val files: List<Source>)
+
 data class CollectionInfo(val name: String, val count: Int, val posterPath: String?) {
     /** The catalog appends " - Colección" to every name. */
     val displayName: String get() = displayName(name)

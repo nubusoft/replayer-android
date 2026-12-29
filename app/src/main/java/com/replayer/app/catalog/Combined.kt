@@ -460,11 +460,14 @@ class CatalogRepository internal constructor(
         if (db == null || c.tmdbId <= 0) return null
         val language = askedLanguage(Playback.language())
         val key = Playback.secrets.tmdbKey()
-        val cached = execute("SELECT data FROM metadata WHERE kind=? AND tmdb=? AND language=? AND season=?", c.type.db, c.tmdbId, language, season)
-            .firstOrNull()?.let(::JSONObject)
+        val cached = keptMetadata(c, language, season)
         if (key == null || (cached != null && System.currentTimeMillis()-cached.optLong("_at") < 86400000)) return cached
         return runCatching { askAbout(c.type, c.tmdbId, language, season, key) }.getOrNull() ?: cached
     }
+
+    private fun keptMetadata(c: TitleCard, language: String, season: Int = -1): JSONObject? =
+        execute("SELECT data FROM metadata WHERE kind=? AND tmdb=? AND language=? AND season=?", c.type.db, c.tmdbId, language, season)
+            .firstOrNull()?.let(::JSONObject)
 
     /** What TMDB says now, kept. Null: it doesn't know it. Blocking; throws if it doesn't answer. */
     private fun askAbout(type: MediaType, id: Long, language: String, season: Int, key: String): JSONObject? {
@@ -506,6 +509,21 @@ class CatalogRepository internal constructor(
             (0 until genres.length()).mapNotNull { genres.optJSONObject(it)?.text("name") }.ifEmpty { n?.genres.orEmpty() },
             n?.category.orEmpty(), if (n != null) n.collection else meta?.optJSONObject("belongs_to_collection")?.text("name"), n?.imdbId, seasons.values.sortedBy { it.number }, meta?.text("original_language"),
             filesFailed = answer.isFailure && if (c.type == MediaType.MOVIE) nebula?.movieSources(titleId).isNullOrEmpty() && releases.isEmpty() else seasons.isEmpty())
+    }
+
+    /** What is known here of a title, asking nobody: for a grid, where the focus passes over many ([detail] asks Reborn and TMDB). Blocking. */
+    fun glance(card: TitleCard): Glance {
+        val c = find(card) ?: card
+        val n = nebula?.detail(c.titleId)
+        val meta = if (db == null || c.tmdbId <= 0) null else keptMetadata(c, askedLanguage(Playback.language()))
+        val own = network?.title(c.type, c.tmdbId)
+        return Glance(
+            corrected(c).copy(rating = meta?.optDouble("vote_average")?.takeIf { it > 0 } ?: c.rating),
+            meta?.text("overview") ?: listOfNotNull(n?.overview, saved(c.type, c.tmdbId)?.text("overview"), own?.overview).maxByOrNull { it.length }.orEmpty(),
+            meta?.optInt("runtime")?.takeIf { it > 0 }?.times(60) ?: n?.durationSec,
+            n?.seasons?.count { it.number > 0 }?.takeIf { it > 0 } ?: meta?.optInt("number_of_seasons") ?: 0,
+            if (c.type == MediaType.MOVIE) movieSources(c.titleId) else emptyList(),
+        )
     }
 
     /** Reborn's of a title that was opened, and those of the user's servers. */
