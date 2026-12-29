@@ -3,6 +3,7 @@
 package com.replayer.app.trvl
 
 import android.app.Application
+import android.app.LocaleManager
 import android.content.Context
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
@@ -52,7 +53,7 @@ class HandoverTest {
     private fun prefs() = UserPrefs(stored("settings"))
     private fun library() = Library(stored("library").getString("json", null)) {}
     private fun everything() = listOf("settings", "secrets", "library", "links", "handover").associateWith { stored(it).all } + ("files" to context.filesDir.walk().filter { it.isFile }.associate { it.path to it.readText() })
-    private fun refused() = assertThrows(HandoverRefused::class.java) { handover.read() }.what
+    private fun refused() = assertThrows(HandoverRefused::class.java) { handover.read() }.why
     private fun card(id: Long, type: MediaType) = TitleCard(titleId = 0, tmdbId = id, type = type, title = "t", year = null, posterPath = null, backdropPath = null, rating = null, best = Quality.ofRank(0), hasHdr = false)
 
     /** Taken, and the app started again. */
@@ -84,7 +85,7 @@ class HandoverTest {
         filled()
         val handed = take()
         assertEquals(emptySet<Part>() to emptySet<Part>(), handed.missing to handover.result())
-        assertEquals(Holding(providers = 6, list = 1, watched = 2, resume = 2), handed.holds)
+        assertEquals(Holding(providers = 5, list = 1, watched = 2, resume = 2, tmdb = true), handed.holds)
         assertEquals("the same said of it once it is Replayer's", handed.holds, handover.own())
         prefs().run {
             assertEquals(listOf(InterfaceMode.TV, false, 150, Quality.FHD, true, 130), listOf(interfaceMode, updateCheck, volumeBoost, maxQuality, catalogNotice, subtitleStyle.size))
@@ -116,7 +117,7 @@ class HandoverTest {
 
     @Test fun `the later trvl's data is here as it was`() {
         trvl.later().install()
-        assertEquals(Holding(providers = 7, list = 1, watched = 2, resume = 2), take().holds)
+        assertEquals(Holding(providers = 6, list = 1, watched = 2, resume = 2, tmdb = true), take().holds)
         prefs().run {
             assertEquals(listOf(InterfaceMode.TV, Opening.of("cinema"), false, false), listOf(interfaceMode, opening, updateCheck, networkTitles))
             assertEquals(listOf(FakeTrvl.NAS), networkFavourites.map { it.server })
@@ -130,18 +131,18 @@ class HandoverTest {
 
     @Test fun `only trvl signed with Replayer's certificate is asked`() {
         trvl.released()
-        assertEquals("not there", trvl.name, refused())
+        assertEquals("not there", Why.ABSENT, refused())
         assertFalse(handover.installed())
         trvl.install(FakeTrvl.THEIRS)
         assertTrue(handover.installed())
-        assertEquals("another's", trvl.name to 0, refused() to trvl.asked)
+        assertEquals("another's", Why.ABSENT to 0, refused() to trvl.asked)
         trvl.install()
-        assertEquals(6, handover.read().holds.providers)
+        assertEquals(5, handover.read().holds.providers)
     }
 
     @Test fun `a format of a later trvl is refused`() {
         trvl.released().install()
-        for ((manifest, said) in listOf("""{"format": 2}""" to "format 2", """{"format": "1"}""" to "format ?", "{}" to "format ?")) {
+        for ((manifest, said) in listOf("""{"format": 2}""" to Why.NEWER, """{"format": "1"}""" to Why.UNREADABLE, "{}" to Why.UNREADABLE)) {
             trvl.files["manifest.json"] = manifest
             assertEquals(said, refused())
         }
@@ -155,7 +156,7 @@ class HandoverTest {
             val good = trvl.files.getValue(name)
             for (bad in listOf(null, "", good.dropLast(1), "[]", "x".repeat(40 shl 20))) {
                 if (bad == null) trvl.files.remove(name) else trvl.files[name] = bad
-                assertEquals(name, refused())
+                assertEquals(name, Why.UNREADABLE, refused())
             }
             trvl.files[name] = good
         }
@@ -201,6 +202,35 @@ class HandoverTest {
         assertEquals("Reborn has no address there", Part.entries.toSet() - Part.REBORN, handover.result())
         assertEquals("a folder goes with its server", 0, prefs().networkFavourites.size)
         assertEquals("the rest came", 150 to 2, prefs().volumeBoost to library().counts().second)
+    }
+
+    @Test fun `with no room it says so and changes nothing`() {
+        trvl.released().install()
+        val handed = handover.read()
+        // A folder where the file goes: it can't be written.
+        File(context.filesDir, "handover.json.new/x").mkdirs()
+        File(context.filesDir, "handover.json/x").mkdirs()
+        assertEquals(Why.SPACE, assertThrows(HandoverRefused::class.java) { handover.stage(handed) }.why)
+        assertEquals(emptyMap<String, Any>(), stored("settings").all)
+    }
+
+    @Test fun `the language chosen in trvl is Replayer's own, and none follows the device`() {
+        trvl.released().install()
+        val locales = context.getSystemService(LocaleManager::class.java)
+        for ((tag, own) in listOf("es" to "es", "en-GB" to "en", null to "", "es-ES" to "es", "fr" to "", "not one" to "", 5 to "")) {
+            trvl.files["settings.json"] = JSONObject().put("x_language", tag).toString()
+            take()
+            assertEquals("$tag", own, locales.applicationLocales.toLanguageTags())
+            assertFalse("x_language" in stored("settings").all)
+        }
+    }
+
+    @Test @Config(sdk = [32]) fun `before Android 13 the language stays the device's`() {
+        trvl.released().install()
+        trvl.files["settings.json"] = """{"x_language": "es", "volume_boost": 150}"""
+        take()
+        assertEquals(150, prefs().volumeBoost)
+        assertFalse(File(context.filesDir, "handover.json").exists())
     }
 
     @Test fun `one server that can't be read leaves the others`() {

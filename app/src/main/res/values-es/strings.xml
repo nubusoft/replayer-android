@@ -641,9 +641,13 @@
     <string name="import_question">Replayer ya tiene datos. ¿Cuáles quieres conservar?</string>
     <string name="import_use_trvl">Usar los de trvl</string>
     <string name="import_keep">Conservar los de Replayer</string>
-    <string name="import_counts">%1$s: %2$d proveedores · %3$d en la lista · %4$d vistos</string>
+    <string name="import_counts">%1$s: proveedores %2$d · lista %3$d · vistos %4$d · a medias %5$d</string>
     <string name="import_done">Tus datos de trvl ya están en Replayer.</string>
-    <string name="import_missing">No se pudo traer: %1$s. Escríbelo otra vez en Ajustes.</string>
+    <string name="import_missing">No se pudo traer: %1$s. Tendrás que ponerlo otra vez.</string>
     <string name="import_failed">No se pudieron traer tus datos de trvl: %1$s</string>
     <string name="import_uninstall">Desinstalar trvl</string>
+    <string name="import_why_absent">trvl no está instalado, o no es el original.</string>
+    <string name="import_why_newer">Actualiza Replayer primero.</string>
+    <string name="import_why_unreadable">No se pudieron leer los datos de trvl.</string>
+    <string name="import_why_space">No queda espacio en el dispositivo.</string>
 </resources>

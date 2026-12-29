@@ -53,13 +53,14 @@ The repository that About names is public by then, as `licences_help` says.
 
 ## Moving from trvl
 
-The rules are the standard's F144 to F149. What they leave open, and trvl has to match (`trvl/Handover.kt`; `FakeTrvl` in the tests is an example):
+The rules are the standard's F144 to F149. In detail, for trvl to match (`trvl/Handover.kt`; `FakeTrvl` in the tests is an example):
 
 - trvl opens the action `com.replayer.app.action.IMPORT_FROM_TRVL` in Replayer's package, with nothing in it. Replayer never takes data from an intent.
 - The packages are `com.trvl.app` and `com.replayer.app`, each with `.dev` in a development build. Both signed with the same certificate.
 - The provider's authority is trvl's package and `.handover`. `openFile` gives `/manifest.json`, `/settings.json`, `/secrets.json`, `/library.json` and
   `/themes/<name>`; `query` of `/themes` lists the names, one to a row, in `_display_name`: `imported-<uuid>.tokens.json`, as they are stored.
-- `settings.json`: each stored name with its value, a text, a number or a yes or no.
+- `settings.json`: each stored name with its value, a text, a number or a yes or no; and `x_language`, the language chosen for the app in Android 13 or
+  later. Replayer puts it in place there; before, it has no such choice and follows the device.
 - `secrets.json`: each stored name with its value opened, always a text (`usenet`, `network` and `catalogSettings` are JSON inside a text), but for
   `usenetLimit`, a number. One that is stored and can't be opened is `null`: that is how it gets named. One that isn't stored isn't there.
 - `library.json`: the stored JSON itself, `{}` if there is none.

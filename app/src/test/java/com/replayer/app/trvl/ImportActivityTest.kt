@@ -87,7 +87,7 @@ class ImportActivityTest {
         Playback.secrets.setKey(Debrid.TORBOX, "own")
         open()
         wait(text(R.string.import_question))
-        assertEquals(true, shown(text(R.string.import_counts, "trvl", 6, 1, 2)) && shown(text(R.string.import_counts, "Replayer", 1, 0, 0)))
+        assertEquals(true, shown(text(R.string.import_counts, "trvl", 5, 1, 2, 2)) && shown(text(R.string.import_counts, "Replayer", 1, 0, 0, 0)))
         focused(R.string.import_keep)
         started()
         press(R.string.import_keep)
@@ -109,7 +109,7 @@ class ImportActivityTest {
     @Test fun `an app that isn't trvl gives nothing, and it can be tried again`() {
         trvl.install(FakeTrvl.THEIRS)
         open()
-        wait(text(R.string.import_failed, trvl.name))
+        wait(text(R.string.import_failed, text(R.string.import_why_absent)))
         assertEquals(0 to false, restarted to staged)
         trvl.install()
         press(R.string.retry)

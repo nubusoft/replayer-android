@@ -28,6 +28,7 @@ import com.replayer.app.debrid.Debrid
 import com.replayer.app.trvl.Holding
 import com.replayer.app.trvl.ImportStep
 import com.replayer.app.trvl.Part
+import com.replayer.app.trvl.Why
 
 /** Moving from trvl (standard F144 to F149): reading it, the question if Replayer has data too, and what came of it. */
 @Composable
@@ -52,7 +53,7 @@ fun ImportScreen(step: ImportStep, onTake: () -> Unit, onRetry: () -> Unit, onUn
                         }
                     }
                     is ImportStep.Failed -> {
-                        Text(stringResource(R.string.import_failed, step.what))
+                        Text(stringResource(R.string.import_failed, stringResource(step.why.text)))
                         Buttons {
                             TvButton(onRetry, Modifier.focusRequester(first)) { Text(stringResource(R.string.retry)) }
                             TvOutlinedButton(onClose) { Text(stringResource(R.string.close)) }
@@ -78,7 +79,14 @@ private fun Buttons(content: @Composable () -> Unit) =
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s1), verticalArrangement = Arrangement.spacedBy(Tokens.s1)) { content() }
 
 @Composable
-private fun counts(app: String, of: Holding) = stringResource(R.string.import_counts, app, of.providers, of.list, of.watched)
+private fun counts(app: String, of: Holding) = stringResource(R.string.import_counts, app, of.providers, of.list, of.watched, of.resume)
+
+private val Why.text: Int get() = when (this) {
+    Why.ABSENT -> R.string.import_why_absent
+    Why.NEWER -> R.string.import_why_newer
+    Why.UNREADABLE -> R.string.import_why_unreadable
+    Why.SPACE -> R.string.import_why_space
+}
 
 @Composable
 private fun Part.label(): String = when (this) {

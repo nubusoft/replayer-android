@@ -32,7 +32,7 @@ import kotlinx.coroutines.withContext
 sealed interface ImportStep {
     data object Working : ImportStep
     class Asking(val trvl: Holding, val own: Holding) : ImportStep
-    class Failed(val what: String) : ImportStep
+    class Failed(val why: Why) : ImportStep
     class Done(val missing: Set<Part>, val trvlInstalled: Boolean) : ImportStep
 }
 
@@ -67,7 +67,7 @@ class ImportActivity : ComponentActivity() {
                 handed = theirs
                 if (own.any) step = ImportStep.Asking(theirs.holds, own) else take(theirs)
             } catch (e: HandoverRefused) {
-                step = ImportStep.Failed(e.what)
+                failed(e)
             }
         }
     }
@@ -79,9 +79,14 @@ class ImportActivity : ComponentActivity() {
                 withContext(Dispatchers.IO) { handover.stage(theirs) }
                 restart(this@ImportActivity)
             } catch (e: HandoverRefused) {
-                step = ImportStep.Failed(e.what)
+                failed(e)
             }
         }
+    }
+
+    private fun failed(e: HandoverRefused) {
+        Log.w("replayer.handover", "not taken: ${e.message}")
+        step = ImportStep.Failed(e.why)
     }
 
     private fun uninstall() {

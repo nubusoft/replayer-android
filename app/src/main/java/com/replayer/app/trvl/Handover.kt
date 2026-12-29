@@ -2,16 +2,20 @@
 // Copyright the Replayer authors
 package com.replayer.app.trvl
 
+import android.app.LocaleManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.LocaleList
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.util.Log
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.util.AtomicFile
+import com.replayer.app.data.APP_LANGUAGES
 import com.replayer.app.data.Library
 import com.replayer.app.data.Playback
 import com.replayer.app.data.ProviderField
@@ -34,13 +38,14 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 
 /** What can be left out of what trvl hands over, for the person to enter again. */
 enum class Part { ALLDEBRID, TORBOX, TMDB, NEBULA, REBORN, USENET, NETWORK, THEMES }
 
-/** What one of the two apps holds (standard F148). [providers]: catalogs, accounts and servers, each of them. */
-data class Holding(val providers: Int, val list: Int, val watched: Int, val resume: Int) {
-    val any get() = providers + list + watched + resume > 0
+/** What one of the two apps holds (standard F145, F148). [providers]: each catalog, debrid account, Usenet account and server. */
+data class Holding(val providers: Int, val list: Int, val watched: Int, val resume: Int, /** A TMDB key, which is no provider and yet would be lost. */ val tmdb: Boolean = false) {
+    val any get() = tmdb || providers + list + watched + resume > 0
 }
 
 /** All of trvl's, checked, and its secrets already sealed with Replayer's key. */
@@ -48,8 +53,11 @@ class Handed internal constructor(val holds: Holding, val missing: Set<Part>, in
     override fun toString() = "Handed(redacted)"
 }
 
-/** Nothing can be taken. [what] went wrong, in a word or two: never a value, nor an error's own text, which may quote one. */
-class HandoverRefused(val what: String) : Exception(what)
+/** Why nothing can be taken (standard F147). */
+enum class Why { ABSENT, NEWER, UNREADABLE, SPACE }
+
+/** Nothing can be taken. [what] it was, for the log: never a value, nor an error's own text, which may quote one. */
+class HandoverRefused(val why: Why, val what: String) : Exception("$why: $what")
 
 /**
  * Takes over the data of trvl, the app Replayer replaces (standard F144 to F149). [read] gets and checks everything; [stage] leaves it whole on
@@ -60,7 +68,7 @@ class Handover(private val context: Context) {
     val trvl = "com.trvl.app" + context.packageName.removePrefix("com.replayer.app")
     private val authority = "$trvl.handover"
 
-    private val staged = AtomicFile(File(context.filesDir, "handover.json"))
+    private val staged = AtomicFile(File(context.filesDir, STAGED))
     private fun prefs(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
     fun installed() = context.packageManager.run { checkSignatures(context.packageName, trvl) != PackageManager.SIGNATURE_UNKNOWN_PACKAGE }
@@ -74,29 +82,31 @@ class Handover(private val context: Context) {
         val secrets = Playback.secrets
         return holding(
             nebula = UserPrefs(prefs("settings")).catalogBoot != null, reborn = secrets.rebornUrl.isNotEmpty(),
-            accounts = Debrid.entries.count(secrets::has) + if (secrets.hasTmdbKey()) 1 else 0,
+            tmdb = secrets.hasTmdbKey(), accounts = Debrid.entries.count(secrets::has),
             servers = secrets.usenetAccounts.size + secrets.networkServers.size, library = Library(prefs("library").getString("json", null)) {},
         )
     }
 
-    private fun holding(nebula: Boolean, reborn: Boolean, accounts: Int, servers: Int, library: Library): Holding {
+    private fun holding(nebula: Boolean, reborn: Boolean, tmdb: Boolean, accounts: Int, servers: Int, library: Library): Holding {
         val (list, watched, resume) = library.counts()
-        return Holding(listOf(nebula, reborn).count { it } + accounts + servers, list, watched, resume)
+        return Holding(listOf(nebula, reborn).count { it } + accounts + servers, list, watched, resume, tmdb)
     }
 
     /** Everything trvl has, checked. Nothing of Replayer's changes. Blocking. Throws [HandoverRefused]. */
     fun read(): Handed {
-        if (!genuine()) throw HandoverRefused(trvl)
+        if (!genuine()) throw HandoverRefused(Why.ABSENT, trvl)
         val manifest = json("manifest.json", SMALL)
-        if (manifest.opt("format") != FORMAT) throw HandoverRefused("format ${manifest.opt("format") as? Int ?: "?"}")
+        val format = manifest.opt("format") as? Int ?: throw HandoverRefused(Why.UNREADABLE, "manifest.json")
+        if (format != FORMAT) throw HandoverRefused(Why.NEWER, "format $format")
         val settings = settings(json("settings.json", MEDIUM))
+        val language = settings.remove("x_language") as? String
         val secrets = json("secrets.json", MEDIUM)
         val library = Library(json("library.json", LARGE).toString()) {}
         val missing = sortedSetOf<Part>()
         val themes = themes { missing += Part.THEMES }
 
         val sealed = JSONObject()
-        fun seal(name: String, clear: String) = sealed.put(name, try { Playback.secrets.encrypt(clear) } catch (_: Exception) { throw HandoverRefused("AndroidKeyStore") })
+        fun seal(name: String, clear: String) = sealed.put(name, try { Playback.secrets.encrypt(clear) } catch (_: Exception) { throw HandoverRefused(Why.UNREADABLE, "AndroidKeyStore") })
         /** A secret that trvl has: null, with [part] missing, if trvl couldn't open it or [valid] refuses it. */
         fun <T : Any> secret(name: String, part: Part, valid: (String) -> T?): T? {
             if (!secrets.has(name)) return null
@@ -111,7 +121,8 @@ class Handover(private val context: Context) {
             return good
         }
 
-        val accounts = listOfNotNull(key(Debrid.ALLDEBRID.pref, Part.ALLDEBRID), key(Debrid.TORBOX.pref, Part.TORBOX), key("tmdb_api_key", Part.TMDB)).size
+        val accounts = listOfNotNull(key(Debrid.ALLDEBRID.pref, Part.ALLDEBRID), key(Debrid.TORBOX.pref, Part.TORBOX)).size
+        val tmdb = key("tmdb_api_key", Part.TMDB) != null
         val usenet = servers("usenet", Part.USENET, UsenetAccount.MAX_CONNECTIONS, UsenetAccount::id, { parseAccounts(it).single() }) { it.toJson(includePassword = true) }
         val network = servers("network", Part.NETWORK, NetworkServer.MAX, NetworkServer::id, { parseServers(it).single() }) { it.toJson(includePassword = true) }
         (secrets.opt("usenetLimit") as? Int)?.let { sealed.put("usenetLimit", it) }
@@ -132,8 +143,9 @@ class Handover(private val context: Context) {
         }
 
         val all = JSONObject().put("settings", settings).put("secrets", sealed).put("library", library.encode()).put("themes", themes)
+            .put("language", language?.let { Locale.forLanguageTag(it).language }?.takeIf { it in APP_LANGUAGES }.orEmpty())
             .put("servers", JSONArray(network.map { it.id })).put("missing", JSONArray(missing.map { it.name }))
-        return Handed(holding(nebula, reborn, accounts, usenet.size + network.size, library), missing, all)
+        return Handed(holding(nebula, reborn, tmdb, accounts, usenet.size + network.size, library), missing, all)
     }
 
     /** The settings as they are stored, but for what was only about trvl's own version and its downloaded catalog (F145). */
@@ -155,7 +167,7 @@ class Handover(private val context: Context) {
         }
     }
 
-    private fun json(name: String, most: Int): JSONObject = text(name, most).let { try { JSONObject(it) } catch (_: Exception) { throw HandoverRefused(name) } }
+    private fun json(name: String, most: Int): JSONObject = text(name, most).let { try { JSONObject(it) } catch (_: Exception) { throw HandoverRefused(Why.UNREADABLE, name) } }
 
     /** One of trvl's files, [most] bytes at most, from its stream. */
     private fun text(name: String, most: Int): String = asked(name) {
@@ -177,20 +189,20 @@ class Handover(private val context: Context) {
         }
     }
 
-    private fun <T : Any> asked(what: String, ask: () -> T?): T = try { ask() } catch (_: Exception) { null } ?: throw HandoverRefused(what)
+    private fun <T : Any> asked(what: String, ask: () -> T?): T = try { ask() } catch (_: Exception) { null } ?: throw HandoverRefused(Why.UNREADABLE, what)
 
     /** From here on it is taken, whatever happens: [apply] finishes it at the next start. Until this returns, nothing changed. Throws [HandoverRefused]. */
     fun stage(handed: Handed) {
-        val out = try { staged.startWrite() } catch (_: IOException) { throw HandoverRefused(NO_SPACE) }
+        val out = try { staged.startWrite() } catch (_: IOException) { throw HandoverRefused(Why.SPACE, STAGED) }
         try {
             out.write(handed.staged.toString().toByteArray())
             staged.finishWrite(out)
         } catch (_: IOException) {
             staged.failWrite(out)
-            throw HandoverRefused(NO_SPACE)
+            throw HandoverRefused(Why.SPACE, STAGED)
         }
         // finishWrite only logs when it fails.
-        if (runCatching { JSONObject(staged.readFully().toString(Charsets.UTF_8)) }.isFailure) { staged.delete(); throw HandoverRefused(NO_SPACE) }
+        if (runCatching { JSONObject(staged.readFully().toString(Charsets.UTF_8)) }.isFailure) { staged.delete(); throw HandoverRefused(Why.SPACE, STAGED) }
     }
 
     /** At start, before anything is read: what was staged takes the place of Replayer's own. Cut short, it is done again at the next one. */
@@ -211,6 +223,8 @@ class Handover(private val context: Context) {
             context.filesDir.listFiles().orEmpty().filter { it.name == "pack" || it.name.startsWith("nebula.sqlite") || it.name.startsWith("network.sqlite") }.forEach { it.deleteRecursively() }
             replace(prefs("links"), JSONObject())
             replace(prefs(RESULT), JSONObject().put(MISSING, all.getJSONArray("missing").texts().joinToString(",")))
+            // Before Android 13 the app has no language of its own to choose: it follows the device's.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(all.getString("language"))
             staged.delete()
         } catch (e: Exception) {
             Log.w("replayer.handover", "not finished: ${e.javaClass.simpleName}")
@@ -240,7 +254,7 @@ class Handover(private val context: Context) {
         const val MAX_THEMES = 100
         const val RESULT = "handover"
         const val MISSING = "missing"
-        const val NO_SPACE = "handover.json"
+        const val STAGED = "handover.json"
         val THEME = Regex("""imported-[0-9a-f-]{36}\.tokens\.json""")
         val NOT_TAKEN = setOf("update_found", "update_declined", "update_reopen", "catalog_updated", "catalog_titles", "catalog_failure")
     }

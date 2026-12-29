@@ -2,6 +2,7 @@
 // Copyright the Replayer authors
 package com.replayer.app.remote
 
+import com.replayer.app.data.APP_LANGUAGES
 import com.replayer.app.data.Kept
 import com.replayer.app.data.KeptStore
 import com.replayer.app.data.LogoKind
@@ -784,7 +785,7 @@ class RemoteConfigServer private constructor(
         doc.optJSONObject("language")?.let { l ->
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) throw invalid("language")
             val tag = l.text("tag", "language")
-            if (tag !in Options.APP_LANGUAGES) throw invalid("language.tag")
+            if (tag !in APP_LANGUAGES) throw invalid("language.tag")
             saves += { app.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(tag) }
         }
         doc.optJSONObject("app")?.let { a ->
@@ -858,8 +859,7 @@ class RemoteConfigServer private constructor(
         o.opt(name) as? Boolean ?: throw invalid("$section.$name")
 
     private object Options {
-        /** Same choices as Settings → Playback and Language. */
+        /** Same choices as Settings → Playback. */
         val MAX_QUALITIES = listOf(Quality.FHD, Quality.UHD)
-        val APP_LANGUAGES = listOf("", "es", "en")
     }
 }

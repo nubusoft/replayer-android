@@ -13,6 +13,9 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
 
+/** What can be chosen as the app's own language, by its tag: the device's, or one of those it speaks. */
+internal val APP_LANGUAGES = listOf("", "es", "en")
+
 /** The language the app speaks now, as Android picks it: "es", or "en" for whoever has neither. */
 fun appLanguage(context: Context): String {
     val chosen = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null
