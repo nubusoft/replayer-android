@@ -6,9 +6,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.ceil
+
+/** As the next whole pixel: how high a line of text is drawn. */
+@Composable
+private fun Dp.whole(): Dp = with(LocalDensity.current) { ceil(toPx()).toDp() }
 
 /** The kinds of device whose components differ in size. */
 enum class DeviceClass { TV, TABLET, PHONE, PHONE_SIDEWAYS }
@@ -122,15 +129,38 @@ object Specs {
         val gap = PerDeviceSpace(tv = { Tokens.s1 }, tablet = { Tokens.s3 }, phone = { Tokens.s3 })
         /** TV: how much of the card before the focused one shows at the left. */
         const val PEEK = 0.25f
+        /** From the top of a row's title to the bottom of its focused card, caption included. */
+        @Composable
+        fun focusedHeight(): Dp {
+            val type = MaterialTheme.typography
+            val caption = if (Tokens.captions) Tokens.s1 + type.bodyMedium.line().whole() + type.bodySmall.line().whole() else 0.dp
+            return type.titleLarge.line().whole() + Tokens.s1 + (Poster.rowWidth() / Poster.RATIO + caption) * if (isTv()) Tokens.rowZoom else 1f
+        }
     }
 
     /** The featured title above Home's rows. */
     object Hero {
-        /** On a 540 dp TV one full row still shows below it. */
-        val height = 222.dp
+        /**
+         * What its fullest title needs at the chosen text size, the same for all so that the rows below never move: the logo or the written
+         * title, the line under it and [lines] of the overview, each with the room above it, and as much above and below them all.
+         */
+        @Composable
+        fun height(lines: Int): Dp {
+            val type = MaterialTheme.typography
+            val written = (with(LocalDensity.current) { title.toDp() } * TITLE_LINE).whole()
+            return Tokens.s2 + maxOf(logoHeight + Tokens.s2, written + Tokens.s1) + type.titleMedium.line().whole() + Tokens.s2 +
+                type.bodyLarge.line().whole() * lines + Tokens.s2
+        }
+        /** Lines of the overview: one less where they would push part of the first row off the screen (standard B205). [top]: of the block. */
+        @Composable
+        fun overviewLines(top: Dp): Int {
+            val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+            return if (top + height(OVERVIEW_LINES) + HomeRow.focusedHeight() <= screen) OVERVIEW_LINES else OVERVIEW_LINES - 1
+        }
         /** Reads from the couch; a long title shrinks down to the minimum instead of wrapping. */
         val title get() = 48.sp * (textSize.intValue / 100f)
         val titleMin get() = 30.sp * (textSize.intValue / 100f)
+        const val TITLE_LINE = 1.1f
         val logoHeight = 88.8.dp
         const val WIDTH = 0.85f
         const val OVERVIEW_WIDTH = 0.8f

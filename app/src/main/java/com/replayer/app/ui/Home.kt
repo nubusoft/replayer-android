@@ -469,7 +469,8 @@ private fun HomeHero(top: Dp, repo: CatalogRepository) {
             }
         }
     }
-    Box(Modifier.fillMaxWidth().height(top + Specs.Hero.height).padding(top = top + Tokens.s2, start = Tokens.s1 + LocalHomeInset.current)) {
+    val lines = Specs.Hero.overviewLines(top)
+    Box(Modifier.fillMaxWidth().height(top + Specs.Hero.height(lines)).padding(top = top + Tokens.s2, start = Tokens.s1 + LocalHomeInset.current)) {
         if (card == null) return@Box
         val told = corrected(repo, card)
         Column(Modifier.fillMaxHeight().fillMaxWidth(Specs.Hero.WIDTH), verticalArrangement = Arrangement.Top) {
@@ -478,7 +479,7 @@ private fun HomeHero(top: Dp, repo: CatalogRepository) {
                 TitleLogo(logo, card.title, Modifier.fillMaxWidth().height(Specs.Hero.logoHeight), Alignment.CenterStart, shadow = false) { failed = true }
             } else {
                 // One line: long titles shrink down to heroTitleMinTv instead of wrapping.
-                Text(card.title, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = Specs.Hero.titleMin, maxFontSize = Specs.Hero.title), style = MaterialTheme.typography.displaySmall.copy(fontSize = Specs.Hero.title, lineHeight = Specs.Hero.title * 1.1f, shadow = Tokens.textShadow), fontWeight = FontWeight.ExtraBold)
+                Text(card.title, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = TextAutoSize.StepBased(minFontSize = Specs.Hero.titleMin, maxFontSize = Specs.Hero.title), style = MaterialTheme.typography.displaySmall.copy(fontSize = Specs.Hero.title, lineHeight = Specs.Hero.title * Specs.Hero.TITLE_LINE, shadow = Tokens.textShadow), fontWeight = FontWeight.ExtraBold)
             }
             Text(
                 listOfNotNull(
@@ -494,7 +495,7 @@ private fun HomeHero(top: Dp, repo: CatalogRepository) {
             )
             if (overview != null) {
                 Text(
-                    overview!!, maxLines = Specs.Hero.OVERVIEW_LINES, overflow = TextOverflow.Ellipsis,
+                    overview!!, maxLines = lines, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge.copy(shadow = Tokens.textShadow),
                     color = Tokens.textSecondary,
                     modifier = Modifier.padding(top = Tokens.s2).fillMaxWidth(Specs.Hero.OVERVIEW_WIDTH),
