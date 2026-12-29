@@ -60,7 +60,8 @@ Home, Movies, Series, My List, Network, Search, Random and Settings are **tabs**
   its height, and no hero on Home; it is one layout either way, so turning it loses nothing. There is no top bar and no Collections tab.
 - Sagas are a "Sagas" chip in Movies: a group of movies is a view of Movies, not a destination.
 - Back is the system Back: `BackHandler` pops the in-app stack. Where it would leave the app (Home's icon in the bar, Home by touch) it asks first,
-  `LeaveDialog` (B109); leaving sends the app to the back, as Android itself does.
+  `LeaveDialog` (B109); leaving sends the app to the back, as Android itself does, once the focus is
+  on Home's first card with its rows at their beginning, so that coming back looks like a start.
 
 ## Layout
 - **The page never scrolls as a whole: the scrollable area (grid, list, form) fills the remaining space.** No fixed

@@ -631,6 +631,27 @@ class StatesTest {
         assertEquals(true, left() && !asks())
     }
 
+    /** B109: coming back looks like a start (B158), wherever Home was left. */
+    @Test fun `leaving puts the focus on Home's first card first`() {
+        open { CatalogState.Ready(repo(60)) }
+        rule.waitUntil(5_000) { focusedText().isNotEmpty() }
+        val first = focusedText()
+        repeat(12) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        repeat(3) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertFalse("still on $first", focusedText() == first)
+        fun back() { activity.onActivity { it.onBackPressedDispatcher.onBackPressed() }; settle() }
+        back()
+        back()
+        rule.waitUntil(5_000) { focused(text(R.string.cancel)) }
+        menuKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        rule.waitUntil(5_000) { var it = false; activity.onActivity { a -> it = org.robolectric.Shadows.shadowOf(a).isTaskMovedToBack }; it }
+        assertEquals(first, focusedText())
+        settle()
+        assertEquals("and it stays", first, focusedText())
+    }
+
     /** B109, by touch: a phone's Back from another tab goes Home, and there it asks. */
     @Config(qualifiers = "es-rES-w360dp-h640dp-port-xhdpi")
     @Test fun `Back on a phone's Home asks before it leaves`() {

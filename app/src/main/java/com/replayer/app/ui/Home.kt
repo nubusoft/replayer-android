@@ -108,9 +108,10 @@ val HomeFocus = mutableStateOf<TitleCard?>(null)
 /**
  * Home: Continue watching, then rows from the local catalog. The start of every row is read at once (a local query each,
  * milliseconds); the rest of a row, as it is walked along. On TV the focused title shows above the rows over its backdrop.
+ * [starts]: each time it grows, every row goes back to its beginning and the focus to the first card, as at launch.
  */
 @Composable
-fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp, bottom: Dp, target: FocusRequester, intro: Intro) {
+fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp, bottom: Dp, target: FocusRequester, intro: Intro, starts: Int) {
     val library = LocalLibrary.current
     @Suppress("UNUSED_VARIABLE") val rev = library.revision.intValue
     val watching = library.watching()
@@ -184,7 +185,14 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
     // are in; if the focused card isn't among them, see [gone].
     var launched by rememberSaveable { mutableStateOf(false) }
     var rowsFocused by remember { mutableStateOf(false) }
-    LaunchedEffect(rows, targetKey, intro.moving) {
+    val startsBefore = remember { starts }
+    LaunchedEffect(starts) {
+        if (starts == startsBefore) return@LaunchedEffect
+        focusMemory[0] = null
+        targetKey = firstKey
+        launched = false
+    }
+    LaunchedEffect(rows, targetKey, intro.moving, launched) {
         if (!shown || intro.moving || rows == null || targetKey == null || launched) return@LaunchedEffect
         for (wait in longArrayOf(0, 120, 300, 600)) {
             kotlinx.coroutines.delay(wait)
@@ -252,7 +260,7 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
         Box(Modifier.padding(start = LocalHomeInset.current)) { EmptyView(stringResource(R.string.home_empty)) }
         return
     }
-    val listState = rememberLazyListState()
+    val listState = key(starts) { rememberLazyListState() }
     Column(Modifier.fillMaxSize()) {
         if ((tv || tabletHero) && Tokens.featured) HomeHero(top, repo)
         // The rows have the hero's place, but never the bar's.
@@ -260,7 +268,7 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
         CompositionLocalProvider(LocalBringIntoViewSpec provides if (tv) pinRow else LocalBringIntoViewSpec.current) {
             // Lazy: only the rows on screen are composed. A plain scrolling Column built every row and poster
             // (about 170) in the first frame, which froze a TV box for seconds.
-            LazyColumn(
+            key(starts) { LazyColumn(
                 (if (tv) Modifier.weight(1f) else Modifier.fillMaxSize())
                     .then(if (tv || tabletHero) Modifier.fadeCut(listState) else Modifier)
                     .onFocusChanged { rowsFocused = it.hasFocus; if (!it.hasFocus) HomePreview.leave(); if (screenShown && !restoreFocus) rowsHadFocus = it.hasFocus; if (!it.hasFocus && focusMemory[0] != null && focusMemory[0] != targetKey) targetKey = focusMemory[0] },
@@ -291,7 +299,7 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
                         }
                     }
                 }
-            }
+            } }
         }
     }
 }

@@ -47,12 +47,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.text.style.TextAlign
@@ -93,8 +95,10 @@ import com.replayer.app.network.NetworkTitles
 import com.replayer.app.work.TitleRef
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Pushed screens, over the tabs. */
 sealed interface Route {
@@ -323,15 +327,16 @@ private fun SyncFailed(failed: CatalogState.Failed, catalog: CatalogStore, autof
     }
 }
 
+/** Leaving waits this long at most for Home: an empty one has no card to focus. */
+private const val HOME_START_MS = 500L
+
 @Composable
-private fun LeaveDialog(close: () -> Unit) {
-    val activity = androidx.activity.compose.LocalActivity.current
+private fun LeaveDialog(close: () -> Unit, leave: () -> Unit) {
     val no = remember { FocusRequester() }
     LaunchedEffect(Unit) { withFrameNanos { }; runCatching { no.requestFocus() } }
     AskDialog(
         close, stringResource(R.string.exit_title),
-        // To the back, not finished: what Back did here by itself.
-        confirm = { TvButton({ close(); activity?.moveTaskToBack(true) }) { Text(stringResource(R.string.exit_confirm)) } },
+        confirm = { TvButton({ close(); leave() }) { Text(stringResource(R.string.exit_confirm)) } },
         dismiss = { TvOutlinedButton(close, Modifier.focusRequester(no)) { Text(stringResource(R.string.cancel)) } },
     )
 }
@@ -400,9 +405,22 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
     val navBottom = if (phone) with(density) { WindowInsets.navigationBars.getBottom(density).toDp() } else 0.dp
     val scope = rememberCoroutineScope()
     var leaving by remember { mutableStateOf(false) }
-    if (leaving) LeaveDialog { leaving = false }
     // By touch nothing can take the focus: there is no bar to go up to first.
     val keys = keyInput()
+    /** How many times Home was asked to be as at the start. */
+    var homeStarts by remember { mutableIntStateOf(0) }
+    val activity = androidx.activity.compose.LocalActivity.current
+    if (leaving) LeaveDialog({ leaving = false }) {
+        scope.launch {
+            // Coming back is to look like a start: the focus goes from the bar to Home's first card before (standard B109).
+            if (wide && keys && catalog.repo() != null) {
+                homeStarts++
+                withTimeoutOrNull(HOME_START_MS) { snapshotFlow { barFocused }.first { !it } }
+            }
+            // To the back, not finished: what Back did here by itself.
+            activity?.moveTaskToBack(true)
+        }
+    }
     BackHandler(enabled = shown) {
         if (wide && keys && !barFocused) runCatching { currentTab.requestFocus() }
         else if (tab == Tab.HOME) leaving = true
@@ -437,8 +455,8 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
                     // Home spans the screen so rows scroll under the rail column; its own messages stay in the content column.
                     CompositionLocalProvider(LocalHomeInset provides inset) {
                         when (val c = catalog.state.value) {
-                            is CatalogState.Ready -> HomeScreen(c.repo, nav, shown && tab == Tab.HOME, top, bottom, homeFocus, intro)
-                            is CatalogState.Failed -> if (c.repo != null) HomeScreen(c.repo, nav, shown && tab == Tab.HOME, top, bottom, homeFocus, intro)
+                            is CatalogState.Ready -> HomeScreen(c.repo, nav, shown && tab == Tab.HOME, top, bottom, homeFocus, intro, homeStarts)
+                            is CatalogState.Failed -> if (c.repo != null) HomeScreen(c.repo, nav, shown && tab == Tab.HOME, top, bottom, homeFocus, intro, homeStarts)
                                 else Box(Modifier.padding(start = inset)) { SyncFailed(c, catalog) }
                             is CatalogState.Syncing -> Box(Modifier.padding(start = inset)) { LoadingView(syncText(c.progress)) }
                             CatalogState.Empty -> Box(Modifier.padding(start = inset)) { NoCatalogYet(stringResource(R.string.sync_first), onAdd, phoneConfig, autofocus = true) }
