@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import androidx.compose.foundation.relocation.bringIntoViewResponder
 import androidx.compose.ui.layout.onSizeChanged
+import coil3.request.allowHardware
 import coil3.request.crossfade
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -742,13 +743,11 @@ fun TitleLogo(url: String, name: String, modifier: Modifier, alignment: Alignmen
     // Null until its pixels are read.
     var look by remember(url) { mutableStateOf<LogoLook?>(null) }
     val light = Tokens.lightTheme
-    LaunchedEffect(image, light) {
-        val shown = image ?: return@LaunchedEffect
-        look = withContext(Dispatchers.Default) {
-            // One on the graphics card can't be read.
-            runCatching { shown.toBitmap().let { if (it.config == android.graphics.Bitmap.Config.ARGB_8888) it else it.copy(android.graphics.Bitmap.Config.ARGB_8888, false) } }
-                .getOrNull()?.let(::logoLook) ?: LogoLook.AsItIs
-        }
+    // One kept in memory may come before the effect starts: read there, it would be told of twice.
+    val picture = image
+    LaunchedEffect(picture, light) {
+        val shown = picture ?: return@LaunchedEffect
+        look = logoLooks.of(url, shown.width, shown.height) { runCatching { shown.toBitmap() }.getOrNull() }
         // Not before: a light theme may not show it.
         if (light) if (look == LogoLook.Light) lightLogos[url] = Unit else onLoaded()
     }
@@ -760,11 +759,23 @@ fun TitleLogo(url: String, name: String, modifier: Modifier, alignment: Alignmen
         else -> Modifier
     }
     AsyncImage(
-        remember(url) { coil3.request.ImageRequest.Builder(context).data(url).build() }, name, contentScale = ContentScale.Fit, alignment = alignment,
+        // In memory, not on the graphics card: its pixels are read, and bringing them back held up the drawing.
+        remember(url) { coil3.request.ImageRequest.Builder(context).data(url).allowHardware(false).build() }, name, contentScale = ContentScale.Fit, alignment = alignment,
         colorFilter = if (now == LogoLook.White && !light) androidx.compose.ui.graphics.ColorFilter.tint(Tokens.logoWhite) else null,
         onSuccess = { image = it.result.image; if (!light) onLoaded() }, onError = { onError() }, modifier = modifier.then(behind),
     )
 }
+
+/** The looks of the last logos drawn, by address and size: the pixels of each are read once. */
+internal class LogoLooks {
+    private val known = android.util.LruCache<Triple<String, Int, Int>, LogoLook>(32)
+
+    suspend fun of(url: String, width: Int, height: Int, pixels: () -> android.graphics.Bitmap?): LogoLook = Triple(url, width, height).let { key ->
+        known[key] ?: withContext(Dispatchers.Default) { pixels()?.let(::logoLook)?.also { known.put(key, it) } ?: LogoLook.AsItIs }
+    }
+}
+
+private val logoLooks = LogoLooks()
 
 internal fun logoLook(logo: android.graphics.Bitmap): LogoLook = when {
     (meanLightness(logo) ?: 1f) >= Specs.TitlePage.LOGO_LIGHT -> LogoLook.Light

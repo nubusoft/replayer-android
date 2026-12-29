@@ -77,6 +77,18 @@ class DarkLogoTest {
         assertEquals("what the edges leave doesn't count", LogoLook.White, look(*many(199 to Color.BLACK, 1 to Color.RED)))
     }
 
+    @Test fun `the pixels of each are read once`() = kotlinx.coroutines.runBlocking {
+        val looks = LogoLooks()
+        var read = 0
+        suspend fun ask(url: String, width: Int = 2) = looks.of(url, width, 1) { read++; logo(Color.BLACK, Color.BLACK) }
+        assertEquals(listOf(LogoLook.White, LogoLook.White), listOf(ask("a"), ask("a")))
+        assertEquals(1, read)
+        ask("b"); ask("a", width = 4)
+        assertEquals("another logo, and another size", 3, read)
+        assertEquals("one that can't be read is asked for again", LogoLook.AsItIs, looks.of("c", 2, 1) { null })
+        assertEquals(LogoLook.White, ask("c"))
+    }
+
     /** 67.49.1: 48 from the mean, in a straight line. */
     @Test fun `how far from their mean is the standard's figure`() {
         fun one(a: Int, b: Int) = ofOneColour(logo(*many(50 to a, 50 to b)))
