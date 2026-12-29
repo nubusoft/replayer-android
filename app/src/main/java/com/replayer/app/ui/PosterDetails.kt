@@ -60,7 +60,7 @@ import kotlinx.coroutines.withContext
  */
 
 /** How long the focus rests before it opens. */
-internal const val DETAILS_REST_MS = 300L
+internal const val DETAILS_REST_MS = 500L
 
 /** More room under the toolbar of Movies and Series: its fade ends above the first row instead of greying the text. */
 @Composable

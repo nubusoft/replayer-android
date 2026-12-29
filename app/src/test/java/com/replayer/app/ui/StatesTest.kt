@@ -1309,8 +1309,8 @@ class StatesTest {
         assertEquals(0, rule.onAllNodes(hasText("Quedan 48 min")).fetchSemanticsNodes().size)
         fun opened() = rule.onAllNodes(hasText("TrueHD Atmos")).fetchSemanticsNodes().isNotEmpty()
         assertFalse(opened())
-        // 0.3 s of the app's clock: however long it really takes, not before.
-        rule.mainClock.advanceTimeBy(DETAILS_REST_MS - 100 - 32)
+        // 0.5 s of the app's clock: however long it really takes, not before.
+        rule.mainClock.advanceTimeBy(500L - 100 - 32)
         Thread.sleep(300)
         assertFalse("before the rest", opened())
         repeat(20) { if (!opened()) { rule.mainClock.advanceTimeByFrame(); Thread.sleep(50) } }
