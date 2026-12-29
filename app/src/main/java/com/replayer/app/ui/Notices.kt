@@ -235,7 +235,7 @@ val NOTICES = listOf(
     Notice(
         "Android core library desugaring (desugar_jdk_libs_nio 2.1.5, from OpenJDK)",
         "Copyright (c) 2007, 2020, Oracle and/or its affiliates. All rights reserved.\nCopyright (c) 2012, 2018, Oracle and/or its affiliates. All rights reserved.\nCopyright (c) 2007-2012, Stephen Colebourne & Michael Nascimento Santos",
-        "GPL-2.0 WITH Classpath-exception-2.0; parts BSD-3-Clause", "https://github.com/google/desugar_jdk_libs", listOf("desugar_jdk_libs"),
+        "GPL-2.0 WITH Classpath-exception-2.0; parts BSD-3-Clause", "https://github.com/google/desugar_jdk_libs/tree/73170c345e6a762fc6a1f0301bb15218850023ef", listOf("desugar_jdk_libs"),
     ),
     Notice(
         "Bouncy Castle 1.87",
