@@ -145,11 +145,11 @@ and `TRVL_KEY_ALIAS`. Without them the release stays unsigned.
 Debug and perf builds are another app, **Replayer dev** (`com.replayer.app.dev`), with its own data: they sit beside a released
 Replayer and never touch what it has stored. The icon and TV banner of both carry a band that says DEV (`app/src/dev/`).
 
-The Baseline Profile (`:baselineprofile`) is generated on an Android 13+ phone or emulator with the catalog already
-synced in Replayer dev:
+The Baseline Profile (`:baselineprofile`) is generated on a TV and a phone (Android 13+, emulators will do) in one run, with the
+catalog already synced in Replayer dev on both:
 
 ```sh
-ANDROID_SERIAL=<device> ./gradlew :app:generateBaselineProfile -Preplayer.perf=true
+ANDROID_SERIAL=<tv>,<phone> ./gradlew :app:generateBaselineProfile -Preplayer.perf=true
 ```
 
 ## How it works

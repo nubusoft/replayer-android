@@ -42,12 +42,15 @@ text in `assets/licences`: a new dependency is added there too, and a new versio
   Release speed (R8, not debuggable, Baseline Profile) but signed with the debug key and carrying the debug build's test values
   from `local.properties`, so `adb install -r` over a debug build keeps the data and playback works. Never distribute it;
   without `-Preplayer.perf=true` the release build stays unsigned and unconfigured.
-- Baseline Profile: `ANDROID_SERIAL=<phone emulator> ./gradlew :app:generateBaselineProfile` (about 10 min). The
+- Baseline Profile: `ANDROID_SERIAL=<TV emulator>,<phone emulator> ./gradlew :app:generateBaselineProfile -Preplayer.perf=true`
+  (about 40 min; both in one run, as it writes only what that run walked: a TV's code runs on no phone). The
   `:baselineprofile` module's `BaselineProfileGenerator` runs on the connected device (Android 13+ emulator or
   phone, catalog already synced, so launch the app once first) against a non-debuggable `nonMinifiedRelease`
   build used only by the generator, and writes `app/src/release/generated/baselineProfiles/` (committed). The nav
-  bar is icon-only, so the generator taps tabs by screen fraction: re-check them if the layout changes. Packages
+  bar is icon-only, so on a phone the generator taps tabs by screen fraction, and on a TV it counts presses of the remote:
+  re-check them if the layout changes. Packages
   `androidx.profileinstaller`, so release builds compile the profile on install. Never install those builds on a device in use.
+  When it ends it uninstalls Replayer dev from both, data and all.
 - Tests are JVM unit tests, offline (Robolectric fetches its Android image from Maven once). `ScreensTest` draws the real screens: `docs/ui.md` (Design system). The catalog tests run on real SQLite (`sqlite-bundled-jvm` ships host natives).
 
 ## Layout (`app/src/main/java/com/replayer/app/`)
