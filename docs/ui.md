@@ -613,6 +613,15 @@ keys). A phone's section stays composed, hidden, behind the list of sections.
 first: refused, it stays in the field and is not saved; no clear answer, it is saved and the line says so. Nebula has
 no button: Update already asks it.
 
+## First setup (`ui/Setup.kt`, standard B980 to B986, F174)
+A few pages over Home the first time, while nothing of the person's is here (`setupDue`, asked by `MainActivity`): trvl's if it is installed, Look, Sources,
+"Before you press Play" and what is left in Settings. A route (`Route.Setup`), so Home gets ready under it, and the opening covers it.
+- **Each control is Settings' own** (`LanguageRow`, `ThemeChoices`, `TextSizeRow`, `OpeningRow`, `PreviewRow`, `PrepareRow`) and so are the forms, opened over the
+  page: a change is made once. A new page is an entry of `SetupPage`.
+- **It is over** (`UserPrefs.setupDone`) when it is finished or skipped, when trvl's data comes, and as soon as anything of the person's is stored (`SetupOver`); the one on screen stays.
+- On a TV the phone's page is served for as long as Sources is shown, also while something is added by hand. A development build with test values in `local.properties` has data
+  from its first start: there it is seen only from Settings → About.
+
 ## Title page
 
 **Phones** (`isPhone()`: shorter side under 600 dp, so also on their side; `PhoneTitle`). Upright, one list from the title to the last

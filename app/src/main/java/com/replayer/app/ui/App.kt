@@ -107,6 +107,8 @@ sealed interface Route {
     /** [blocked]: the season and episode that could not start by itself after the one before it (standard B329). */
     data class Title(val card: TitleCard, val files: Boolean = false, val blocked: Pair<Int, Int>? = null) : Route
     data class Collection(val name: String) : Route
+    /** The first setup (ui/Setup.kt). [again]: asked for in Settings. */
+    data class Setup(val again: Boolean = false) : Route
     /** [leftMs]: how long the file that was left is, when this is another provider's (standard F7). */
     data class Play(val req: com.replayer.app.player.PlayRequest, val resume: Boolean = false, val next: com.replayer.app.player.PlayRequest? = null, val fromStart: Boolean = false, val leftMs: Long? = null) : Route
 }
@@ -153,8 +155,8 @@ val LocalPrefs = staticCompositionLocalOf<com.replayer.app.data.UserPrefs> { err
  * TV), a bottom bar on phones; pushed screens over them on a stack. Rules: docs/ui.md.
  */
 @Composable
-fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: CatalogStore, updates: com.replayer.app.data.AppUpdates, requested: MutableState<TitleRef?>, opening: Boolean = false) {
-    val stack = remember { mutableStateListOf<Route>(Route.Home) }
+fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: CatalogStore, updates: com.replayer.app.data.AppUpdates, requested: MutableState<TitleRef?>, opening: Boolean = false, setup: Boolean = false) {
+    val stack = remember { mutableStateListOf<Route>(Route.Home).apply { if (setup) add(Route.Setup()) } }
     val nav = Navigator { stack += it }
     val intro = remember { Intro(opening) }
     val tab = rememberSaveable { mutableStateOf(Tab.HOME) }
@@ -165,6 +167,7 @@ fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: Catal
     val servers = com.replayer.app.data.Playback.secrets.networkServers.map { it.id }.toSet()
     val known = remember { arrayOf(servers) }
     LaunchedEffect(servers) { (known[0] - servers).ifEmpty { null }?.let { gone -> gone.forEach { library.forgetServer(it); prefs.forgetServer(it) }; NetworkExplorer.shared?.dropped() }; known[0] = servers }
+    SetupOver(library, prefs)
     val found = NetworkTitles.shared
     LaunchedEffect(found?.revision?.intValue) { if (found != null) withContext(Dispatchers.IO) { library.adopt(found::of) } }
     // Two presses can come before the screen is drawn again: Home always stays.
@@ -205,6 +208,9 @@ fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: Catal
             Box(if (!onHome) Modifier.hidden() else if (intro.covers) Modifier.clearAndSetSemantics { } else Modifier) { Tabs(nav, catalog, shown = onHome, intro, tab, showCatalog, networkList) }
             when (route) {
                 Route.Home -> Unit
+                is Route.Setup -> Box(if (intro.covers) Modifier.clearAndSetSemantics { } else Modifier) {
+                    SetupScreen(catalog, route.again) { prefs.setupDone = true; tab.value = Tab.HOME; back() }
+                }
                 is Route.Title -> Box(Modifier.fillMaxSize()) {
                     // Another title asked for from the TV's home screen starts afresh, not on this one's season.
                     androidx.compose.runtime.key(titleKey(route.card)) {
@@ -267,7 +273,7 @@ fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: Catal
                 }
             }
             // A title asked for from the TV's home screen, or a film: they don't wait for the logo.
-            LaunchedEffect(onHome, asked) { if (intro.covers && (!onHome || asked != null)) intro.cut() }
+            LaunchedEffect(onHome, asked) { if (intro.covers && (!onHome && route !is Route.Setup || asked != null)) intro.cut() }
             // Without a catalog there is nothing to wait for.
             val sound = if (isTv()) prefs.opening else com.replayer.app.player.Opening.SILENT
             if (intro.covers) IntroScreen(intro, remember { sound }) { intro.homeReady || catalog.repo() == null }
@@ -471,7 +477,7 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
                             is CatalogState.Failed -> if (c.repo != null) HomeScreen(c.repo, nav, shown && tab == Tab.HOME, top, bottom, homeFocus, intro, homeStarts, homeBar)
                                 else Box(Modifier.padding(start = inset)) { SyncFailed(c, catalog) }
                             is CatalogState.Syncing -> Box(Modifier.padding(start = inset)) { LoadingView(syncText(c.progress)) }
-                            CatalogState.Empty -> Box(Modifier.padding(start = inset)) { NoCatalogYet(stringResource(R.string.sync_first), onAdd, phoneConfig, autofocus = true) }
+                            CatalogState.Empty -> Box(Modifier.padding(start = inset)) { NoCatalogYet(stringResource(R.string.sync_first), onAdd, phoneConfig, autofocus = shown) }
                         }
                     }
                 }

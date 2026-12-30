@@ -126,6 +126,18 @@ class ScreensTest(private val theme: String, private val device: String) {
             if (tv) remote(name, "DDRDLUUU")
             if (!tv && device != "tablet") press(context.getString(R.string.back))
         }
+        // The first setup, as Settings opens it again.
+        press(context.getString(R.string.nav_settings))
+        press(context.getString(R.string.settings_about))
+        press(context.getString(R.string.setup_again))
+        for (page in listOf(R.string.setup_look, R.string.setup_sources, R.string.setup_ahead, R.string.setup_more)) {
+            val name = "Setup, " + context.getString(page)
+            val next = context.getString(if (page == R.string.setup_more) R.string.setup_start else R.string.setup_next)
+            if (nodes().none { context.getString(page) in it.text() }) faults += "$name isn't there"
+            check(name)
+            if (tv) { focus(name, on = next); remote(name, "UUUDDDDDLR") }
+            press(next)
+        }
         for ((kind, tab) in listOf("a series" to R.string.nav_series, "a film" to R.string.nav_movies)) {
             press(context.getString(tab))
             val title = if (kind == "a series") "Padre de familia 2" else "Avatar 1"

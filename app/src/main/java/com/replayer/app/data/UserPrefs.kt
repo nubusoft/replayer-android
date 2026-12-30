@@ -169,6 +169,16 @@ class UserPrefs(private val sp: SharedPreferences, private val language: () -> S
         get() = yes("prepare", true)
         set(v) = put { putBoolean("prepare", v) }
 
+    /** An addon's files are read and got ready before Play as any other (standard B812). */
+    var addonAhead: Boolean
+        get() = yes("addon_ahead", true)
+        set(v) = put { putBoolean("addon_ahead", v) }
+
+    /** The first setup is over: seen to its end, skipped, or never needed (standard F174). */
+    var setupDone: Boolean
+        get() = yes(SETUP_DONE, false)
+        set(v) = put { putBoolean(SETUP_DONE, v) }
+
     /** TVs: what is half watched plays behind Home while the focus rests on it (player/Preview.kt), memory allowing (standard B233). */
     var preview: Boolean
         get() = yes("preview", true)
@@ -295,6 +305,8 @@ class UserPrefs(private val sp: SharedPreferences, private val language: () -> S
     }
 
     internal companion object {
+        const val SETUP_DONE = "setup_done"
+
         /** What only this app has begins with `x_`. */
         val RENAMED = listOf("interface_mode", "opening", "player_engine", "update_check", "update_found", "update_declined", "catalog_updated", "audio_language")
             .associateWith { "x_$it" } + ("network_titles" to "provider_network")

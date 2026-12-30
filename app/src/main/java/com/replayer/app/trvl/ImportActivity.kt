@@ -49,6 +49,8 @@ class ImportActivity : ComponentActivity() {
     private var step by mutableStateOf<ImportStep>(ImportStep.Working)
     private var handed: Handed? = null
     private var updating: Job? = null
+    /** Opened by the first setup, where the person said yes, and to which closing goes back. */
+    private var fromSetup = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
@@ -58,7 +60,15 @@ class ImportActivity : ComponentActivity() {
             SideEffect { WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light } }
             ReplayerTheme { ImportScreen(step, onBring = ::bring, onCancel = ::cancel, onTake = { handed?.let(::take) }, onRetry = ::bring, onKeep = { step = ImportStep.Kept }, onUninstall = ::uninstall, onClose = ::close) }
         }
-        if (handover.result() == null) { if (intent.action == ASKED && handover.provides()) read() else offer() }
+        fromSetup = agreed || savedInstanceState?.getBoolean(FROM_SETUP) == true
+        val yes = agreed
+        agreed = false
+        if (handover.result() == null) { if (yes) bring() else if (intent.action == ASKED && handover.provides()) read() else offer() }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(FROM_SETUP, fromSetup)
     }
 
     private fun offer() {
@@ -132,7 +142,7 @@ class ImportActivity : ComponentActivity() {
 
     private fun close() {
         handover.told()
-        startActivity(Intent(this, MainActivity::class.java))
+        if (!fromSetup) startActivity(Intent(this, MainActivity::class.java))
         finish()
     }
 
@@ -142,6 +152,17 @@ class ImportActivity : ComponentActivity() {
 
     internal companion object {
         const val ASKED = "com.replayer.app.action.IMPORT_FROM_TRVL"
+
+        private const val FROM_SETUP = "fromSetup"
+
+        /** The person's yes in the first setup, for the next one opened. Not in the intent, which any app could send. */
+        private var agreed = false
+
+        /** From the first setup (standard B982): goes straight on, as the question was asked there. */
+        fun bring(from: Activity) {
+            agreed = true
+            from.startActivity(Intent(from, ImportActivity::class.java))
+        }
 
         /** Where the last trvl comes from. */
         var lastTrvl: (android.content.Context) -> LastTrvl = ::LastTrvl

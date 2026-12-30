@@ -44,6 +44,7 @@ Info panel rows left out, or told in part (B676):
   Nextcloud, Windows or a NAS. Not seen there: a server's menu, genres and sagas from TMDB, and the preview of a plain file.
 - **B940 to B961, F160 to F172**: addons of Stremio's protocol were tried with replayer-standard's fake ones and in tests only, not with a real addon nor on a TV
   or a phone. Above all: a film with request headers on MPV, how the row that looks for an episode's files feels with a remote, and an addon that takes long.
+- **B980 to B986**: the first setup was seen in tests only. Above all: the phone's code beside the list on a TV, and coming back from Android's own pages while trvl is updated.
 - MPV letting its decoder go while the app is away, and making it again once if it is lost while playing (`docs/ui.md`, Audio).
 - **A real phone**: its layouts, upright and on its side, and the phone page were seen on emulators and in Chrome only.
 - **A real box with Android 7**: its decoders, HDMI sound, 32-bit ARM and 1 GB of memory. Seen on one with Android 7.1: the TV's screens for a box

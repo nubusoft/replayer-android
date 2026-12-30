@@ -92,6 +92,7 @@ class HandoverTest {
             assertEquals(TrackCombo.defaults("en"), trackCombos)
             assertEquals("0123456789abcdef", catalogBoot?.fingerprint)
             assertNull("trvl's own versions", updateFound ?: updateDeclined)
+            assertTrue("nothing left to set up (F174)", setupDone)
         }
         assertFalse(stored("settings").all.keys.any { "update_found" in it || "update_declined" in it || "audio_language" == it })
         Playback.secrets.run {

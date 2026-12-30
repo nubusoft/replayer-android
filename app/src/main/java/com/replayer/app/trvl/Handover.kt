@@ -79,14 +79,6 @@ class Handover(private val context: Context) {
     @Suppress("DEPRECATION")
     fun provides() = genuine() && context.packageManager.resolveContentProvider(authority, 0)?.packageName == trvl
 
-    /** Once, on Replayer's first start: whether to offer to bring trvl's data, because it is there and Replayer has none (F150). */
-    fun offers(): Boolean {
-        val stored = prefs(OFFER)
-        if (stored.contains(OFFER)) return false
-        stored.edit { putBoolean(OFFER, true) }
-        return genuine() && !own().any
-    }
-
     /** Tells trvl that its data is in place here, so that it only offers to open Replayer (F149). If it can't be told, nothing changes here. Blocking. */
     fun tell() {
         if (!provides()) return
@@ -227,7 +219,8 @@ class Handover(private val context: Context) {
         if (!staged.baseFile.exists()) return
         val all = try { JSONObject(staged.readFully().toString(Charsets.UTF_8)) } catch (_: Exception) { return staged.delete() }
         try {
-            replace(prefs("settings"), all.getJSONObject("settings"))
+            // With data brought, there is nothing left to set up (F174).
+            replace(prefs("settings"), all.getJSONObject("settings").put(UserPrefs.SETUP_DONE, true))
             replace(prefs("secrets"), all.getJSONObject("secrets"))
             replace(prefs("library"), JSONObject().put("json", all.getString("library")))
             // A folder goes with its server (F139), and trvl's may not have come.
@@ -271,9 +264,8 @@ class Handover(private val context: Context) {
         const val MAX_THEMES = 100
         const val RESULT = "handover"
         const val MISSING = "missing"
-        const val OFFER = "handover_offer"
         const val STAGED = "handover.json"
         val THEME = Regex("""imported-[0-9a-f-]{36}\.tokens\.json""")
-        val NOT_TAKEN = setOf("update_found", "update_declined", "update_reopen", "catalog_updated", "catalog_titles", "catalog_failure")
+        val NOT_TAKEN = setOf(UserPrefs.SETUP_DONE, "update_found", "update_declined", "update_reopen", "catalog_updated", "catalog_titles", "catalog_failure")
     }
 }
