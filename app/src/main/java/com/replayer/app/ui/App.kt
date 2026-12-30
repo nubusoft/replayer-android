@@ -479,7 +479,7 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
                     }
                 }
                 Tab.SETTINGS -> {
-                    SettingsScreen(nav, catalog, addAddon, showCatalog, addServer, editServer, settingsTabs)
+                    SettingsScreen(shown && tab == Tab.SETTINGS, nav, catalog, addAddon, showCatalog, addServer, editServer, settingsTabs)
                     // After the screen's own, to come before them.
                     BackHandler(enabled = shown && tab == Tab.SETTINGS && fromNetwork) {
                         tab = Tab.NETWORK

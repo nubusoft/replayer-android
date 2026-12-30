@@ -95,7 +95,7 @@ private class SettingsPage(val title: String, val content: @Composable () -> Uni
  * cards). Tablet and TV: tabs across the top, the cards from the rail to the right margin.
  */
 @Composable
-fun SettingsScreen(nav: Navigator, catalog: com.replayer.app.data.CatalogStore, addAddon: MutableState<Boolean>, showCatalog: MutableState<Boolean>, addServer: MutableState<Boolean>, editServer: MutableState<String?>, tabs: FocusRequester) {
+fun SettingsScreen(onScreen: Boolean, nav: Navigator, catalog: com.replayer.app.data.CatalogStore, addAddon: MutableState<Boolean>, showCatalog: MutableState<Boolean>, addServer: MutableState<Boolean>, editServer: MutableState<String?>, tabs: FocusRequester) {
     val tv = isTv()
     val phone = isPhone()
     val bottom = if (phone) (if (isPhoneSideways()) 0.dp else Specs.NavBar.bottomHeight) + Tokens.s1 + LocalNavInset.current else Tokens.s1
@@ -121,7 +121,7 @@ fun SettingsScreen(nav: Navigator, catalog: com.replayer.app.data.CatalogStore, 
     val shown = remember { mutableStateOf<Int?>(null) }
     if (addAddon.value || showCatalog.value) LaunchedEffect(Unit) { shown.value = if (tv) 1 else 0; showCatalog.value = false } // the addons' place in the list above
     if (addServer.value || editServer.value != null) LaunchedEffect(Unit) { shown.value = if (tv) 2 else 1 } // the content providers', after it
-    if (phone) PagedSettings(pages, bottom, shown) else TabbedSettings(pages, bottom, shown, tabs)
+    if (phone) PagedSettings(pages, bottom, shown, onScreen) else TabbedSettings(pages, bottom, shown, tabs)
 }
 
 /**
@@ -129,9 +129,10 @@ fun SettingsScreen(nav: Navigator, catalog: com.replayer.app.data.CatalogStore, 
  * behind the list: what was typed in it goes only when another one is opened (B409).
  */
 @Composable
-private fun PagedSettings(pages: List<SettingsPage>, bottom: androidx.compose.ui.unit.Dp, shown: MutableState<Int?>) {
+private fun PagedSettings(pages: List<SettingsPage>, bottom: androidx.compose.ui.unit.Dp, shown: MutableState<Int?>, onScreen: Boolean) {
     var open by shown
-    androidx.activity.compose.BackHandler(enabled = open != null) { open = null }
+    // Composed under other tabs and screens too, whose Back it isn't.
+    androidx.activity.compose.BackHandler(enabled = open != null && onScreen) { open = null }
     var last by remember { mutableStateOf<Int?>(null) }
     open?.let { last = it }
     last?.let { page ->

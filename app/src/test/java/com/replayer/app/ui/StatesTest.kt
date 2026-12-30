@@ -961,6 +961,28 @@ class StatesTest {
     @Test fun `leaving puts the focus on Home's first card first`() {
         open { CatalogState.Ready(repo(60)) }
         rule.waitUntil(5_000) { focusedText().isNotEmpty() }
+    /** B109 */
+    @Test fun `a section left open in Settings takes no Back of another screen`() {
+        open(tv = false) { CatalogState.Ready(repo()) }
+        wait("Padre")
+        fun back() { activity.onActivity { it.onBackPressedDispatcher.onBackPressed() }; settle() }
+        fun section() = rule.onAllNodes(hasText(text(R.string.volume_boost), substring = true)).fetchSemanticsNodes().isNotEmpty()
+        tap(text(R.string.nav_settings))
+        tap(text(R.string.playback))
+        rule.waitUntil(5_000) { section() }
+        tap(text(R.string.nav_series))
+        wait("Padre de familia 4")
+        rule.onAllNodes(hasText("Padre de familia 4") and hasClickAction()).run { get(fetchSemanticsNodes().lastIndex) }.performSemanticsAction(SemanticsActions.OnClick)
+        wait("Reproducir")
+        back()
+        assertFalse("the title is closed", shows("Reproducir"))
+        tap(text(R.string.nav_settings))
+        assertTrue("the section is still open", section())
+        back()
+        assertFalse("and closes with Back there", section())
+        assertTrue(shows(text(R.string.content_providers)))
+    }
+
         val first = focusedText()
         repeat(12) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
         key(KeyEvent.KEYCODE_DPAD_DOWN)
