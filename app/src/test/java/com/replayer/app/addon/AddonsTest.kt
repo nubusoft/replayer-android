@@ -20,6 +20,11 @@ import com.replayer.app.nebula.ResolveException
 import com.replayer.app.player.askAhead
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -322,5 +327,19 @@ class AddonsTest {
         assertNull(smallLogo("GIF89a".toByteArray()))
         assertNull(smallLogo(ByteArray(0)))
         assertNull(smallLogo(picture(5, 5, Bitmap.CompressFormat.PNG).copyOf(20)))
+    }
+
+    /** F170, F175 */
+    @Test fun `a logo in the home network is only gone for when its addon is there too`() {
+        ServerSocket(0, 5, InetAddress.getByName("127.0.0.1")).use { server ->
+            val came = AtomicInteger()
+            // It hangs up on whoever comes: what counts is who does.
+            thread(isDaemon = true) { try { while (true) server.accept().use { came.incrementAndGet() } } catch (_: IOException) {} }
+            val logo = "https://127.0.0.1:${server.localPort}/logo.png"
+            assertNull(fetchLogo(logo, "192.0.2.1"))
+            assertEquals("nobody knocks at a home address for an addon from outside", 0, came.get())
+            assertNull(fetchLogo(logo, "127.0.0.1"))
+            assertTrue("for one at home, it is asked for", came.get() > 0)
+        }
     }
 }
