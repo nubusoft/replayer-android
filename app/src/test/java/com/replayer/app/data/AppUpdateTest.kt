@@ -143,9 +143,25 @@ class AppUpdateTest {
         val newer = if (AppRelease("1.2.0", "", "", 1, "").newerThan(com.replayer.app.BuildConfig.VERSION_NAME)) "1.2.0" else null
         assertEquals(newer, updates.check()?.version)
         val found = prefs.updateFound
-        forgejo.answer = { null }
+        forgejo.public = false
         assertThrows("a repository that isn't public", IOException::class.java) { runBlocking { updates.check() } }
         assertEquals(found, prefs.updateFound)
+    }
+
+    @Test fun aRepositoryWithNoReleaseHasNothingNewer() = runBlocking {
+        updates.check()
+        forgejo.answer = { null }
+        assertNull(updates.check())
+        assertNull("what it had was withdrawn", prefs.updateFound)
+        assertNull(updates.offered.value)
+    }
+
+    @Test fun aServerThatFailsIsNotTheLatestVersion() {
+        val status = fi.iki.elonen.NanoHTTPD.Response.Status.INTERNAL_ERROR
+        for ((what, bad) in mapOf<String, () -> Unit>("5xx" to { forgejo.fails = status }, "not JSON" to { forgejo.fails = null; forgejo.answer = { "<html>" } }, "not there" to { forgejo.public = false })) {
+            bad()
+            assertThrows(what, IOException::class.java) { runBlocking { updates.check() } }
+        }
     }
 
     @Test fun versionsAreComparedAsNumbers() {

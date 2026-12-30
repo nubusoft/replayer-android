@@ -33,9 +33,13 @@ class FakeReleases(private val name: String, private val tag: String, private va
     val asked: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf<String>())
     /** The file `SHA256SUMS`; null: the release has none. */
     var sums: (() -> String)? = { files.entries.joinToString("") { (name, bytes) -> "${sha256(bytes)}  $name\n" } }
-    /** What changes in the answer; and another answer altogether, null being the 404 of a repository that isn't public. */
+    /** What changes in the answer; and another answer altogether, null being the 404 of a repository with no release. */
     var release: JSONObject.() -> Unit = {}
     var answer: () -> String? = { json().toString() }
+    /** One that isn't public, or isn't there, answers 404 to everything. */
+    var public = true
+    /** Instead of any answer. */
+    var fails: Response.Status? = null
     val repo get() = "https://localhost:$listeningPort/Hammr7/$name"
     private val api = if (github) "/repos/Hammr7/$name" else "/api/v1/repos/Hammr7/$name"
     val releases by lazy { if (github) Releases(repo, "https://localhost:$listeningPort$api") else Releases(repo) }
@@ -55,10 +59,12 @@ class FakeReleases(private val name: String, private val tag: String, private va
         val page = "/Hammr7/$name/releases/download/$tag/"
         if (github && session.uri.startsWith(page)) return newFixedLengthResponse(Response.Status.REDIRECT, "text/plain", "")
             .apply { addHeader("Location", "https://localhost:$listeningPort/objects/${session.uri.removePrefix(page)}?signed=1") }
+        fails?.let { return newFixedLengthResponse(it, "text/plain", "") }
         val file = session.uri.removePrefix(if (github) "/objects/" else page)
         asked += file
         val bytes = when {
-            session.uri == "$api/releases/latest" -> answer()?.toByteArray()
+            session.uri == api -> "{}".toByteArray().takeIf { public }
+            session.uri == "$api/releases/latest" -> answer()?.toByteArray()?.takeIf { public }
             file == "SHA256SUMS" -> sums?.invoke()?.toByteArray()
             else -> files[file]
         } ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, "application/json", """{"message":"The target couldn't be found."}""")

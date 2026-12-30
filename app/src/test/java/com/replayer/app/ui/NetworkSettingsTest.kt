@@ -277,7 +277,8 @@ class NetworkSettingsTest {
     /** B608 */
     @Test fun `why an update failed never has the error's own words`() {
         assertEquals(com.replayer.app.R.string.network_error_unreachable, updateErrorText(java.net.UnknownHostException("host.test")))
-        assertEquals(com.replayer.app.R.string.unknown_error, updateErrorText(java.io.IOException("HTTP 500")))
+        assertEquals(com.replayer.app.R.string.network_error_other, updateErrorText(com.replayer.app.data.BadAnswer("HTTP 500")))
+        assertEquals(com.replayer.app.R.string.unknown_error, updateErrorText(java.io.IOException("words")))
     }
 
     /** B408, F16 */

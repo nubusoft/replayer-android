@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import com.replayer.app.R
 import com.replayer.app.data.AppRelease
 import com.replayer.app.data.AppUpdates
+import com.replayer.app.data.BadAnswer
 import com.replayer.app.data.UpdateDeclined
 import com.replayer.app.data.mayInstall
 import kotlinx.coroutines.CancellationException
@@ -37,7 +38,7 @@ import kotlinx.coroutines.launch
 internal fun updateErrorText(e: Exception): Int {
     android.util.Log.w("replayer.update", "failed: ${e.javaClass.simpleName}")
     val offline = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException
-    return if (offline) R.string.network_error_unreachable else R.string.unknown_error
+    return if (offline) R.string.network_error_unreachable else if (e is BadAnswer) R.string.network_error_other else R.string.unknown_error
 }
 
 /** An APK on its way: [progress] of its download, and at 1 Android installs it. */

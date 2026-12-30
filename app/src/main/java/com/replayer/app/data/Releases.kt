@@ -2,6 +2,7 @@
 // Copyright the Replayer authors
 package com.replayer.app.data
 
+import com.replayer.app.net.HttpResult
 import com.replayer.app.net.httpGet
 import java.io.IOException
 import java.net.URI
@@ -17,6 +18,9 @@ const val TRVL_REPO = "$PROJECT/trvl-android"
 
 /** The release has no `SHA256SUMS` that says what the file is. */
 class NoSums : IOException("no usable SHA256SUMS")
+
+/** The server answers, but not with what was asked for. */
+class BadAnswer(message: String) : IOException(message)
 
 /**
  * The latest release of the repository at [repo], as [address] gives it (standard B810). Its answer and its files' addresses are alike on a
@@ -51,15 +55,21 @@ class Releases(private val repo: String, private val api: String = apiOf(repo)) 
 
     fun file(tag: String, name: String) = "$repo/releases/download/$tag/$name"
 
-    /** Null if it isn't a version `vX.Y.Z`, or is a draft or a pre-release, which the server shouldn't give. Blocking. */
+    /**
+     * Null if there is none, or it isn't a version `vX.Y.Z`, or is a draft or a pre-release, which the server shouldn't give. Blocking.
+     * A repository that isn't there, or isn't public, answers 404 too: that one is no answer.
+     */
     fun latest(): Release? {
-        val json = try { JSONObject(get("$api/releases/latest", 1L shl 20)) } catch (_: JSONException) { throw IOException("not JSON") }
+        val answer = httpGet("$api/releases/latest", 1L shl 20)
+        if (answer.status == 404) { get(api, 1L shl 20); return null }
+        val json = try { JSONObject(text(answer)) } catch (_: JSONException) { throw BadAnswer("not JSON") }
         return if (json.optBoolean("draft") || json.optBoolean("prerelease")) null else Release(json).takeIf { TAG.matches(it.tag) }
     }
 
-    private fun get(url: String, most: Long): String {
-        val answer = httpGet(url, most)
-        if (answer.status != 200) throw IOException("HTTP ${answer.status}")
+    private fun get(url: String, most: Long) = text(httpGet(url, most))
+
+    private fun text(answer: HttpResult): String {
+        if (answer.status != 200) throw BadAnswer("HTTP ${answer.status}")
         return answer.body.decodeToString()
     }
 
