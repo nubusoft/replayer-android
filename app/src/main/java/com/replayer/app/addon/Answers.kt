@@ -143,7 +143,7 @@ internal fun titleOf(item: JSONObject, type: MediaType): AddonTitle? {
                 v.text("title", ANALYSED)?.shown(TITLE).orEmpty(), day(v.text("released")),
             )
         }.distinctBy { it.season to it.episode },
-        (textsOf(item.opt("genres") ?: item.opt("genre")) + links.filter { it.first == "Genres" }.map { it.second }).map { it.shown(GENRE) }.distinct().take(GENRES),
+        (textsOf(item.opt("genres") ?: item.opt("genre")) + links.filter { it.first.equals("Genres", ignoreCase = true) }.map { it.second }).map { it.shown(GENRE) }.distinct().take(GENRES),
         names("director", "Directors"), names("cast", "Cast"),
     )
 }
@@ -206,17 +206,17 @@ private val CODES = mapOf("RD" to "realdebrid", "AD" to "alldebrid", "TB" to "to
 /** The line that some addons give the film's name in, whose words say nothing of the file: one called "Atmos" has none for that. */
 private fun withoutTitle(description: String) = description.lineSequence().filterNot { it.trimStart().startsWith("🎬") }.joinToString("\n")
 
-/** Each as a word, whatever spaces, `-` and `_` it is written with. */
-private val WRITTEN = SERVICES.keys.associateWith { Regex("(?<![\\p{L}\\p{N}])${it.toList().joinToString("[\\s_-]*")}(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE) }
+/** Each as a word, whatever spaces, `-` and `_` it is written with, and `put.io` as it writes itself. */
+private val WRITTEN = SERVICES.keys.associateWith { Regex("(?<![\\p{L}\\p{N}])${it.toList().joinToString(if (it == "putio") "[\\s._-]*" else "[\\s_-]*")}(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE) }
 // Elsewhere than in brackets, `EN` is a language.
-private val CODE = Regex("\\[(${CODES.keys.joinToString("|")})(?:\\+| download)?]|(?<![^\\s\\[])(?<!WEB )(${(CODES.keys - "EN").joinToString("|")})(?![^\\s\\]])")
+private val CODE = Regex("\\[(${CODES.keys.joinToString("|")})(?:\\+| download)?]|(?<![^\\s\\[])(?<![Ww][Ee][Bb] )(${(CODES.keys - "EN").joinToString("|")})(?![^\\s\\]])")
 private val FETCHES_FIRST = Regex("⏳|\\[(?:${CODES.keys.joinToString("|")}) download]")
 
-/** The service that serves a file, in any of the ways that addons say it (F168). `WEB-DL` is none. */
+/** The service that serves a file, in any of the ways that addons say it, the first of them in its name (F168). `WEB-DL` is none. */
 private fun serviceOf(hints: JSONObject?, name: String): String? {
-    SERVICES[hints?.text("service", ANALYSED)?.lowercase(Locale.ROOT)?.replace(Regex("[\\s_-]"), "")]?.let { return it }
-    val id = WRITTEN.entries.firstOrNull { it.value.containsMatchIn(name) }?.key ?: CODE.find(name)?.let { CODES[it.groupValues[1] + it.groupValues[2]] }
-    return SERVICES[id]
+    SERVICES[hints?.text("service", ANALYSED)?.lowercase(Locale.ROOT)?.replace(Regex("[\\s_-]|(?<=put)\\.(?=io)"), "")]?.let { return it }
+    val said = WRITTEN.mapNotNull { (id, written) -> written.find(name)?.let { it.range.first to id } } + listOfNotNull(CODE.find(name)?.let { it.range.first to CODES[it.groupValues[1] + it.groupValues[2]] })
+    return SERVICES[said.minByOrNull { it.first }?.second]
 }
 
 private fun hash(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
