@@ -103,6 +103,10 @@ private fun HomeRowData.with(page: List<TitleCard>): HomeRowData {
     return copy(cards = cards + page.filter { known.add(it.titleId) }, offset = offset + page.size, more = page.size >= ROW_PAGE)
 }
 
+/** A page that was asked of a catalog no longer on screen is dropped. */
+internal fun homePage(repo: CatalogRepository, current: CatalogRepository, page: List<TitleCard>?): List<TitleCard>? =
+    page.takeIf { repo === current }
+
 /** Another page is read when this many cards or fewer are left ahead. */
 private const val NEAR_END = 12
 /** How long the first card may take to be laid out. */
@@ -153,12 +157,15 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
         loaded = true
     }
     val scope = rememberCoroutineScope()
+    val currentRepo by rememberUpdatedState(repo)
     val reading = remember(repo) { HashSet<String>() }
     val readOn: (HomeRowData) -> Unit = { row ->
         if (row.more && reading.add(row.id)) scope.launch {
-            val page = withContext(Dispatchers.IO) { runCatching { repo.nextPage(row) }.getOrNull() }
+            val result = withContext(Dispatchers.IO) { runCatching { repo.nextPage(row) }.getOrNull() }
             reading -= row.id
-            // Nothing if it failed: another card asks again. Nor if the row was read anew meanwhile.
+            // Nothing if it failed: another card asks again. Nor if the row was read anew meanwhile, or the catalog was
+            // replaced: the new one can have the same row at the same offset.
+            val page = homePage(repo, currentRepo, result)
             if (page != null) rows = rows?.map { if (it.id == row.id && it.offset == row.offset) it.with(page) else it }
         }
     }
