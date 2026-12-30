@@ -21,20 +21,24 @@ import java.util.concurrent.atomic.AtomicReference
 class HttpResult(val status: Int, val body: ByteArray, val cacheControl: String? = null)
 
 /** A response was bigger than its cap. */
-class TooLargeException(what: String) : IOException("response too large: $what")
+class TooLargeException : IOException("response too large")
 
 private const val MAX_REDIRECTS = 5
 
 /**
- * Where a redirect from [from] to [location] leads. One of a [keyed] request goes to the same host or nowhere: none of the
+ * Where a redirect from [from] to [location] leads. One of a [keyed] request goes to the same host and port or nowhere: none of the
  * services answers without its key. None ever goes from https to http. Messages never repeat the address: it can carry a key.
  */
 internal fun redirected(from: URL, location: String, keyed: Boolean): URL {
     val to = try { URL(from, location) } catch (_: MalformedURLException) { throw IOException("redirected to an invalid address") }
     if (to.protocol != "https" && to.protocol != from.protocol) throw IOException("redirected to ${to.protocol}")
-    if (keyed && !to.host.equals(from.host, ignoreCase = true)) throw IOException("redirected to another host")
+    if (keyed && !isSameHost(from, to)) throw IOException("redirected to another host")
     return to
 }
+
+/** The same host and port, the usual one said or not (standard F6). */
+internal fun isSameHost(a: URL, b: URL) = a.host.equals(b.host, ignoreCase = true) && portOf(a) == portOf(b)
+private fun portOf(url: URL) = if (url.port < 0) url.defaultPort else url.port
 
 /** Who the app says it is, to every server (standard F173): a development build, the `.dev` application, so that it can be told apart. */
 internal fun userAgentOf(applicationId: String, version: String) = "replayer-android${if (applicationId.endsWith(".dev")) "-dev" else ""}/$version"
@@ -57,16 +61,18 @@ fun httpRequest(
     keyed: Boolean = false,
     /** How long all of it may take, redirects included; 0: as long as something keeps coming. */
     wholeMs: Long = 0,
+    /** Whether a host may be connected to, asked before each connection. */
+    mayReach: (host: String) -> Boolean = { true },
     /** The connection that answers in the end, before its body is read. */
     onAnswer: (HttpURLConnection) -> Unit = {},
 ): Int {
-    if (wholeMs <= 0) return follow(url, out, maxBytes, headers, noProxy, allowHttp, form, keyed, {}, onAnswer)
+    if (wholeMs <= 0) return follow(url, out, maxBytes, headers, noProxy, allowHttp, form, keyed, mayReach, {}, onAnswer)
     val now = AtomicReference<HttpURLConnection?>()
     val late = AtomicBoolean()
     // Nothing else ends a read that gets a byte now and then.
     val end = timers.schedule({ late.set(true); now.get()?.disconnect() }, wholeMs, TimeUnit.MILLISECONDS)
     try {
-        val status = follow(url, out, maxBytes, headers, noProxy, allowHttp, form, keyed, { now.set(it); if (late.get()) throw SocketTimeoutException("too slow") }, onAnswer)
+        val status = follow(url, out, maxBytes, headers, noProxy, allowHttp, form, keyed, mayReach, { now.set(it); if (late.get()) throw SocketTimeoutException("too slow") }, onAnswer)
         // A body cut there can look like one that ended.
         if (late.get()) throw SocketTimeoutException("too slow")
         return status
@@ -81,7 +87,7 @@ private val timers = ScheduledThreadPoolExecutor(1) { Thread(it, "http-timer").a
 
 private fun follow(
     url: String, out: OutputStream, maxBytes: Long, headers: Map<String, String>, noProxy: Boolean, allowHttp: Boolean, form: Map<String, String>?, keyed: Boolean,
-    onConnection: (HttpURLConnection) -> Unit, onAnswer: (HttpURLConnection) -> Unit,
+    mayReach: (String) -> Boolean, onConnection: (HttpURLConnection) -> Unit, onAnswer: (HttpURLConnection) -> Unit,
 ): Int {
     for ((k, v) in headers) require('\r' !in k + v && '\n' !in k + v) { "invalid header $k" }
     var u = URL(url)
@@ -89,6 +95,7 @@ private fun follow(
     repeat(MAX_REDIRECTS + 1) {
         val okScheme = u.protocol == "https" || (allowHttp && u.protocol == "http")
         require(okScheme) { "scheme not allowed: ${u.protocol}" }
+        if (!mayReach(u.host)) throw IOException("not a place to go to")
         val c = (if (noProxy) u.openConnection(Proxy.NO_PROXY) else u.openConnection()) as HttpURLConnection
         c.connectTimeout = 10_000
         c.readTimeout = 60_000
@@ -110,7 +117,7 @@ private fun follow(
             if (location == null) {
                 onAnswer(c)
                 val stream = (if (status >= 400) c.errorStream else c.inputStream) ?: return status
-                stream.use { copyCapped(it, out, maxBytes, "${u.host}${u.path}") }
+                stream.use { copyCapped(it, out, maxBytes) }
                 return status
             }
             u = redirected(u, location, keyed)
@@ -144,7 +151,7 @@ fun httpPost(url: String, form: Map<String, String>, maxBytes: Long, headers: Ma
 private fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
 
 /** Copies at most [maxBytes], checking for cancellation between chunks. */
-fun copyCapped(input: InputStream, out: OutputStream, maxBytes: Long, what: String) {
+fun copyCapped(input: InputStream, out: OutputStream, maxBytes: Long) {
     val chunk = ByteArray(64 * 1024)
     var total = 0L
     while (true) {
@@ -152,7 +159,7 @@ fun copyCapped(input: InputStream, out: OutputStream, maxBytes: Long, what: Stri
         val n = input.read(chunk)
         if (n < 0) return
         total += n
-        if (total > maxBytes) throw TooLargeException(what)
+        if (total > maxBytes) throw TooLargeException()
         out.write(chunk, 0, n)
     }
 }

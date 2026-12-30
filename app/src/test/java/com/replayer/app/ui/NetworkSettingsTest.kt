@@ -351,7 +351,7 @@ class NetworkSettingsTest {
         val cache = ApplicationProvider.getApplicationContext<Context>().cacheDir
         val addons = com.replayer.app.addon.Addons({ Playback.secrets }, client, { on ->
             com.replayer.app.addon.AddonTitles(File(cache, "settings-titles.sqlite"), client, on, com.replayer.app.addon.IdSources(hasKey = { false }, tmdb = { null }))
-        }, { null })
+        }, { _, _ -> null })
         val catalog = com.replayer.app.data.CatalogStore(File(cache, "settings-stremio"), "test", scope)
         val add = mutableStateOf(false)
         fun shown(text: String) = rule.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().size
@@ -424,7 +424,7 @@ class NetworkSettingsTest {
         val cache = ApplicationProvider.getApplicationContext<Context>().cacheDir
         val addons = com.replayer.app.addon.Addons({ secrets }, fake.client(), { on ->
             com.replayer.app.addon.AddonTitles(File(cache, "settings-refused.sqlite"), fake.client(), on)
-        }, { null })
+        }, { _, _ -> null })
         try {
             val catalog = com.replayer.app.data.CatalogStore(File(cache, "settings-refused"), "test", scope)
             val add = mutableStateOf(false)

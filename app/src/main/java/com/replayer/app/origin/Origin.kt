@@ -100,7 +100,7 @@ internal data class Release(val id: String, val name: String, val type: MediaTyp
     fun source(index: Int): Source {
         fun number(key: String) = attrs[key]?.trimStart('S','E')?.toIntOrNull()
         val atmos = name.contains("atmos", true)
-        val threeD = THREE_D.containsMatchIn(name)
+        val threeD = isThreeD(name)
         return Source(-1L - index, "origin:$id", Quality.of(attrs["resolution"] ?: name),
             name.contains("HDR", true), name.contains("remux", true),
             attrs["language"].orEmpty().split(',').mapNotNull {
@@ -111,8 +111,10 @@ internal data class Release(val id: String, val name: String, val type: MediaTyp
     }
 }
 
-/** "3D" alone may be the title, and SBS alone a television channel. */
-internal val THREE_D = Regex("""\b3D\b.*\b(H|HALF|F|FULL)?[-. ]?(SBS|OU|TAB)\b""", RegexOption.IGNORE_CASE)
+/** "3D" alone may be the title, and SBS alone a television channel. In two steps: as one expression it would go through the rest of the text again for each `3D` in it. */
+internal fun isThreeD(text: String) = text.lineSequence().any { line -> THREE_D.find(line)?.let { PACKED.find(line, it.range.last + 1) } != null }
+private val THREE_D = Regex("""\b3D\b""", RegexOption.IGNORE_CASE)
+private val PACKED = Regex("""\b(H|HALF|F|FULL)?[-. ]?(SBS|OU|TAB)\b""", RegexOption.IGNORE_CASE)
 
 internal fun releases(bytes: ByteArray): List<Release> {
     val xml = bytes.decodeToString(throwOnInvalidSequence = true)

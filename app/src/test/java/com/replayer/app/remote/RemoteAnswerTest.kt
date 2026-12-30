@@ -297,7 +297,7 @@ class RemoteAnswerTest {
         val fake = FakeAddon(pages = arrayOf("manifest.json" to FakeAddon.MANIFEST.replaceFirst("{", """{"logo": "https://addon.test/logo.png", """)))
         val other = FakeAddon("https://other.test/0ther", "manifest.json" to FakeAddon.MANIFEST.replace("Good test addon", "Other"))
         val client = AddonClient("test") { url, headers -> (if (url.startsWith(fake.address)) fake else other).get(url, headers) }
-        val addons = Addons({ Playback.secrets }, client, { on -> AddonTitles(File(app.cacheDir, "remote-addons.sqlite"), client, on, IdSources(hasKey = { false }, tmdb = { null })) }, { "aa" })
+        val addons = Addons({ Playback.secrets }, client, { on -> AddonTitles(File(app.cacheDir, "remote-addons.sqlite"), client, on, IdSources(hasKey = { false }, tmdb = { null })) }, { logo, addon -> "aa".takeIf { logo == "https://addon.test/logo.png" && addon == "addon.test" } })
         Addons.shared = addons
         try {
             server
@@ -319,6 +319,11 @@ class RemoteAnswerTest {
                 refused("""{"addons": [${own(first)}, {"address": "$address"}]}""", app.getString(R.string.provider_add_failed, app.getString(reason)))
             assertEquals(200 to "", send("""{"addons": [{"address": "stremio://other.test/0ther/manifest.json"}, {"id": "${first.id}", "enabled": false, "off": ["files"], "name": "Mine"}]}"""))
             assertEquals(listOf("Other", "Good test addon"), addons.all.map { it.manifest.name })
+            for ((i, hidden) in com.replayer.app.addon.HostileAnswerTest.HIDDEN.withIndex()) {
+                other.pages["$i/manifest.json"] = hidden
+                assertEquals(400 to app.getString(R.string.provider_add_failed, app.getString(R.string.addon_error_manifest)), send("""{"addons": [{"address": "${other.address}/$i/manifest.json"}]}"""))
+            }
+            assertEquals(2, addons.all.size)
             assertEquals(first.copy(enabled = false, off = setOf(Part.FILES)), addons.all[1])
             val doc = ask()
             assertFalse("k3y" in doc.toString() || "0ther" in doc.toString())

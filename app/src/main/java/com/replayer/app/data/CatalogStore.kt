@@ -200,7 +200,7 @@ class CatalogStore(
             } catch (e: Throwable) {
                 // Anything else (no space, no memory): said, instead of showing progress for ever.
                 android.util.Log.w(TAG, "sync failed: ${e.javaClass.simpleName}")
-                failed(NebulaException(NebulaError.STORAGE, "sync failed: ${e.message}", e))
+                failed(NebulaException(NebulaError.STORAGE, "sync failed: ${e.javaClass.simpleName}", e))
                 false
             } finally {
                 syncing.value = null

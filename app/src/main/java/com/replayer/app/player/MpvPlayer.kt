@@ -126,6 +126,8 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
         if (!BuildConfig.DEBUG) mpv.requestLogMessages("error")
         // Nothing from outside the app: no config files, scripts, youtube-dl hook or default key bindings.
         opt("config", "no"); opt("load-scripts", "no"); opt("ytdl", "no"); opt("input-default-bindings", "no")
+        // Nor what a file names: a playlist's entries, or its segments, would be opened by mpv itself (standard F175).
+        opt("access-references", "no")
         opt("idle", "yes"); opt("keep-open", "yes")
         opt("vo", "gpu"); opt("gpu-context", "android"); opt("opengl-es", "yes"); opt("force-window", "no")
         opt("hwdec", "mediacodec,mediacodec-copy"); opt("hwdec-codecs", "all")
@@ -418,7 +420,10 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
     val boostable get() = session > 0 && output != "opensles"
 
     override fun event(eventId: Int) {
-        if (eventId == MPVLib.MpvEvent.MPV_EVENT_START_FILE) allTracks = false
+        if (eventId == MPVLib.MpvEvent.MPV_EVENT_START_FILE) {
+            allTracks = false
+            if (mpv.getPropertyString("path").let { it != null && MpvStream.idOf(it) == null }) return turnedElsewhere()
+        }
         if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) { allTracks = true; if (besideUris.isNotEmpty()) listTracks() }
         // mpv holds the sound until the first picture is there, or until it knows that none comes.
         val soundOnly = eventId == MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART && mpv.getPropertyString(PIXELS) == null
@@ -430,6 +435,12 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
             }
             invalidateIfAlive()
         }
+    }
+
+    /** What is loaded isn't what it was told, but something that this names: it isn't followed (standard F175). Of mpv's thread. */
+    private fun turnedElsewhere() {
+        core.send { mpv.command(arrayOf("stop")) }
+        main.post { fail(PlaybackException("mpv: a playlist", null, PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED)) }
     }
 
     override fun eventEndFile(reason: Int, error: Int) {

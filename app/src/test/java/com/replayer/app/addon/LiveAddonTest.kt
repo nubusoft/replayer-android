@@ -58,7 +58,7 @@ class LiveAddonTest {
     private fun files(id: String) = filesOf(client.files(addon("good"), MediaType.MOVIE, id).body, "id", null, null)!!
 
     /** What a player would get of [file]: its status and first bytes. */
-    private fun opens(file: AddonFile): AddonLink = AddonLink(file.headers).also { link ->
+    private fun opens(file: AddonFile): AddonLink = AddonLink(file.headers, from = host.substringBefore(":")).also { link ->
         val source = videoHttp()(link).createDataSource()
         try { source.open(DataSpec.Builder().setUri(Uri.parse(file.url)).setLength(16).build()) } finally { source.close() }
     }
@@ -90,7 +90,7 @@ class LiveAddonTest {
     }
 
     @Test fun `a link that ends in http isn't opened`() {
-        val link = AddonLink()
+        val link = AddonLink(from = host.substringBefore(":"))
         val source = videoHttp()(link).createDataSource()
         assertThrows(java.io.IOException::class.java) { source.open(DataSpec(Uri.parse("https://$host/to-http/"))) }
         source.close()

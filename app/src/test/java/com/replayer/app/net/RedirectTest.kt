@@ -7,6 +7,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -101,5 +102,27 @@ class RedirectTest {
         assertEquals("https://API.test/b", redirected(from, "https://API.test/b", keyed = true).toString())
         assertThrows(IOException::class.java) { redirected(from, "https://api.test.evil.test/", keyed = true) }
         assertThrows(IOException::class.java) { redirected(from, "//other.test/b", keyed = true) }
+        // F6: another port is another server.
+        assertThrows(IOException::class.java) { redirected(from, "https://api.test:8443/b", keyed = true) }
+        assertEquals("https://api.test:443/b", redirected(from, "https://api.test:443/b", keyed = true).toString())
+    }
+
+    /** F175 */
+    @Test fun nothingSaysWhereItFailed() {
+        val out = ByteArrayOutputStream()
+        val e = assertThrows(TooLargeException::class.java) { httpRequest("http://localhost:${server.listeningPort}/s3cret", out, 1, noProxy = true, allowHttp = true) }
+        assertFalse(e.message!!, "localhost" in e.message!! || "s3cret" in e.message!!)
+    }
+
+    @Test fun onlyWhereItMayGoIsConnectedTo() {
+        val out = ByteArrayOutputStream()
+        assertThrows(IOException::class.java) { httpRequest("http://localhost:${server.listeningPort}/other", out, 100, noProxy = true, allowHttp = true, mayReach = { it != "127.0.0.1" }) }
+        assertEquals(listOf("localhost"), asked.map { it.host })
+    }
+
+    @Test fun theHomeNetworkIsKnownByItsAddresses() {
+        for (home in listOf("192.168.1.1", "10.0.0.1", "172.16.0.1", "172.31.255.255", "127.0.0.1", "127.9.9.9", "169.254.169.254", "0.0.0.0", "[::1]", "[::]", "[fe80::1]", "[fd12::1]", "[fc00::1]", "[::ffff:192.168.1.1]", "localhost"))
+            assertTrue(home, isAtHome(home))
+        for (out in listOf("192.0.2.1", "172.32.0.1", "11.0.0.1", "8.8.8.8", "[2001:db8::1]", "[fe00::1]", "", "nowhere.invalid")) assertFalse(out, isAtHome(out))
     }
 }

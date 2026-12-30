@@ -121,7 +121,7 @@ data class Manifest(
         /** Throws [AddonRefused] if it isn't one, or nothing of it can be used. */
         fun read(body: ByteArray): Manifest {
             val o = jsonOf(body) ?: throw AddonRefused(Refusal.MANIFEST)
-            val name = o.text("name")?.shown(NAME).orEmpty()
+            val name = o.text("name")?.take(ANALYSED)?.shown(NAME).orEmpty()
             val resources = o.optJSONArray("resources")
             val types = o.optJSONArray("types")
             if (o.text("id") == null || o.text("version") == null || name.isEmpty() || resources == null || types == null) throw AddonRefused(Refusal.MANIFEST)
@@ -141,7 +141,7 @@ data class Manifest(
                 if (type == null || id == null || id.length > ID || id == "." || id == ".." || (needed - "search").isNotEmpty()) null
                 else AddonList(type, id, has("skip"), has("search"), needed.isEmpty())
             }.distinctBy { it.type to it.id }
-            val found = Manifest(name, o.text("description")?.shown(DESCRIPTION).orEmpty(), o.text("logo")?.takeIf { it.length <= 2048 && it.startsWith("https://") }, lists, resource("catalog"), resource("meta"), resource("stream"))
+            val found = Manifest(name, o.text("description")?.take(ANALYSED)?.shown(DESCRIPTION).orEmpty(), o.text("logo")?.takeIf { it.length <= 2048 && it.startsWith("https://") }, lists, resource("catalog"), resource("meta"), resource("stream"))
             if (!found.givesTitles && !found.givesFiles) throw AddonRefused(Refusal.NOTHING)
             return found
         }

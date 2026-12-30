@@ -137,8 +137,11 @@ class AddonTest {
         assertEquals("AllDebrid" to true, said("", """"service": "alldebrid", "cached": true"""))
         assertEquals("AllDebrid" to false, said("", """"service": "alldebrid", "cached": false"""))
         for (cached in listOf("null", "0", "\"false\"")) assertEquals("only false says anything", "TorBox" to true, said("", """"service": "torbox", "cached": $cached"""))
-        for ((service, written) in listOf("Real-Debrid" to "Real-Debrid", "ALL_DEBRID" to "AllDebrid", "premiumize" to "Premiumize", "debrid link" to "Debrid-Link", "offcloud" to "Offcloud", "easynews" to "Easynews", "put-io" to "put.io"))
+        for ((service, written) in listOf("Real-Debrid" to "Real-Debrid", "ALL_DEBRID" to "AllDebrid", "premiumize" to "Premiumize", "debrid link" to "Debrid-Link", "offcloud" to "Offcloud", "easynews" to "Easynews", "put-io" to "put.io", "Put.io" to "put.io")) {
             assertEquals(written, said("", """"service": "$service"""").first)
+            assertEquals(written, said("Films $service 4K", "").first)
+        }
+        for ((name, first) in listOf("TorBox or RealDebrid" to "TorBox", "[TB+] RealDebrid" to "TorBox", "Put.io [RD]" to "put.io", "AD RD" to "AllDebrid", "EN [EN] TB" to "Easynews")) assertEquals(name, first, said(name, "").first)
         for ((code, written) in listOf("RD" to "Real-Debrid", "AD" to "AllDebrid", "TB" to "TorBox", "PM" to "Premiumize", "DL" to "Debrid-Link", "OC" to "Offcloud", "EN" to "Easynews")) {
             assertEquals(written to true, said("[$code+] Films 4K", ""))
             assertEquals(written to false, said("Films [$code download] 1080p", ""))
@@ -147,7 +150,7 @@ class AddonTest {
             assertEquals(written to false, said("[$code] ⏳ 4K", """"cached": true"""))
         }
         assertEquals("the hints go first", "AllDebrid" to true, said("[TB+] Films", """"service": "alldebrid""""))
-        for (name in listOf("RD+ Films", "[XX+] Films", "⚡ Films", "Films WEB-DL", "Films WEB DL 1080p", "ADDS", "[rd+] Films", "")) assertEquals(name, null to true, said(name, """"service": "another""""))
+        for (name in listOf("RD+ Films", "[XX+] Films", "⚡ Films", "Films WEB-DL", "Films WEB DL 1080p", "Films Web DL 1080p", "web dl", "output.io", "ADDS", "[rd+] Films", "")) assertEquals(name, null to true, said(name, """"service": "another""""))
         assertEquals(null to false, said("", """"service": "another", "cached": false"""))
     }
 
@@ -180,10 +183,10 @@ class AddonTest {
     @Test fun `a rating and genres may come among the links, which are never kept`() {
         fun title(more: String) = titleOf(JSONObject(FakeAddon.film(1, more = ", $more")), MediaType.MOVIE)!!
         fun link(category: String, name: String) = """{"category": "$category", "name": "$name", "url": "https://elsewhere.test/x"}"""
-        assertEquals(6.0, title(""""links": [${link("Genres", "9")}, ${link("IMDb", "6,0")}, ${link("imdb", "7")}]""").rating)
+        assertEquals(6.0, title(""""links": [${link("genres", "9")}, ${link("IMDb", "6,0")}, ${link("imdb", "7")}]""").rating)
         assertEquals("its own goes first", 5.5, title(""""imdbRating": "5.5", "links": [${link("imdb", "6.0")}]""").rating)
         for (bad in listOf("0", "11", "good", "-1", "NaN")) assertNull(bad, title(""""links": [${link("imdb", bad)}]""").rating)
-        val all = title(""""genres": ["Acción", 5, ""], "genre": ["Not read"], "links": [${link("Genres", "Suspense")}, ${link("Cast", "Somebody")}, ${link("Genres", "Acción")}]""")
+        val all = title(""""genres": ["Acción", 5, ""], "genre": ["Not read"], "links": [${link("genres", "Suspense")}, ${link("Cast", "Somebody")}, ${link("Genres", "Acción")}]""")
         assertEquals(listOf("Acción", "Suspense"), all.genres)
         assertEquals(listOf("Drama"), title(""""genre": "Drama"""").genres)
         assertFalse("elsewhere" in all.toJson().toString())

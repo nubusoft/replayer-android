@@ -15,6 +15,8 @@ import androidx.media3.datasource.TransferListener
 import com.replayer.app.nebula.ResolveError
 import com.replayer.app.nebula.ResolveException
 import com.replayer.app.net.USER_AGENT
+import com.replayer.app.net.isAtHome
+import com.replayer.app.net.isSameHost
 import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
@@ -24,8 +26,11 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import kotlin.math.abs
 
-/** What goes with a link that an addon gave: its own [headers], which can hold keys (standard F172), and the [size] it says the file has. */
-class AddonLink(val headers: Map<String, String> = emptyMap(), val size: Long? = null) {
+/**
+ * What goes with a link that an addon gave: its own [headers], which can hold keys (standard F172), and the [size] it says the file has.
+ * [from]: the addon's own host, which says whether the link may lead into the home network (standard F175).
+ */
+class AddonLink(val headers: Map<String, String> = emptyMap(), val size: Long? = null, val from: String? = null) {
     /** What the link opened isn't the file, going by its length: a service's notice, say (standard F168). */
     @Volatile var isAnother = false
         private set
@@ -48,11 +53,13 @@ class AddonLink(val headers: Map<String, String> = emptyMap(), val size: Long? =
 
 /**
  * Reads a link that an addon gave (standard F165, F172): https all the way, 5 redirects at most, and the addon's headers only to the host and
- * port of the link itself. One that leads out of them drops them from there on, also if it comes back.
+ * port of the link itself. One that leads out of them drops them from there on, also if it comes back. Nowhere in the home network, unless the
+ * addon is there too (F175).
  */
 @UnstableApi
 internal class AddonDataSource(
     private val link: AddonLink, private val userAgent: String, private val connectMs: Int, private val readMs: Int,
+    private val isAtHome: (host: String) -> Boolean = ::isAtHome,
     private val connect: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
 ) : BaseDataSource(/* isNetwork = */ true) {
     private var spec: DataSpec? = null
@@ -115,7 +122,7 @@ internal class AddonDataSource(
             }
             c.disconnect()
             url = https(location, url)
-            if (!url.host.equals(first.host, ignoreCase = true) || portOf(url) != portOf(first)) headers = emptyMap()
+            if (!isSameHost(url, first)) headers = emptyMap()
         }
         throw IOException("too many redirects")
     }
@@ -123,14 +130,12 @@ internal class AddonDataSource(
     /** No message repeats the address: it can be a key. */
     private fun https(address: String, from: URL?): URL {
         val url = try { URL(from, address) } catch (_: MalformedURLException) { throw IOException("invalid address") }
-        if (url.protocol != "https" || url.host.isEmpty()) {
+        if (url.protocol != "https" || url.host.isEmpty() || isAtHome(url.host) && link.from?.let(isAtHome) != true) {
             link.failure = ResolveException(ResolveError.INSECURE)
-            throw IOException("not https")
+            throw IOException("not a place to go to")
         }
         return url
     }
-
-    private fun portOf(url: URL) = if (url.port < 0) url.defaultPort else url.port
 
     private fun skip(stream: InputStream, bytes: Long, spec: DataSpec) {
         val buffer = ByteArray(SKIPPED)

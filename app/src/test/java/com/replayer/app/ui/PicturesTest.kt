@@ -41,7 +41,7 @@ class PicturesTest {
         TestKeyStore.install()
         Playback.secrets = Secrets(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("pictures", Context.MODE_PRIVATE)).apply { setAddons(listOf(FakeAddon.addon())); setTmdbKey("k") }
         val fake = FakeAddon(pages = arrayOf("catalog/movie/popular.json" to FakeAddon.metas(*Array(10) { FakeAddon.film(it + 1) })))
-        val addons = Addons({ Playback.secrets }, fake.client(), { on -> AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on, IdSources()) }, { null })
+        val addons = Addons({ Playback.secrets }, fake.client(), { on -> AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on, IdSources()) }, { _, _ -> null })
         try {
             CatalogRepository(null, null, File(tmp.root, "catalog.sqlite"), null, addons).use { repo ->
                 addons.titles.ask(MediaType.MOVIE, 10, again = true)

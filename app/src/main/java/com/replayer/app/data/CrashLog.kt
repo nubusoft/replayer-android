@@ -107,7 +107,7 @@ object CrashLog {
 
     private fun readCapped(input: java.io.InputStream): ByteArray {
         val out = java.io.ByteArrayOutputStream()
-        com.replayer.app.net.copyCapped(input, out, MAX_TRACE_BYTES.toLong(), "trace")
+        com.replayer.app.net.copyCapped(input, out, MAX_TRACE_BYTES.toLong())
         return out.toByteArray()
     }
 

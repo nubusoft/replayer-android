@@ -47,11 +47,11 @@ class HttpsTransport(private val userAgent: String) : Transport {
         } catch (e: TooLargeException) {
             throw NebulaException(NebulaError.TOO_LARGE, e.message.orEmpty(), e)
         } catch (e: IllegalArgumentException) {
-            throw NebulaException(NebulaError.BAD_CONFIG, "only https is allowed: $url", e)
+            throw NebulaException(NebulaError.BAD_CONFIG, "only https is allowed", e)
         } catch (e: IOException) {
             // Writing it, on a full disk, fails the same way.
-            throw NebulaException(NebulaError.NETWORK, "download failed: ${e.message}", e).let { if (it.noSpace) NebulaException(NebulaError.STORAGE, "no room", e) else it }
+            throw NebulaException(NebulaError.NETWORK, "download failed: ${e.javaClass.simpleName}", e).let { if (it.noSpace) NebulaException(NebulaError.STORAGE, "no room", e) else it }
         }
-        if (status != 200) throw NebulaException(refusal(status), "HTTP $status from $url")
+        if (status != 200) throw NebulaException(refusal(status), "HTTP $status")
     }
 }

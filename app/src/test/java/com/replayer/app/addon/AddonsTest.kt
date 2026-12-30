@@ -55,7 +55,7 @@ class AddonsTest {
         Addons.shared = addons
     }
 
-    private fun made() = Addons({ secrets }, fake.client(), { on -> AddonTitles(file, fake.client(), on, IdSources(hasKey = { false }, tmdb = { null }), { now }) }, { null }, { now })
+    private fun made() = Addons({ secrets }, fake.client(), { on -> AddonTitles(file, fake.client(), on, IdSources(hasKey = { false }, tmdb = { null }), { now }) }, { _, _ -> null }, { now })
 
     @After fun stop() { Addons.shared = null; addons.titles.close(); file.delete() }
 
@@ -164,7 +164,7 @@ class AddonsTest {
     @Test fun `a title opened before shows its files at once, and none is opened that its addon doesn't list any longer`() {
         val dir = File(file.path + ".d")
         val a = addons.add("https://addon.test/k3y/manifest.json")
-        fun starts() = Addons({ secrets }, fake.client(), { on -> AddonTitles(file, fake.client(), on, IdSources(hasKey = { false }, tmdb = { null }), { now }) }, { null }, { now }, KeptLists(dir, { secrets }) { now })
+        fun starts() = Addons({ secrets }, fake.client(), { on -> AddonTitles(file, fake.client(), on, IdSources(hasKey = { false }, tmdb = { null }), { now }) }, { _, _ -> null }, { now }, KeptLists(dir, { secrets }) { now })
         fun seen(run: Addons, of: FilesOf = film): List<String> {
             // What there is on the screen by the time that the addon is asked.
             var names = emptyList<String>()
