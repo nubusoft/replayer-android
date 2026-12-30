@@ -270,6 +270,7 @@ class HandoverTest {
         assertTrue(any { library("""{"myList": [{"card": {"tmdbId": 1, "type": "movie", "title": "t"}, "added": "2026-12-01T20:00:00Z"}]}""") })
         assertTrue(any { Playback.secrets.setKey(Debrid.TORBOX, "k") })
         assertTrue(any { Playback.secrets.setTmdbKey("k") })
+        assertTrue(any { Playback.secrets.setAddons(listOf(com.replayer.app.addon.FakeAddon.addon())) })
         assertTrue(any { Playback.secrets.setCatalogs("https://origin.example.org", "k", enabled = false, nebula = false) })
     }
 

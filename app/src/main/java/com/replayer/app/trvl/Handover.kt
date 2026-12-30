@@ -103,7 +103,7 @@ class Handover(private val context: Context) {
         return holding(
             nebula = UserPrefs(prefs("settings")).catalogBoot != null, origin = secrets.originUrl.isNotEmpty(),
             tmdb = secrets.hasTmdbKey(), accounts = Debrid.entries.count(secrets::has),
-            servers = secrets.usenetAccounts.size + secrets.networkServers.size, library = Library(prefs("library").getString("json", null)) {},
+            servers = secrets.usenetAccounts.size + secrets.networkServers.size + secrets.addons.size, library = Library(prefs("library").getString("json", null)) {},
         )
     }
 
