@@ -31,10 +31,12 @@ with any other files (`SHA256SUMS`). With a new version of libmpv-android, check
 2. The whole check passes: `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease`, signed with the `TRVL_KEYSTORE*` properties (README).
    Android refuses an update signed with another key.
    Every build stops if a file of its APK holds a path of a person's home folder (`checkPaths` in `app/build.gradle.kts`).
-3. The tag is `vX.Y.Z` and the APK's asset `replayer-X.Y.Z.apk`: installed apps look for exactly those. They show the release's notes as plain text, up to
+3. `tools/release-sources.sh <empty folder>` downloads anew every source that `SOURCES.tsv` points to and checks each one's SHA-256. **Before a major
+   release (X.0.0) it is required**; it is one command, so run it on any. The release isn't published while a line fails (The source, below).
+4. The tag is `vX.Y.Z` and the APK's asset `replayer-X.Y.Z.apk`: installed apps look for exactly those. They show the release's notes as plain text, up to
    `**Instalación**`.
-4. The source goes beside the APK, below. Without it the release isn't published.
-5. It is published on the project's Forgejo, below. The addresses are in `data/Releases.kt` and go into every APK: apps already installed go on asking
+5. A release is four files: the APK, Replayer's own source, `SOURCES.tsv` and `SHA256SUMS`. Without the source, as below, it isn't published.
+6. It is published on the project's Forgejo, below. The addresses are in `data/Releases.kt` and go into every APK: apps already installed go on asking
    there, but where a person has put another repository (standard B810), which trvl's address doesn't follow.
 
 ### Publishing on Forgejo
@@ -45,15 +47,15 @@ Of version 15, the server's when this was written, read in its source and its AP
    news. Trying first in a private one is fine.
 2. Make the release as a **draft** with the new tag `vX.Y.Z` on that commit, and its notes. Forgejo makes the tag when the release is published, not before.
 3. Upload every asset, and `SHA256SUMS` last. The web page takes a few files at a time (`max_files` of `/api/v1/settings/attachment`); the API,
-   `POST /api/v1/repos/<owner>/<repo>/releases/<id>/assets?name=<name>` with the file as the form's `attachment`, one a call. The largest is over 400 MB: a proxy
-   before the server may allow less. The token for the API comes from the environment or a file and is never written in a command.
+   `POST /api/v1/repos/<owner>/<repo>/releases/<id>/assets?name=<name>` with the file as the form's `attachment`, one a call. The APK is
+   over 70 MB: a proxy before the server may allow less. The token for the API comes from the environment or a file and is never written in a command.
 4. Compare the draft's list with `SHA256SUMS`: every file, by name and size.
 5. Publish it, not as a pre-release. Installed apps see the latest release by date that is neither a draft nor a pre-release, so nothing older is
    published after it.
 6. Without signing in: `/api/v1/repos/<owner>/<repo>/releases/latest` gives the tag, and the APK and `SHA256SUMS` download from
    `/<owner>/<repo>/releases/download/vX.Y.Z/<name>` and pass `sha256sum --check --ignore-missing SHA256SUMS`.
 
-A published release's assets aren't changed: an app that found it before keeps the checksum it read. A mistake is a new version.
+A published release's assets aren't changed, but for adding a source archive (below): an app that found it before keeps the checksum it read. A mistake is a new version.
 
 ### `SHA256SUMS`
 
@@ -63,20 +65,32 @@ takes the size from the release and the SHA-256 from here, both for its own upda
 form, it refuses the APK: silently on opening, with a message if the person asked. It guards against a damaged or half-made release; against a
 forged one there is Android's check of the certificate, since whoever could change the APK there could change this file too.
 
-### Source beside the APK
+### The source
 
-LGPL-2.1 (section 6d), GPL-3.0 (section 6d) and the standard (B490) ask for it. These are assets of the same release:
+GPL-3.0 (section 6d) lets the source be on another server than the APK, with clear directions beside the APK to find it; the LGPL-2.1 parts can be
+taken under the GPL too (its section 3). So the release has:
 
-- Replayer's own source at that tag (`git archive`), which has the build of every native part it builds: `native/`.
-- The exact source archives of each LGPL or GPL part as built, at the versions and commits of `ui/Notices.kt`: libnfs and libsmb2 (the
-  archives that `app/build.gradle.kts` fetches), libmpv-android with its build scripts, mpv, FFmpeg 9.0.3 with Mbed TLS, dav1d and libxml2 (the archives
-  that `native/ffmpeg/Dockerfile` fetches; its patch, its scripts and the wrapper of its encoders, `ddp.c`, are in Replayer's own source), libplacebo
-  with its submodules, FriBidi (both), libass-android with libass-cmake, Jellyfin's decoder with its Media3 and FFmpeg 6.0, and desugar_jdk_libs.
-- The sources of the other parts of `libmpv.so` and `libass.so`: GPL-3.0 and LGPL-2.1 ask for all that rebuilds each file.
+- `replayer-X.Y.Z-source.tar.gz`: Replayer's own source at that tag (`git archive --prefix=replayer-X.Y.Z/`), which has the build of every native part it
+  builds and its patches: `native/`.
+- `SOURCES.tsv`, which is `tools/release-sources.tsv`: for each source archive of the other parts, its SHA-256, its name and the address it is downloaded
+  from. The release's notes say so.
 
-`tools/release-sources.sh <folder>` fetches all but the first from the list `tools/release-sources.tsv` (SHA-256, name, address; about 615 MB) and checks each
-one. Keep the list in step with `ui/Notices.kt`. GitHub and GitLab make an archive of a commit when it is asked for and may one day pack it differently:
-then compare what is inside before writing the new checksum. The list goes in the release as `SOURCES.tsv`.
+The list has the exact source archives of each LGPL or GPL part as built, at the versions and commits of `ui/Notices.kt`: libnfs and libsmb2 (the
+archives that `app/build.gradle.kts` fetches), libmpv-android with its build scripts, mpv, FFmpeg 9.0.3 with Mbed TLS, dav1d and libxml2 (the archives
+that `native/ffmpeg/Dockerfile` fetches; its patch, its scripts and the wrapper of its encoders, `ddp.c`, are in Replayer's own source), libplacebo
+with its submodules, FriBidi (both), libass-android with libass-cmake, Jellyfin's decoder with its Media3 and FFmpeg 6.0, and desugar_jdk_libs. Also the
+sources of the other parts of `libmpv.so` and `libass.so`: GPL-3.0 and LGPL-2.1 ask for all that rebuilds each file.
+
+`tools/release-sources.sh` (about 615 MB) stops at the first line that fails:
+
+- A part whose version changed: its new archive is downloaded, what is inside is compared with what was built, and its line is updated, in step with
+  `ui/Notices.kt`.
+- The same version with another checksum: GitHub and GitLab make an archive of a commit when it is asked for and may one day pack it differently. What is
+  inside is compared before writing the new checksum.
+- An address that no longer answers: it is corrected, or the archive is put in the release.
+
+The archives aren't uploaded otherwise. Offering the source is still Replayer's duty for as long as the release is there: if an address stops answering
+later, the archive is added to the release, or a new release corrects the address. So keep a copy of what was downloaded.
 
 The repository that About names is public by then, as `licences_help` says.
 

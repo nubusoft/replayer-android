@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright the Replayer authors
-# Downloads into the folder $1 the source archives that go beside a release (docs/release.md) and checks each against release-sources.tsv.
+# Downloads into the folder $1 the source archives that a release's SOURCES.tsv points to (docs/release.md) and checks each against release-sources.tsv.
 # What is there already is only checked.
 set -eu
 list="$(cd "$(dirname "$0")" && pwd)/release-sources.tsv"
