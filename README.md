@@ -61,7 +61,8 @@ again yourself.
 - Home with Continue watching, Popular, Recent and New rows that go on as you move along them, and series with new seasons.
 - On a TV, a title you stop on in Continue watching plays behind Home for 30 seconds. It can be turned off.
 - Films, Series, My List, Network, Search and Random, with sagas and filters, also by sound: TrueHD Atmos, DD+ Atmos, DTS:X, TrueHD, DTS-HD.
-- Title pages with artwork, seasons, episodes, and logos in the order of languages you choose.
+- Title pages with artwork, who made it and who is in it, and logos in the order of languages you choose. A series goes by season and episode, then the files of the one you open.
+- With a TMDB key, Search also finds titles that no addon lists, and asks your addons for their files.
 - As many addons of Stremio's protocol as you want, in your order: their titles join the rest, and they are asked for the files of what you open.
 - Every file of a title with its quality, HDR, size and languages, with filters. Files your device can't play are marked.
 - Long press a card (long OK on a remote) to mark it as watched, add it to My List, play a random episode of a series
@@ -104,6 +105,7 @@ again yourself.
 
 ### Every screen
 - A side rail on TVs and tablets, a bottom bar on phones.
+- A first setup of a few pages for the look, the addons and what is got ready ahead. It can be skipped, and Settings → About opens it again.
 - On a TV, every setting can be changed from your phone.
 - The size of the text, the sound that plays as the app opens on a TV (or none), and whether the interface is a TV's or a touch one.
 - A Check button for every service, so a wrong key shows when you enter it and not when a film fails.

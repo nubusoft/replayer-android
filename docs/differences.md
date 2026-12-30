@@ -45,11 +45,15 @@ Info panel rows left out, or told in part (B676):
 - **B652**: the boost on MPV, the same effect as on ExoPlayer, on a session of the app's own.
 - **B900 to B919**: the Network tab and its folders in the catalog were seen on a TV box with replayer-standard's test servers only, not with
   Nextcloud, Windows or a NAS. Not seen there: a server's menu, genres and sagas from TMDB, and the preview of a plain file.
-- **B332 to B336, B358**: a series by episode, who made a title, and TMDB's own titles in Search were seen in tests only, with invented titles.
+- **B332 to B336**: a series by episode and who made a title were seen once on a TV box. Not seen there: "Other", the last chip, and an addon's files for an episode.
+- **B358**: TMDB's own titles in Search were seen in tests only, with invented titles.
+- **B416, B981**: that the arrows stop at every row of the first setup with a large text, go to the chosen season and to the first filter, and that "Next" has the focus before any key,
+  is seen in tests only: a TV box showed the opposite before it was fixed.
 - **B940 to B961, F160 to F172**: addons of Stremio's protocol were tried with replayer-standard's fake ones and in tests only, not with a real addon nor on a TV
   or a phone. Above all: a film with request headers on MPV, and an addon that takes long.
   That mpv opens nothing that a playlist names (F175) was seen on a TV emulator with the real one (`MpvReferencesDeviceTest`, androidTest).
-- **B980 to B986**: the first setup was seen in tests only. Above all: the phone's code beside the list on a TV, and coming back from Android's own pages while trvl is updated.
+- **B980 to B986**: the first setup was seen once on a TV box: its pages, Back and opening it again. Not seen there: something arriving from the phone beside its list, and coming back from
+  Android's own pages while trvl is updated.
 - MPV letting its decoder go while the app is away, and making it again once if it is lost while playing (`docs/ui.md`, Audio).
 - **A real phone**: its layouts, upright and on its side, and the phone page were seen on emulators and in Chrome only.
 - **A real box with Android 7**: its decoders, HDMI sound, 32-bit ARM and 1 GB of memory. Seen on one with Android 7.1: the TV's screens for a box

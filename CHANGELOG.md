@@ -8,11 +8,18 @@ The first public release, for TVs, tablets and phones with Android 7.0 or later.
 
 ### Added
 - Addons, in one list: Nebula, Origin and those of Stremio's protocol, with the films and series in folders of your own servers, all in one catalog.
-- Finding titles on TMDB that no addon lists, to ask your addons for their files. It takes a TMDB key.
+- Finding titles on TMDB that no addon lists ("More on TMDB" in Search), to ask your addons for their files. It takes a TMDB key.
+- Series by episode: the seasons and their episodes first, then the files of the one you open. Under a title's synopsis, who made it and who is in it.
 - Playing from AllDebrid and TorBox, from Usenet servers over TLS, and from SMB, NFS, SFTP, FTPS, FTP and WebDAV servers.
 - Two engines, ExoPlayer and MPV (experimental), with HDR, Dolby Vision, and Dolby and DTS sent untouched where the output takes them.
-- Setting everything up from a phone, in Spanish or English.
-- A first setup of a few pages, each of which can be skipped, and which Settings opens again.
+- Getting a film's file ready before you press Play, and using again for a week the link that a service gave for it, once it is seen to work.
+- A first setup of a few pages, which can be skipped and which Settings opens again, and setting everything up from a phone, in Spanish or English.
+- Ten themes, among them Smoke, nearly grey, and your own from a design token file.
 - Updates from the releases page, installed only when you ask. Another repository can take its place.
 - Moving everything from trvl, the app Replayer replaces: its settings, accounts, servers, list, watched marks and themes. Replayer updates trvl one last time to
   do it, once you and Android say yes.
+
+### Security
+- Keys, passwords, addons' addresses and kept links are sealed with the Android Keystore, and never logged.
+- What an addon answers is checked and limited in size, and its links can't lead into your home network unless the addon itself is in it.
+- What a file played on MPV names is never opened.
