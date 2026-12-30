@@ -109,8 +109,8 @@ default on; also Settings → About → Check now). A newer version is offered i
 silences that version. Update streams the APK into a `PackageInstaller` session and commits only if its size and the
 SHA-256 in the release's `SHA256SUMS` match; Android enforces the signature, so it is off in debug and perf builds (`BuildConfig.SELF_UPDATE`). Installing closes
 the app: it opens again by itself on Android 7 to 9 (`Reopener`), and from 10 the dialog says to open it by hand.
-**Every release must keep the tag `vX.Y.Z` and the asset `replayer-X.Y.Z.apk`**, or installed apps won't see it; the source archives beside it
-(docs/release.md) don't disturb them. Notes are shown
+**Every release must keep the tag `vX.Y.Z` and the asset `replayer-X.Y.Z.apk`**, or installed apps won't see it; the app's source and the list of its parts' sources beside
+it (docs/release.md) don't disturb them. Notes are shown
 as plain text up to `**Instalación**`.
 
 ## Unexpected closings (`data/CrashLog.kt`, `ui/ClosingDialog.kt`)
