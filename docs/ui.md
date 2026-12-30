@@ -574,7 +574,7 @@ showing as a box.
   file that its addon says isn't ready. `Addons.mayAhead` says which, and `askAhead` looks again just before asking. A row says what the file's name says, and what
   the addon does of the service behind it and whether it is ready (F168).
 - **An id of the addon's own** (F166) is placed by its name and year, on TMDB (`AddonTitles.place`): one film or series alone with both, or the title is left out.
-  Its files are asked by that id, and of nobody else unless somebody knows the title by its own (`onlyPlaced`).
+  Its files are asked of that addon by that id, and of the others by TMDB's or IMDb's, as any title's.
 - **Pictures** are TMDB's only (standard F167): `cards` joins those kept in `pictures`, and a card without any asks `CatalogRepository.pictured` while it is
   composed (`pictured` in `ui/Components.kt`), 4 at a time. Without a TMDB key it stays with its name.
 - **Their links are played as given**, never through a debrid service (`Playback.resolve`), by `AddonDataSource` on both engines: https all the way, 5 redirects,
@@ -589,8 +589,8 @@ showing as a box.
 - **A request made for them** says who the app is (`USER_AGENT` in `net/Http.kt`, F173), as all of the app's do; only a file's own headers can say something else.
 - **A refused key** (B449) is noted by whatever request met it (`data/Refusals.kt`, in memory, also Origin's) and said on the row; nothing is asked for it.
 - **Search** asks those that offer one 500 ms after the last letter (`CatalogRepository.seek`); what comes late joins without moving the focus.
-- **More on TMDB** (B358): with a TMDB key and an addon that gives files, Search asks TMDB too (`seekTmdb`, `more`), and what no provider had goes last, under a
-  heading across the grid (a null in `TitleGrid`'s items). Such a title is only in memory (`sought`) and in no row or grid; one saved in My List or left half
+- **More on TMDB** (B358): with a TMDB key and an addon that gives files, Search asks TMDB too (`seekTmdb`, `more`), and what no provider had goes last, films and series
+  by how known they are, under a heading across the grid (a null in `TitleGrid`'s items). Such a title is only in memory (`sought`) and in no row or grid; one saved in My List or left half
   seen is taken from there (`find`), so a title whose provider went away also opens and has its files asked for.
 
 ## Settings

@@ -358,7 +358,7 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
             heroHead(Modifier)
             // Measured last on TV: it gets what the buttons leave, and is cut to whole lines (standard B331).
             if (d.overview.isNotBlank()) heroDescription(if (tv) Modifier.weight(1f, fill = false) else Modifier)
-            CreditsLine(card.type, d.credits, MaterialTheme.typography.bodyMedium.overArt())
+            CreditsLine(d.credits, MaterialTheme.typography.bodyMedium.overArt())
             heroActions(Modifier.padding(top = Tokens.s2))
         }
     }
@@ -495,7 +495,7 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
     } else {
         PhoneTitle(
             overview = d.overview,
-            credits = { CreditsLine(card.type, d.credits, MaterialTheme.typography.bodyMedium.overArt()) },
+            credits = { CreditsLine(d.credits, MaterialTheme.typography.bodyMedium.overArt()) },
             head = { heroHead(Modifier.fillMaxWidth()) },
             actions = {
                 playButton()
@@ -638,8 +638,8 @@ private fun Modifier.pastMargins(left: Dp, right: Dp) = layout { m, c ->
 
 /** Who made it, in one line of text (standard B336): nothing when nobody says. */
 @Composable
-internal fun CreditsLine(type: MediaType, credits: Credits, style: TextStyle) {
-    val by = credits.by.ifEmpty { null }?.let { stringResource(if (type == MediaType.SERIES) R.string.credits_creator else R.string.credits_director, it.joinToString(", ")) }
+internal fun CreditsLine(credits: Credits, style: TextStyle) {
+    val by = credits.by.ifEmpty { null }?.let { stringResource(if (credits.created) R.string.credits_creator else R.string.credits_director, it.joinToString(", ")) }
     val cast = credits.cast.ifEmpty { null }?.let { stringResource(R.string.credits_cast, it.joinToString(", ")) }
     val text = listOfNotNull(by, cast).ifEmpty { return }.joinToString(" · ")
     Text(text, style = style, color = Tokens.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)

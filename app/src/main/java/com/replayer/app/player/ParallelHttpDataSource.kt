@@ -47,15 +47,14 @@ internal fun PlaybackException.isDeadLink() = (cause as? HttpDataSource.InvalidR
 @UnstableApi
 internal fun PlaybackException.isOtherFile() = (cause as? IOException)?.let(DataSourceException::isCausedByPositionOutOfRange) == true
 
-/** Whether [link] opens, by asking for its first byte: false for what would stop playing by B610. Blocking, for 5 s at most without an answer. */
+/** Whether [link] opens, by asking for its first byte: only a file that is sent counts, by its status (standard B809). Blocking, for 5 s at most without an answer. */
 @UnstableApi
 internal fun linkOpens(link: ResolvedLink): Boolean {
     val source = videoHttp(connectMs = 5_000, readMs = 5_000)(link.addon).createDataSource()
     return try {
         source.open(DataSpec.Builder().setUri(link.url).setLength(1).build())
-        true
-    } catch (e: HttpDataSource.InvalidResponseCodeException) {
-        e.responseCode !in DEAD_LINK
+        val status = if (source is AddonDataSource) source.status else (source as HttpDataSource).responseCode
+        status == 200 || status == 206
     } catch (_: IOException) {
         false
     } finally {

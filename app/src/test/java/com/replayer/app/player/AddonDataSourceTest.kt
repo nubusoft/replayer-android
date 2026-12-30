@@ -99,6 +99,15 @@ class AddonDataSourceTest {
         }
     }
 
+    /** B809: what the probe of a kept link goes by, past the redirects. */
+    @Test fun `its status is that of what is there`() {
+        redirects["https://a.test/1"] = "https://b.test/2"
+        assertEquals(listOf(206, 200), listOf(true, false).map { takes ->
+            ranges = takes
+            source().run { open(DataSpec.Builder().setUri(Uri.parse("https://a.test/1")).setLength(1).build()); close(); status }
+        })
+    }
+
     /** F143 */
     @Test fun `where it led is told, once, and only if the file is there`() {
         val led = ArrayList<String>()

@@ -145,6 +145,18 @@ class AddonTitlesTest {
     }
 
     /** F175 */
+    @Test fun `details that aren't strictly JSON are no answer`() {
+        fake.pages["catalog/movie/popular.json"] = metas(film(1))
+        titles.ask(MediaType.MOVIE, 1, again = true)
+        for (bad in HostileAnswerTest.HIDDEN + "{'meta': ${film(1, "Another")}}") {
+            fake.pages["meta/movie/tmdb%3A1.json"] = bad
+            fake.asked.clear()
+            assertEquals("Film 1", titles.said(MediaType.MOVIE, 1, ask = true).single().name)
+            assertEquals(1, fake.asked.size)
+        }
+    }
+
+    /** F175: of films, and as many of series. */
     @Test fun `TMDB is asked about a thousand ids at a time, and the rest wait for the next`() {
         fun some(from: Int) = metas(*Array(500) { """{"id": "tt${from + it}", "type": "movie", "name": "Film ${from + it}"}""" })
         fake.pages["catalog/movie/popular.json"] = some(1000)
@@ -161,6 +173,9 @@ class AddonTitlesTest {
         assertEquals(1500, shown(2000).single().size)
         titles.ask(MediaType.MOVIE, 1300, again = true)
         assertEquals(1500, asked.get())
+        fake.pages["catalog/series/popular.json"] = some(5000).replace("\"movie\"", "\"series\"")
+        titles.ask(MediaType.SERIES, 500, again = true)
+        assertEquals("series have their own", 2000, asked.get())
     }
 
     /** F175 */
@@ -224,8 +239,6 @@ class AddonTitlesTest {
         assertFalse("one without a year isn't looked for", asked.any { "query=No" in it })
         assertEquals("own:1", titles.ownId(on[0], MediaType.MOVIE, 10))
         assertEquals("the addon's own word has the place", null, titles.ownId(on[0], MediaType.MOVIE, 60))
-        assertTrue(titles.onlyPlaced(MediaType.MOVIE, 10))
-        assertFalse(titles.onlyPlaced(MediaType.MOVIE, 60))
         asked.clear()
         titles.keepOnly(on.map { it.id })
         now += 25L * 60 * 60_000
@@ -235,22 +248,6 @@ class AddonTitlesTest {
         now += 31L * 24 * 60 * 60_000
         titles.ask(MediaType.MOVIE, 1, again = true)
         assertEquals("a miss is asked again after 30 days", 2, asked.count { it.startsWith("search/movie") })
-    }
-
-    /** F175: the details, as the lists and the files, are only read if they are strictly JSON. */
-    @Test fun `details that aren't strictly JSON are refused, and what the list said stays`() {
-        fake.pages["catalog/movie/popular.json"] = metas(film(1))
-        titles.ask(MediaType.MOVIE, 1, again = true)
-        fun said() = titles.said(MediaType.MOVIE, 1, ask = true).single().run { name to overview }
-        val good = """{"meta": ${film(1, "Details", """, "description": "Said by the addon"""")}}"""
-        // The system's own reader takes each of these.
-        for (bad in listOf("$good // more", good.replace("\"meta\"", "meta"), good.replace("\"meta\"", "'meta'"), good.replace(": {", "= {"))) {
-            assertEquals("the system's reader takes it", "Details", JSONObject(bad).getJSONObject("meta").getString("name"))
-            fake.pages["meta/movie/tmdb%3A1.json"] = bad
-            assertEquals(bad, "Film 1" to "", said())
-        }
-        fake.pages["meta/movie/tmdb%3A1.json"] = good
-        assertEquals("nothing of the bad ones was kept", "Details" to "Said by the addon", said())
     }
 
     /** B953, B956, B961, F167 */

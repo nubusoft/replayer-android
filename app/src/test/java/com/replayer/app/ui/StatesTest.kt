@@ -647,12 +647,13 @@ class StatesTest {
 
     /** B336 */
     @Test fun `a title says who made it, in a line that nothing focuses`() {
-        val fake = dark().apply { pages["meta/series/tmdb%3A70523.json"] = pages["meta/series/tmdb%3A70523.json"]!!.replace("\"videos\"", "\"cast\": [\"Louis\", \"Lisa\"], \"videos\"") }
+        val fake = dark().apply { pages["meta/series/tmdb%3A70523.json"] = pages["meta/series/tmdb%3A70523.json"]!!.replace("\"videos\"", "\"cast\": [\"Louis\", \"Lisa\"], \"director\": [\"Baran\"], \"videos\"") }
         withAddon(fake, nebula = false) {
             press(text(R.string.nav_series))
             wait("Dark")
             press("Dark")
-            wait(context.getString(R.string.credits_cast, "Louis, Lisa"))
+            // An addon doesn't say that who directs a series created it.
+            wait(context.getString(R.string.credits_director, "Baran") + " · " + context.getString(R.string.credits_cast, "Louis, Lisa"))
             assertEquals(0, rule.onAllNodes(hasText("Louis", substring = true) and hasClickAction()).fetchSemanticsNodes().size)
         }
     }

@@ -234,7 +234,6 @@ class Addons(
             titles.videos(addon, of.tmdb).firstOrNull { it.season == of.season && it.episode == of.episode }?.let { return it.id }
         }
         val own = titles.ownId(addon, of.type, of.tmdb)
-        if (own == null && titles.onlyPlaced(of.type, of.tmdb)) return null
         val id = (if (own != null) own.takeIf { stream.takes(of.type, it) } else stream.idFor(of.type, of.tmdb) { titles.imdbOf(addon, of.type, of.tmdb) }) ?: return null
         return if (of.season != null && of.episode != null) "$id:${of.season}:${of.episode}" else id
     }
@@ -311,7 +310,7 @@ private const val LOGO_SIDE = 96
 private const val LOGO_KEPT = 64 * 1024
 
 /** The picture at [address] as it is kept (F170): a small PNG in Base64. Null if it can't be had, or is in the home network and its [addon]'s host isn't (F175). Blocking. */
-internal fun fetchLogo(address: String, addon: String): String? = try {
+private fun fetchLogo(address: String, addon: String): String? = try {
     val out = ByteArrayOutputStream()
     if (httpRequest(address, out, LOGO_BYTES, wholeMs = LOGO_MS, mayReach = { !isAtHome(it) || isAtHome(addon) }) == 200) smallLogo(out.toByteArray()) else null
 } catch (e: InterruptedException) {
