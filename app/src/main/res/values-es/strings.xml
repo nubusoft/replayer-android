@@ -681,7 +681,7 @@
     <string name="addon_kind_stremio">Protocolo de Stremio</string>
     <string name="addon_titles">Títulos</string>
     <string name="addon_files">Archivos</string>
-    <string name="addon_warning">Quien lleva este addon verá los títulos que abras en Replayer y puede guardar lo que le hayas dado al configurarlo, como la clave de un servicio. Replayer nunca le da tus claves. Añádelo solo si te fías.</string>
+    <string name="addon_warning">Quien lleva este addon verá los títulos que abras y lo que busques en Replayer, y puede guardar lo que le hayas dado al configurarlo, como la clave de un servicio. Replayer nunca le da tus claves. Añádelo solo si te fías.</string>
     <string name="addon_tmdb_hint">Se recomienda una clave de TMDB: trae carteles, sinopsis y logos, y los títulos de algunos addons solo aparecen con ella.</string>
     <string name="addon_needs_tmdb">Algunos de sus títulos solo aparecen con una clave de TMDB.</string>
     <string name="addon_remove_body">Sus títulos y archivos dejan Replayer. Lo visto se conserva. Para volver a añadirlo te hará falta su dirección, y su clave si la tiene.</string>

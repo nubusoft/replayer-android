@@ -683,7 +683,7 @@
     <string name="addon_kind_stremio">Stremio protocol</string>
     <string name="addon_titles">Titles</string>
     <string name="addon_files">Files</string>
-    <string name="addon_warning">Whoever runs this addon will see the titles you open in Replayer, and may keep whatever you gave it when setting it up, such as the key of a service. Replayer never gives it your keys. Add it only if you trust it.</string>
+    <string name="addon_warning">Whoever runs this addon will see the titles you open and what you search for in Replayer, and may keep whatever you gave it when setting it up, such as the key of a service. Replayer never gives it your keys. Add it only if you trust it.</string>
     <string name="addon_tmdb_hint">A TMDB key is recommended: it brings posters, synopses and logos, and the titles of some addons only appear with one.</string>
     <string name="addon_needs_tmdb">Some of its titles only appear with a TMDB key.</string>
     <string name="addon_remove_body">Its titles and files leave Replayer. What you watched is kept. To add it again you will need its address, and its key if it has one.</string>
