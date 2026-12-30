@@ -67,6 +67,9 @@ internal class AddonDataSource(
     private var input: InputStream? = null
     private var left = C.LENGTH_UNSET.toLong()
     private var started = false
+    /** What was answered at the end of the redirects. */
+    var status = 0
+        private set
     /** Where the redirects ended, if there were any. */
     private var led: String? = null
 
@@ -78,7 +81,7 @@ internal class AddonDataSource(
         } catch (e: IOException) {
             throw failed(e, dataSpec, HttpDataSource.HttpDataSourceException.TYPE_OPEN)
         }
-        val status = c.responseCode
+        status = c.responseCode
         val from = dataSpec.position
         if (status == 416) throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
         if (status !in 200..299) throw HttpDataSource.InvalidResponseCodeException(status, null, null, c.headerFields.filterKeys { it != null }, dataSpec, ByteArray(0))

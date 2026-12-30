@@ -36,12 +36,11 @@ class LinkOpensTest {
 
     private fun opens(status: Int) = linkOpens(ResolvedLink("http://127.0.0.1:${server.listeningPort}/$status", null))
 
-    @Test fun `only what B610 names is a dead link`() {
+    @Test fun `only a file that is sent is a link that works`() {
         assertTrue(opens(206))
         assertEquals("no more than its first byte", listOf<String?>("bytes=0-0"), ranges)
         assertTrue("a server that knows no ranges", opens(200))
-        for (status in listOf(401, 403, 404, 410, 429, 500, 502, 503)) assertFalse("$status", opens(status))
-        assertTrue("the player will say what is wrong", opens(451))
+        for (status in listOf(201, 202, 203, 204, 226, 400, 401, 403, 404, 410, 416, 418, 429, 451, 500, 502, 503)) assertFalse("$status", opens(status))
         val gone = server.listeningPort
         server.stop()
         assertFalse("no connection", linkOpens(ResolvedLink("http://127.0.0.1:$gone/206", null)))
