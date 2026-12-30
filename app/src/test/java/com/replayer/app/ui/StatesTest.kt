@@ -286,6 +286,61 @@ class StatesTest {
         assertEquals("back from its page", "${id + 2}", focusedText().substringAfterLast(' '))
     }
 
+    /** B107: the card that had the focus went, and the first one isn't laid out where the rows are. */
+    @Test fun `Home is entered from the bar also when its rows changed while they were scrolled down`() {
+        open { CatalogState.Ready(repo(300)) }
+        wait("Avatar")
+        rule.waitUntil(5_000) { focusedText().isNotEmpty() }
+        val first = focusedText()
+        repeat(4) { key(KeyEvent.KEYCODE_DPAD_DOWN); settle() }
+        repeat(3) { key(KeyEvent.KEYCODE_DPAD_RIGHT); settle() }
+        val low = focusedText()
+        assertEquals("further down", true, low.isNotEmpty() && low != first)
+        press(text(R.string.nav_movies))
+        settle()
+        val gone = low.substringAfterLast(' ').toInt()
+        activity.onActivity { catalog.state.value = CatalogState.Ready(renewed("without", gone)) }
+        settle()
+        press(text(R.string.nav_home))
+        settle()
+        assertEquals("still on the bar", 1, rule.onAllNodes(isFocused() and hasContentDescription(text(R.string.nav_home))).fetchSemanticsNodes().size)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        rule.waitUntil(5_000) { focusedText().startsWith("Avatar") }
+        assertEquals(first, focusedText())
+    }
+
+    @Test fun `a grid starts at its beginning once other providers fill it`() {
+        com.replayer.app.data.TestKeyStore.install()
+        open { CatalogState.Ready(repo(300)) }
+        wait("Avatar")
+        rule.waitUntil(5_000) { focusedText().isNotEmpty() }
+        press(text(R.string.nav_movies))
+        wait("Avatar 1")
+        press(text(R.string.nav_movies))
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        settle()
+        val first = focusedText()
+        repeat(8) { key(KeyEvent.KEYCODE_DPAD_DOWN); settle() }
+        assertEquals("further down", true, focusedText() != first)
+        press(text(R.string.nav_settings))
+        val fake = com.replayer.app.addon.FakeAddon(pages = arrayOf("catalog/movie/popular.json" to """{"metas": []}"""))
+        val addons = com.replayer.app.addon.Addons({ Playback.secrets }, fake.client(), { on -> com.replayer.app.addon.AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on) }, { null })
+        try {
+            Playback.secrets.setAddons(listOf(com.replayer.app.addon.FakeAddon.addon()))
+            val local = com.replayer.app.catalog.NebulaReader.open(smallCatalog(File(tmp.root, "more.sqlite"), 300))
+            activity.onActivity { catalog.state.value = CatalogState.Ready(CatalogRepository(local, null, File(tmp.root, "catalog.sqlite"), null, addons)) }
+            settle()
+            press(text(R.string.nav_movies))
+            settle()
+            key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            rule.waitUntil(5_000) { focusedText() == first }
+        } finally {
+            activity.close()
+            addons.titles.close()
+        }
+    }
+
     private fun field(label: Int) = rule.onNode(hasText(text(label)) and hasSetTextAction())
     private fun typed(label: Int) = field(label).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
     private fun tap(label: String) {

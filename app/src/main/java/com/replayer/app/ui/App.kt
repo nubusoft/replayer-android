@@ -390,6 +390,7 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
     // Up here, not in the empty screen: that goes away as soon as the phone adds a catalog, and the phone isn't done yet.
     val phoneConfig = if (tv) rememberPhoneConfig() else null
     val homeFocus = remember { FocusRequester() }
+    val homeBar = remember { BarEntry() }
     // Back never leaves the app from inside it: from the content it goes up to the bar's current tab, from
     // another tab back to Home; only from Home's bar, or from Home by touch, does it close the app, which asks first (standard B109).
     val currentTab = remember { FocusRequester() }
@@ -466,8 +467,8 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
                     // Home spans the screen so rows scroll under the rail column; its own messages stay in the content column.
                     CompositionLocalProvider(LocalHomeInset provides inset) {
                         when (val c = catalog.state.value) {
-                            is CatalogState.Ready -> HomeScreen(c.repo, nav, shown && tab == Tab.HOME, top, bottom, homeFocus, intro, homeStarts)
-                            is CatalogState.Failed -> if (c.repo != null) HomeScreen(c.repo, nav, shown && tab == Tab.HOME, top, bottom, homeFocus, intro, homeStarts)
+                            is CatalogState.Ready -> HomeScreen(c.repo, nav, shown && tab == Tab.HOME, top, bottom, homeFocus, intro, homeStarts, homeBar)
+                            is CatalogState.Failed -> if (c.repo != null) HomeScreen(c.repo, nav, shown && tab == Tab.HOME, top, bottom, homeFocus, intro, homeStarts, homeBar)
                                 else Box(Modifier.padding(start = inset)) { SyncFailed(c, catalog) }
                             is CatalogState.Syncing -> Box(Modifier.padding(start = inset)) { LoadingView(syncText(c.progress)) }
                             CatalogState.Empty -> Box(Modifier.padding(start = inset)) { NoCatalogYet(stringResource(R.string.sync_first), onAdd, phoneConfig, autofocus = true) }
@@ -534,7 +535,7 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
                 NavRail(
                     tab, onSelect = { tab = it },
                     // Home without a catalog has buttons, not the cards homeFocus remembers.
-                    right = { if (tab == Tab.HOME && catalog.repo() != null) homeFocus.requestFocus() else if (tab == Tab.SETTINGS) settingsTabs.requestFocus() else enterTab() }, current = currentTab, onFocused = { barFocused = it },
+                    right = { if (tab == Tab.HOME && catalog.repo() != null) homeBar.enter?.invoke() else if (tab == Tab.SETTINGS) settingsTabs.requestFocus() else enterTab() }, current = currentTab, onFocused = { barFocused = it },
                     modifier = if (onTop) Modifier else Modifier.padding(start = Specs.NavBar.margin).width(Specs.NavBar.column - Specs.NavBar.margin), onTop = onTop,
                 )
             }

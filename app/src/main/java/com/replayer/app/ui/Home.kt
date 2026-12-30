@@ -30,7 +30,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +105,8 @@ private fun HomeRowData.with(page: List<TitleCard>): HomeRowData {
 
 /** Another page is read when this many cards or fewer are left ahead. */
 private const val NEAR_END = 12
+/** How long the first card may take to be laid out. */
+private const val ENTER_FRAMES = 20
 
 /** Home's focused card, read only by the TV hero and backdrop, so a focus move doesn't recompose the rows. */
 /** The title the TV remote last rested on in Home or a grid tab: its backdrop is the screen's background. */
@@ -114,7 +118,7 @@ val HomeFocus = mutableStateOf<TitleCard?>(null)
  * [starts]: each time it grows, every row goes back to its beginning and the focus to the first card, as at launch.
  */
 @Composable
-fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp, bottom: Dp, target: FocusRequester, intro: Intro, starts: Int) {
+fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp, bottom: Dp, target: FocusRequester, intro: Intro, starts: Int, bar: BarEntry) {
     val library = LocalLibrary.current
     @Suppress("UNUSED_VARIABLE") val rev = library.revision.intValue
     val watching = library.watching()
@@ -188,6 +192,31 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
     // are in; if the focused card isn't among them, see [gone].
     var launched by rememberSaveable { mutableStateOf(false) }
     var rowsFocused by remember { mutableStateOf(false) }
+    /** The rows have had the focus since Home was opened. */
+    var entered by remember(shown) { mutableStateOf(false) }
+    /** Up another time: every row is made anew, at its beginning. */
+    var anew by remember { mutableIntStateOf(0) }
+    val begins = starts to anew
+    val listState = key(begins) { rememberLazyListState() }
+    fun take() = runCatching { target.requestFocus() }.getOrDefault(false)
+    /** To the card that had the focus or, if the rows have it no longer, to the first: either may not be laid out where the rows are. */
+    suspend fun enter() {
+        val row = focusMemory[0]?.let { k ->
+            val i = rows.orEmpty().indexOfFirst { r -> r.cards.any { "${r.id}:${it.titleId}" == k } }
+            if (watching.isEmpty()) i else if (watching.any { "w:${it.key}" == k }) 0 else if (i < 0) i else i + 1
+        } ?: -1
+        if (row >= 0) {
+            targetKey = focusMemory[0]
+            listState.scrollToItem(row)
+            repeat(3) { withFrameNanos { }; if (take()) return }
+        }
+        focusMemory[0] = null
+        targetKey = firstKey
+        anew++
+        repeat(ENTER_FRAMES) { withFrameNanos { }; if (take()) return }
+    }
+    SideEffect { bar.enter = { if (!take()) scope.launch { enter() } } }
+    DisposableEffect(bar) { onDispose { bar.enter = null } }
     val startsBefore = remember { starts }
     LaunchedEffect(starts) {
         if (starts == startsBefore) return@LaunchedEffect
@@ -233,12 +262,15 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
         focusMemory[0] = null
         targetKey = firstKey
         if (tv || tabletHero) HomeFocus.value = watching.firstOrNull()?.let(::face) ?: rows?.firstOrNull()?.cards?.firstOrNull()
+        // It went while another tab was open: the user is still on the rail, and Right goes to the first card.
+        if (!entered) return@LaunchedEffect
         // No early exit: the closing card menu hands focus back to the window a moment later, which can land it on
         // the rail after the card already had it.
         for (wait in longArrayOf(0, 120, 300, 600, 400)) {
             kotlinx.coroutines.delay(wait)
             withFrameNanos { }
-            if (!rowsFocused) runCatching { target.requestFocus() }
+            // Scrolled down, the first card isn't there to take it.
+            if (!rowsFocused && !take() && wait == 120L) anew++
         }
     }
 
@@ -263,7 +295,6 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
         Box(Modifier.padding(start = LocalHomeInset.current)) { EmptyView(stringResource(R.string.home_empty)) }
         return
     }
-    val listState = key(starts) { rememberLazyListState() }
     Column(Modifier.fillMaxSize()) {
         if ((tv || tabletHero) && Tokens.featured) HomeHero(top, repo)
         // The rows have the hero's place, but never the bar's.
@@ -271,10 +302,10 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
         CompositionLocalProvider(LocalBringIntoViewSpec provides if (tv) pinRow else LocalBringIntoViewSpec.current) {
             // Lazy: only the rows on screen are composed. A plain scrolling Column built every row and poster
             // (about 170) in the first frame, which froze a TV box for seconds.
-            key(starts) { LazyColumn(
+            key(begins) { LazyColumn(
                 (if (tv) Modifier.weight(1f) else Modifier.fillMaxSize())
                     .then(if (tv || tabletHero) Modifier.fadeCut(listState) else Modifier)
-                    .onFocusChanged { rowsFocused = it.hasFocus; if (!it.hasFocus) HomePreview.leave(); if (screenShown && !restoreFocus) rowsHadFocus = it.hasFocus; if (!it.hasFocus && focusMemory[0] != null && focusMemory[0] != targetKey) targetKey = focusMemory[0] },
+                    .onFocusChanged { rowsFocused = it.hasFocus; if (it.hasFocus) entered = true; if (!it.hasFocus) HomePreview.leave(); if (screenShown && !restoreFocus) rowsHadFocus = it.hasFocus; if (!it.hasFocus && focusMemory[0] != null && focusMemory[0] != targetKey) targetKey = focusMemory[0] },
                 state = listState,
                 contentPadding = PaddingValues(top = if (tv || tabletHero) 0.dp else top + Tokens.s2, bottom = if (tv) Tokens.overscanV else bottom + Tokens.s2),
                 verticalArrangement = Arrangement.spacedBy(Specs.HomeRow.gap()),

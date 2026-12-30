@@ -122,7 +122,7 @@ fun SearchScreen(repo: CatalogRepository, nav: Navigator, opened: Boolean = fals
         val again = query.isNotBlank() && answer.first == query && answer.second == filter
         if (!again) delay(SEARCH_DEBOUNCE_MS)
         val found = if (query.isBlank()) emptyList() else withContext(Dispatchers.IO) { repo.search(query, filter) }
-        if (again) { if (!repo.isClosed) results.swap(grid, answer.third, found, ::titleKey) { answer = Triple(query, filter, found) } } else answer = Triple(query, filter, found)
+        if (again) { if (!repo.isClosed) results.swap(grid, answer.third, found, ::titleKey, repo.providers) { answer = Triple(query, filter, found) } } else answer = Triple(query, filter, found)
     }
     LaunchedEffect(repo, answer.third.isNotEmpty(), repo.learned.intValue) {
         if (answer.third.isNotEmpty() && (genres.isEmpty() || genresAt != repo.learned.intValue)) genres = withContext(Dispatchers.IO) { runCatching { repo.allGenres() }.getOrDefault(emptyList()) }.also { genresAt = repo.learned.intValue }
@@ -213,7 +213,7 @@ fun CollectionsScreen(repo: CatalogRepository, nav: Navigator, topInset: Dp = 0.
     val collectionsGrid = rememberLazyGridState()
     LaunchedEffect(repo, repo.learned.intValue) {
         val fresh = withContext(Dispatchers.IO) { repo.collections(0, COLLECTIONS_MAX) }
-        if (!repo.isClosed) restore.swap(collectionsGrid, items.orEmpty(), fresh, { it.name }) { items = fresh }
+        if (!repo.isClosed) restore.swap(collectionsGrid, items.orEmpty(), fresh, { it.name }, repo.providers) { items = fresh }
     }
     val list = items
     when {

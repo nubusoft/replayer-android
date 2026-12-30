@@ -125,6 +125,9 @@ class CatalogRepository internal constructor(
     private val origin = api?.base.orEmpty()
     @Volatile var isClosed = false
         private set
+    /** Those that give titles, as they were when this was opened. */
+    val providers: Set<String> = setOfNotNull("nebula".takeIf { nebula != null }, "network".takeIf { network != null }, api?.base) +
+        addons?.all.orEmpty().filter { it.on(com.replayer.app.addon.Part.TITLES) }.map { it.id }
 
     /** Something each time there may be titles to [learn] of; it ends with the catalog. */
     internal val news = Channel<Unit>(Channel.CONFLATED).apply { trySend(Unit) }

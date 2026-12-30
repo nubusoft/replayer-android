@@ -133,7 +133,7 @@ fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: 
     // Down from the toolbar goes to the poster focus last rested on (Compose's own search lands on the rail instead).
     val restore = key(sagas) { rememberFocusRestore() }
     // The sagas have the screen, and [restore], to themselves.
-    LaunchedEffect(pages, repo, sagas) { if (!sagas) pages.read(repo) { fresh, show -> restore.swap(grid, pages.items, fresh, ::titleKey, show) } }
+    LaunchedEffect(pages, repo, sagas) { if (!sagas) pages.read(repo) { fresh, show -> restore.swap(grid, pages.items, fresh, ::titleKey, repo.providers, show) } }
 
     // From the bar: the chip or the poster that had the focus last, else the first chip (standard B107).
     val chips = if (sagas) listOf("sagas") else listOf("sort", "genre", "year", "4k", "hdr", "sound") + listOfNotNull("sagas".takeIf { type == MediaType.MOVIE })
@@ -200,7 +200,7 @@ fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: 
     }
 }
 
-/** How the bar enters Movies or Series, while they are there. */
+/** How the bar enters Home, Movies or Series, while they are there. */
 class BarEntry { var enter: (() -> Unit)? = null }
 
 /** The sound filter of Movies, Series and Search. */
@@ -432,6 +432,8 @@ class FocusRestore {
     var restoreTo by mutableStateOf(-1)
     /** The grid has the focus now. */
     var inGrid = false
+    /** Whose titles the grid shows ([CatalogRepository.providers]). */
+    private var providers: Set<String>? = null
     /** A cell had the focus last, not the toolbar over the grid. */
     var rested = false
 
@@ -450,15 +452,19 @@ class FocusRestore {
      * [show] puts [new] in place of [old], the same list read again: the focus stays on its title or, if it has gone, on the
      * one that takes its place, at the same height on the screen (B259).
      */
-    suspend fun <T> swap(grid: LazyGridState, old: List<T>, new: List<T>, id: (T) -> Any, show: () -> Unit) {
+    suspend fun <T> swap(grid: LazyGridState, old: List<T>, new: List<T>, id: (T) -> Any, of: Set<String>, show: () -> Unit) {
         val from = if (restoreTo >= 0) restoreTo else last
         val title = old.getOrNull(from)?.let(id)
-        val to = new.indexOfFirst { id(it) == title }.takeIf { it >= 0 } ?: from.coerceAtMost(new.lastIndex).coerceAtLeast(0)
+        // Of other providers it is another list, which starts at its beginning.
+        val another = providers.let { it != null && it != of }
+        providers = of
+        val to = if (another) 0 else new.indexOfFirst { id(it) == title }.takeIf { it >= 0 } ?: from.coerceAtMost(new.lastIndex).coerceAtLeast(0)
         val cell = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.index == from }
         val had = inGrid
         show()
         last = to
-        if (cell != null && old.isNotEmpty() && new.isNotEmpty()) grid.requestScrollToItem(to, -cell.offset.y)
+        if (another) grid.requestScrollToItem(0)
+        else if (cell != null && old.isNotEmpty() && new.isNotEmpty()) grid.requestScrollToItem(to, -cell.offset.y)
         // Under another screen: it comes back to it later.
         if (restoreTo >= 0) restoreTo = to
         else if (had && new.isNotEmpty()) try {
