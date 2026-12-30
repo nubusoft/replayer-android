@@ -248,7 +248,8 @@ fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: Catal
                             // A release of no title has no page.
                             if (route.req.isLoose) return@PlayScreen
                             if (stack.last() is Route.Title) stack.removeAt(stack.lastIndex)
-                            stack += Route.Title(route.req.card, files = true)
+                            // Of an episode, on its own files (standard B332).
+                            stack += Route.Title(route.req.card, files = true).apply { opened.value = openedOf(route.req) }
                         }, onSettings = {
                             while (stack.size > 1) stack.removeAt(stack.lastIndex)
                             tab.value = Tab.SETTINGS

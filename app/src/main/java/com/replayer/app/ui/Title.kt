@@ -386,7 +386,7 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
     }
     val lines = if (card.type == MediaType.MOVIE) emptyList() else if (showOthers) otherLines(others) else episodeLines(card, episodes, info)
     /** The one that was open: Back returns to it (standard B332). */
-    var left by remember { mutableStateOf<Opened?>(null) }
+    var left by remember { mutableStateOf(opened) }
     val open: (SeriesLine) -> Unit = { left = it.at; opened = it.at }
     // Its addons are asked as it opens, and for no other (standard B333); what is asked isn't lost by going back at once.
     val openedFiles = opened?.takeIf { it.file == null && card.tmdbId > 0 && addons != null && repo.canAsk(card.type) }?.let { FilesOf(card.type, card.tmdbId, it.season, it.episode) }

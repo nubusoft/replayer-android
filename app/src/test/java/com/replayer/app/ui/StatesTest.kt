@@ -1766,11 +1766,11 @@ class StatesTest {
     }
 
     /** Plays [card] as Nebula's file [id], whose link is at an address where nothing answers. */
-    private fun playing(id: String, kept: ByteArray? = null, length: Long? = null, url: String = "https://127.0.0.1:1/film", asked: () -> Unit = {}, block: () -> Unit) {
-        val card = TitleCard(0, 802, MediaType.MOVIE, "Broken film", 2020, null, null, null, Quality.UHD, false)
+    private fun playing(id: String, kept: ByteArray? = null, length: Long? = null, url: String = "https://127.0.0.1:1/film", asked: () -> Unit = {}, card: TitleCard = TitleCard(0, 802, MediaType.MOVIE, "Broken film", 2020, null, null, null, Quality.UHD, false), at: Pair<Int, Int>? = null, block: () -> Unit) {
+        val place = if (at == null) movieKey(card) else episodeKey(card, at.first, at.second)
         val library = Library(null) {}.apply {
-            notePlaying(movieKey(card), Playing(card, "nebula://$id"))
-            savePosition(movieKey(card), 62_000, 327_000)
+            notePlaying(place, Playing(card, "nebula://$id", at?.first, at?.second))
+            savePosition(place, 62_000, 327_000)
         }
         open(library) { CatalogState.Ready(repo()) }
         Playback.links?.run { put("nebula://$id", com.replayer.app.nebula.ResolvedLink("https://127.0.0.1:1/old", null), round) }
@@ -1782,8 +1782,8 @@ class StatesTest {
         made.set(Playback, Playback.resolverConfig() to resolver)
         try {
             if (kept != null) com.replayer.app.player.KeptFilm.new(com.replayer.app.data.Kept.store, "nebula://$id", length ?: kept.size.toLong()).put(0, kept, listOf(0), 5)
-            wait("Broken film")
-            press("Broken film")
+            wait(card.title)
+            press(card.title)
             block()
         } finally { made.set(Playback, null) }
     }
@@ -1821,6 +1821,18 @@ class StatesTest {
         couldNotStart()
         wait(text(R.string.link_unavailable))
     }
+
+    /** B332: what is opened for one episode opens on its files. */
+    @Test fun `the other files after an error are the episode's, and Back goes to the episodes`() =
+        playing("2", card = TitleCard(2, 902, MediaType.SERIES, "Padre de familia 2", 2020, null, null, null, Quality.UHD, true), at = 1 to 2) {
+            rule.waitUntil(60_000) { rule.waitForIdle(); rule.onAllNodes(hasText(text(R.string.all_files)) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+            press(text(R.string.all_files))
+            wait("Padre de familia 2 · S1 E02")
+            rule.waitUntil(5_000) { playFocused() }
+            menuKey(KeyEvent.KEYCODE_BACK)
+            rule.waitUntil(5_000) { focused("E02") }
+            assertFalse(shows("S1 E02"))
+        }
 
     /** B607: it played from what is kept, and then its links gave nothing. */
     @Test fun `a film that stops says why`() {
