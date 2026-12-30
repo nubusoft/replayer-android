@@ -556,7 +556,7 @@ class StatesTest {
             assertTrue(focused("720p"))
             answers.countDown()
             rule.waitUntil(5_000) { rule.onAllNodes(hasText(text(R.string.addon_looking))).fetchSemanticsNodes().isEmpty() }
-            assertEquals(0, rule.onAllNodes(hasText("720p", substring = true)).fetchSemanticsNodes().size)
+            rule.waitUntil(5_000) { rule.onAllNodes(hasText("720p", substring = true)).fetchSemanticsNodes().isEmpty() }
             rule.waitUntil(5_000) { focused("1080p") }
         }
     }
