@@ -33,11 +33,28 @@ with any other files (`SHA256SUMS`). With a new version of libmpv-android, check
    Every build stops if a file of its APK holds a path of a person's home folder (`checkPaths` in `app/build.gradle.kts`).
 3. `tools/release-sources.sh <empty folder>` downloads anew every source that `SOURCES.tsv` points to and checks each one's SHA-256. **Before a major
    release (X.0.0) it is required**; it is one command, so run it on any. The release isn't published while a line fails (The source, below).
-4. The tag is `vX.Y.Z` and the APK's asset `replayer-X.Y.Z.apk`: installed apps look for exactly those. They show the release's notes as plain text, up to
-   `**Instalación**`.
+4. The tag is `vX.Y.Z` and the APK's asset `replayer-X.Y.Z.apk`: installed apps look for exactly those. The release's notes are in both languages: after a line that is
+   exactly `<!-- es -->` the Spanish ones, and after `<!-- en -->` the English ones. Apps show the part of their language as plain text, up to its
+   `**Instalación**` or `**Installation**` (standard B816). Version 1.0.0 shows all of it up to the first `**Instalación**`: so Spanish goes first.
 5. A release is four files: the APK, Replayer's own source, `SOURCES.tsv` and `SHA256SUMS`. Without the source, as below, it isn't published.
 6. It is published on the project's Forgejo, below. The addresses are in `data/Releases.kt` and go into every APK: apps already installed go on asking
    there, but where a person has put another repository (standard B810), which trvl's address doesn't follow.
+
+### Before publishing: the checks on an emulator
+
+`tools/ui-run.py <serial> <steps file> <empty folder>` (with `adb` in the `PATH`) runs each of these on an Android TV emulator, with nobody in the loop.
+Both take what is public and leave the emulator changed, so never on a device in use. An app can't see a draft: before publishing, put the draft's
+files in a release of a public repository of your own, whose address goes in Settings → About → Releases repository of the older Replayer. trvl's address
+doesn't follow that setting: its check always takes trvl's public release.
+
+- `tools/checks/update.steps`: an older Replayer finds the latest release, installs it and is then the latest. It needs an older one installed, signed with
+  the production key, that opens on Home (its first setup skipped, no trvl beside it). To make one: in a throwaway worktree, lower `versionCode` and
+  `versionName` in `app/build.gradle.kts`, `./gradlew :app:assembleRelease`, and install that APK. The change is never committed.
+- `tools/checks/trvl-move.steps`: from an old trvl to Replayer with its data. It needs a trvl older than its last version, signed with the production key and
+  with something of the person's in it, and the Replayer to publish with nothing in it.
+
+The picture and the texts of every step (`NNN.png`, `NNN.txt`), `run.log` and the device's log of the whole run (`logcat.txt`) land in that folder. It
+stops at the first step that fails and says which one.
 
 ### Publishing on Forgejo
 

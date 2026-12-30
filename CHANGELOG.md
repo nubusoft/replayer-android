@@ -2,6 +2,15 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+- A new version's notes are shown in the app's language.
+- A new version that was downloaded and checked is used again if Android's question was refused, instead of downloading it again.
+
+### Fixed
+- The sentence before an install no longer asks to press Back at once, which cancelled it on Android 16.
+
 ## [1.0.0] - 2026-12-30
 
 The first public release, for TVs, tablets and phones with Android 7.0 or later. What it does is in the [README](README.md#features).
