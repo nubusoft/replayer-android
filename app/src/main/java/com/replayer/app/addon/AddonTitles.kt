@@ -301,10 +301,6 @@ class AddonTitles(
     /** The id of [addon]'s own that it has a title by, which only its name and year placed (F166). */
     internal fun ownId(addon: Addon, type: MediaType, tmdb: Long): String? = listed(addon, type, tmdb)?.takeIf { it.id.isOwn }?.own
 
-    /** Whether nobody but addons that have it by an id of their own knows a title: then only they are asked for its files (F166). */
-    internal fun onlyPlaced(type: MediaType, tmdb: Long): Boolean =
-        on().mapNotNull { listed(it, type, tmdb) }.let { all -> all.isNotEmpty() && all.all { it.id.isOwn } } && ids.hereImdb(type, tmdb) == null
-
     private class Found(val titles: List<Pair<Long, AddonTitle>>, val unknown: Int, val failed: Boolean)
 
     /** [titles] with their TMDB ids, by what tells them first (F166). [asks]: how many TMDB may still be asked about; the rest are unknown. */

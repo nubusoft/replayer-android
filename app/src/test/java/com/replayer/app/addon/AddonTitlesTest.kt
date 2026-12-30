@@ -224,8 +224,6 @@ class AddonTitlesTest {
         assertFalse("one without a year isn't looked for", asked.any { "query=No" in it })
         assertEquals("own:1", titles.ownId(on[0], MediaType.MOVIE, 10))
         assertEquals("the addon's own word has the place", null, titles.ownId(on[0], MediaType.MOVIE, 60))
-        assertTrue(titles.onlyPlaced(MediaType.MOVIE, 10))
-        assertFalse(titles.onlyPlaced(MediaType.MOVIE, 60))
         asked.clear()
         titles.keepOnly(on.map { it.id })
         now += 25L * 60 * 60_000

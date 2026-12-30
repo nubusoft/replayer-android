@@ -97,7 +97,7 @@ class AddonsTest {
     }
 
     /** F166 */
-    @Test fun `files of a title placed by its name are asked by the addon's own id, and of it alone`() {
+    @Test fun `files of a title placed by its name are asked by the addon's own id, and of the others by theirs`() {
         fake.pages["manifest.json"] = FakeAddon.MANIFEST.replace("\"idPrefixes\": [\"tmdb:\", \"tt\"]", "\"idPrefixes\": [\"tmdb:\", \"tt\", \"own:\"]")
         fake.pages["catalog/movie/popular.json"] = """{"metas": [{"id": "own:1", "type": "movie", "name": "The Kid", "releaseInfo": "2015"}]}"""
         addons.titles.ids = IdSources(hasKey = { true }, tmdb = { path -> if (path.startsWith("search/movie")) org.json.JSONObject("""{"results": [{"id": 10, "title": "The Kid", "release_date": "2015-01-01"}]}""") else null })
@@ -107,10 +107,11 @@ class AddonsTest {
         addons.change(addons.all[1].id) { it.copy(off = setOf(Part.TITLES)) }
         addons.titles.ask(MediaType.MOVIE, 1, again = true)
         fake.pages["stream/movie/own%3A1.json"] = streams(stream("https://a.test/1.mkv", "Film.1080p.mkv"))
+        fake.pages["https://other.test/k3y/stream/movie/tmdb%3A10.json"] = streams(stream("https://b.test/1.mkv", "Film.720p.mkv"))
         fake.asked.clear()
         ask(FilesOf(MediaType.MOVIE, 10))
-        assertEquals(listOf("stream/movie/own%3A1.json"), fake.asked.toList())
-        assertEquals(listOf(first.id), addons.files(FilesOf(MediaType.MOVIE, 10)).map { addons.of(it.uri)!!.id })
+        assertEquals(setOf("stream/movie/own%3A1.json", "https://other.test/k3y/stream/movie/tmdb%3A10.json"), fake.asked.toSet())
+        assertEquals(listOf(first.id, addons.all[1].id), addons.files(FilesOf(MediaType.MOVIE, 10)).map { addons.of(it.uri)!!.id })
     }
 
     /** B957, B958, F171 */
@@ -308,6 +309,22 @@ class AddonsTest {
         assertNull(addons.of(uri))
         assertEquals(1, addons.files(film).size)
         assertEquals(ResolveError.NOT_AVAILABLE, failed(uri))
+    }
+
+    /** F175 */
+    @Test fun `a logo in the home network is asked for only if the addon is there too`() {
+        val reached = java.util.concurrent.atomic.AtomicInteger()
+        java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1")).use { home ->
+            Thread { runCatching { while (true) home.accept().use { reached.incrementAndGet() } } }.apply { isDaemon = true }.start()
+            fun add(host: String): Addon {
+                val there = FakeAddon("https://$host/k3y", "manifest.json" to FakeAddon.MANIFEST.replaceFirst("{", """{"logo": "https://127.0.0.1:${home.localPort}/logo.png", """))
+                return Addons({ secrets }, there.client(), { on -> AddonTitles(file, there.client(), on) }).read("https://$host/k3y/manifest.json")
+            }
+            assertNull(add("192.0.2.1").logo)
+            assertEquals("never asked", 0, reached.get())
+            assertNull("no TLS there", add("localhost").logo)
+            assertTrue(reached.get() > 0)
+        }
     }
 
     /** F170 */
