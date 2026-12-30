@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A new version that was downloaded and checked is used again if Android's question was refused, instead of downloading it again.
 
 ### Fixed
+- An update that Android refuses, or that has no room, says so.
 - The sentence before an install no longer asks to press Back at once, which cancelled it on Android 16.
 
 ## [1.0.0] - 2026-12-30

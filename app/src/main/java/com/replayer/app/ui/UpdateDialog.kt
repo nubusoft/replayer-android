@@ -2,6 +2,7 @@
 // Copyright the Replayer authors
 package com.replayer.app.ui
 
+import android.content.pm.PackageInstaller
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import com.replayer.app.R
 import com.replayer.app.data.AppRelease
 import com.replayer.app.data.AppUpdates
 import com.replayer.app.data.BadAnswer
+import com.replayer.app.data.InstallRefused
 import com.replayer.app.data.UpdateDeclined
 import com.replayer.app.data.appLanguage
 import com.replayer.app.data.mayInstall
@@ -38,6 +40,8 @@ import kotlinx.coroutines.launch
 /** Why looking for a new version, or installing it, failed: never the error's own message, which goes nowhere but the log (standard B608). */
 internal fun updateErrorText(e: Exception): Int {
     android.util.Log.w("replayer.update", "failed: ${e.javaClass.simpleName}")
+    if (e is InstallRefused && e.status == PackageInstaller.STATUS_FAILURE_STORAGE) return R.string.import_why_space
+    if (e is UpdateDeclined || e is InstallRefused) return R.string.update_why_declined
     val offline = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException
     return if (offline) R.string.network_error_unreachable else if (e is BadAnswer) R.string.network_error_other else R.string.unknown_error
 }
@@ -75,8 +79,6 @@ fun UpdateDialog(updates: AppUpdates, release: AppRelease) {
                 updates.install(release) { progress = it }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: UpdateDeclined) {
-                // Back to the two buttons.
             } catch (e: Exception) {
                 error = updateErrorText(e)
             }
