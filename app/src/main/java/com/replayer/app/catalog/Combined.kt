@@ -515,9 +515,8 @@ class CatalogRepository internal constructor(
     fun seekTmdb(query: String): Boolean {
         val key = Playback.secrets.tmdbKey() ?: return false
         val search = TitleSearch(askedLanguage(Playback.language())) { askTmdb(it, key) }
-        val lists = MediaType.entries.filter(::canAsk).map { type -> runCatching { search.page(type, query.trim()) }.getOrDefault(emptyList()) }
-        // Films and series one by one, each in TMDB's order.
-        val all = (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
+        // One list of both. Those equally known stay as they come: films first, in TMDB's order.
+        val all = MediaType.entries.filter(::canAsk).flatMap { type -> runCatching { search.page(type, query.trim()) }.getOrDefault(emptyList()) }.sortedByDescending { it.popularity }
         told = query to all
         return all.isNotEmpty()
     }

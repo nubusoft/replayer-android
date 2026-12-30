@@ -589,8 +589,8 @@ showing as a box.
 - **A request made for them** says who the app is (`USER_AGENT` in `net/Http.kt`, F173), as all of the app's do; only a file's own headers can say something else.
 - **A refused key** (B449) is noted by whatever request met it (`data/Refusals.kt`, in memory, also Origin's) and said on the row; nothing is asked for it.
 - **Search** asks those that offer one 500 ms after the last letter (`CatalogRepository.seek`); what comes late joins without moving the focus.
-- **More on TMDB** (B358): with a TMDB key and an addon that gives files, Search asks TMDB too (`seekTmdb`, `more`), and what no provider had goes last, under a
-  heading across the grid (a null in `TitleGrid`'s items). Such a title is only in memory (`sought`) and in no row or grid; one saved in My List or left half
+- **More on TMDB** (B358): with a TMDB key and an addon that gives files, Search asks TMDB too (`seekTmdb`, `more`), and what no provider had goes last, films and series
+  by how known they are, under a heading across the grid (a null in `TitleGrid`'s items). Such a title is only in memory (`sought`) and in no row or grid; one saved in My List or left half
   seen is taken from there (`find`), so a title whose provider went away also opens and has its files asked for.
 
 ## Settings

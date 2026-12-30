@@ -162,10 +162,10 @@ class AddonCatalogTest {
         MediaType.entries.forEach { r.refreshRow(RowKind.POPULAR, it) }
         assertEquals("no key", false, r.seeksTmdb)
         Playback.secrets.setTmdbKey("k")
-        fun found(id: Int, name: String, genre: Int, date: String) = """{"id": $id, "title": "$name", "name": "$name", "genre_ids": [$genre], "release_date": "$date", "first_air_date": "$date"}"""
+        fun found(id: Int, name: String, genre: Int, date: String, popularity: Int) = """{"id": $id, "popularity": $popularity, "title": "$name", "name": "$name", "genre_ids": [$genre], "release_date": "$date", "first_air_date": "$date"}"""
         val asked = asking(r) { path ->
-            if (path.startsWith("search/movie")) JSONObject("""{"results": [${found(10378, "Big Buck Bunny", 16, "2008-01-01")}, ${found(5, "Bunny Five", 35, "1999-01-01")}, ${found(6, "Bunny Six", 16, "2010-01-01")}]}""")
-            else if (path.startsWith("search/tv")) JSONObject("""{"results": [${found(5, "Bunny Series", 16, "2012-01-01")}]}""")
+            if (path.startsWith("search/movie")) JSONObject("""{"results": [${found(10378, "Big Buck Bunny", 16, "2008-01-01", 99)}, ${found(6, "Bunny Six", 16, "2010-01-01", 3)}, ${found(5, "Bunny Five", 35, "1999-01-01", 7)}]}""")
+            else if (path.startsWith("search/tv")) JSONObject("""{"results": [${found(8, "Bunny Tie", 16, "2001-01-01", 7)}, ${found(5, "Bunny Series", 16, "2012-01-01", 50)}]}""")
             else null
         }
         val here = r.search("bunny")
@@ -173,11 +173,11 @@ class AddonCatalogTest {
         assertTrue(r.seekTmdb("bunny"))
         assertEquals("one page of each", 2, asked.count { it.startsWith("search/") && "query=bunny" in it && "language=" in it && "page=" !in it })
         val more = r.more("bunny", SearchFilter(), here)
-        assertEquals("not the film that the addon gave", listOf("Bunny Series", "Bunny Five", "Bunny Six"), more.map { it.title })
+        assertEquals("not the film that the addon gave; the best known first, whatever it is", listOf("Bunny Series", "Bunny Five", "Bunny Tie", "Bunny Six"), more.map { it.title })
         assertEquals("of another search", 0, r.more("bunn", SearchFilter(), here).size)
         fun left(filter: SearchFilter) = r.more("bunny", filter, here).map { it.title }
         assertEquals(listOf("Bunny Series", "Bunny Six"), left(SearchFilter(minYear = 2005)))
-        assertEquals(listOf("Bunny Five"), left(SearchFilter(maxYear = 2005)))
+        assertEquals(listOf("Bunny Five", "Bunny Tie"), left(SearchFilter(maxYear = 2005)))
         assertEquals(listOf("Bunny Five"), left(SearchFilter(genre = "Comedy")))
         assertEquals("nothing is known of its files", emptyList<String>(), left(SearchFilter(uhdOnly = true)) + left(SearchFilter(hdrOnly = true)))
         // As any other from here on, but in no row and no grid.
