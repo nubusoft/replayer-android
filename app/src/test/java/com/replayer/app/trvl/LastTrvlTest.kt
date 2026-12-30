@@ -2,6 +2,7 @@
 // Copyright the Replayer authors
 package com.replayer.app.trvl
 
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -28,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -96,7 +98,8 @@ class LastTrvlTest {
         assertNull(shadowOf(context).nextStartedActivity)
         val question = Intent("android.content.pm.action.CONFIRM_INSTALL")
         android(PackageInstaller.STATUS_PENDING_USER_ACTION) { putExtra(Intent.EXTRA_INTENT, question) }
-        assertEquals("Android's own question", question.action, shadowOf(context).nextStartedActivity?.action)
+        val asked = shadowOf(context).nextStartedActivity
+        assertEquals("Android's own question, and not an earlier one", question.action to (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK), asked?.action to asked?.flags)
         assertFalse(job.isCompleted)
         android(PackageInstaller.STATUS_SUCCESS)
         assertNull(why(job))
@@ -185,6 +188,14 @@ class LastTrvlTest {
         forgejo.answer = { forgejo.json().toString() }
         forgejo.stop()
         assertEquals("no network", Why.DOWNLOAD, why())
+    }
+
+    @Test fun `asked from a page, Android's question goes over it`() {
+        val page = Robolectric.buildActivity(Activity::class.java).setup().get()
+        scope.async { LastTrvl(page, forgejo.releases).install {} }
+        until("it is with Android") { shadowOf(context).registeredReceivers.any { r -> r.intentFilter.hasAction(INSTALL_STATUS) } }
+        android(PackageInstaller.STATUS_PENDING_USER_ACTION) { putExtra(Intent.EXTRA_INTENT, Intent("android.content.pm.action.CONFIRM_INSTALL")) }
+        assertEquals(0, shadowOf(page).nextStartedActivity.flags)
     }
 
     @Test fun `cancelling leaves nothing with Android`() {

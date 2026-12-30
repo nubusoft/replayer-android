@@ -2,6 +2,7 @@
 // Copyright the Replayer authors
 package com.replayer.app.data
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -67,7 +68,10 @@ internal suspend fun PackageInstaller.Session.commitAndWait(context: Context, id
             when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                     val ask = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
-                    runCatching { context.startActivity(ask!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    // Over the page that asked, so that who leaves it and comes back finds it. With no page, in a task without the question of an
+                    // earlier try: Android would bring that one back, whose answer is no longer for this session, and nobody would hear of it.
+                    if (context !is Activity) ask?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    runCatching { context.startActivity(ask!!) }
                         .onFailure { result.completeExceptionally(IOException("Android can't ask for confirmation", it)) }
                 }
                 PackageInstaller.STATUS_SUCCESS -> result.complete(Unit)
