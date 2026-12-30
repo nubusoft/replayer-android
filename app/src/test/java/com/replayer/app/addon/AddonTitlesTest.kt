@@ -28,7 +28,7 @@ class AddonTitlesTest {
     private var on = listOf(addon())
     private var now = 1_000_000_000L
     private var tmdb: ((String) -> JSONObject?)? = null
-    private val titles = AddonTitles(file, fake.client(), { on }, IdSources(hasKey = { tmdb != null }, language = { "es-ES" }, tmdb = { tmdb!!(it) }), { now })
+    private var titles = AddonTitles(file, fake.client(), { on }, IdSources(hasKey = { tmdb != null }, language = { "es-ES" }, tmdb = { tmdb!!(it) }), { now })
 
     @After fun close() { titles.close(); file.delete() }
 
@@ -142,6 +142,44 @@ class AddonTitlesTest {
         now += 30_000
         titles.ask(MediaType.MOVIE, 10, again = true)
         assertEquals(listOf(listOf(1, 133701)), shown())
+    }
+
+    /** F175 */
+    @Test fun `TMDB is asked about a thousand ids at a time, and the rest wait for the next`() {
+        fun some(from: Int) = metas(*Array(500) { """{"id": "tt${from + it}", "type": "movie", "name": "Film ${from + it}"}""" })
+        fake.pages["catalog/movie/popular.json"] = some(1000)
+        fake.pages["catalog/movie/paged.json"] = some(2000)
+        fake.pages["catalog/movie/paged/skip=500.json"] = some(3000)
+        fake.pages["catalog/movie/paged/skip=1000.json"] = metas()
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        tmdb = { path -> asked.incrementAndGet(); JSONObject("""{"movie_results": [{"id": ${path.substringAfter("tt").substringBefore('?')}}]}""") }
+        titles.ask(MediaType.MOVIE, 1300, again = true)
+        assertEquals(1000, asked.get())
+        assertEquals(1000, shown(2000).single().size)
+        titles.ask(MediaType.MOVIE, 1300, again = true)
+        assertEquals(1500, asked.get())
+        assertEquals(1500, shown(2000).single().size)
+        titles.ask(MediaType.MOVIE, 1300, again = true)
+        assertEquals(1500, asked.get())
+    }
+
+    /** F175 */
+    @Test fun `of an addon's titles so many are kept, those that came last`() {
+        titles.close()
+        titles = AddonTitles(file, fake.client(), { on }, IdSources(hasKey = { false }), { now }, most = 3)
+        val second = addon("00000000-0000-0000-0000-000000000002")
+        on = listOf(second, addon())
+        fake.pages["catalog/movie/popular.json"] = metas(film(1), film(2), film(3))
+        titles.ask(MediaType.MOVIE, 3, again = true)
+        assertEquals(listOf(listOf(1, 2, 3), listOf(1, 2, 3)), shown())
+        on = listOf(addon())
+        now += 25L * 60 * 60_000
+        fake.pages["catalog/movie/popular.json"] = metas(film(1), film(4))
+        titles.ask(MediaType.MOVIE, 2, again = true)
+        assertEquals(listOf(listOf(1, 4)), shown())
+        assertEquals("2 is the one not seen for the longest", setOf(1L, 3L, 4L), titles.ids().getValue(MediaType.MOVIE))
+        on = listOf(second)
+        assertEquals("each its own", listOf(listOf(1, 2, 3)), shown())
     }
 
     /** B954 */

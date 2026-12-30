@@ -21,6 +21,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
@@ -45,6 +46,8 @@ class IdSources(
 class AddonTitles(
     file: File, private val client: AddonClient, private val on: () -> List<Addon>, var ids: IdSources = IdSources(),
     private val clock: () -> Long = System::currentTimeMillis,
+    /** How many titles of each addon are kept (F175). */
+    private val most: Int = 50_000,
 ) : AutoCloseable {
     private val db by lazy { BundledSQLiteDriver().open(file.path).also(::create) }
 
@@ -128,8 +131,12 @@ class AddonTitles(
      */
     fun ask(type: MediaType, count: Int, again: Boolean) { allOf(on().map { a -> { ask(a, type, count, again) } }) }
 
+    /** How many more ids TMDB may be asked about, of each addon's films or series, until its lists are read again (F175). */
+    private val asks = ConcurrentHashMap<Pair<String, MediaType>, AtomicInteger>()
+
     private fun ask(addon: Addon, type: MediaType, count: Int, again: Boolean) {
         if (again) {
+            asks[addon.id to type] = AtomicInteger(TMDB_MOST)
             for ((key, at) in failed) if (key.first == addon.id && key.second == type && clock() - at !in 0 until AddonClient.FAILED) failed.remove(key)
             allOf(listsOf(addon, type).filter { it.stale && !failed.containsKey(it.key) }.map { { fetch(it, 0) } })
         }
@@ -148,7 +155,7 @@ class AddonTitles(
         val answer = try { client.list(addon, list, skip) } catch (_: ResolveException) { null }
         val page = answer?.let { pageOf(it.body, list.type) }
         if (page == null) { failed[of.key] = clock(); return }
-        val found = tmdbOf(addon, list.type, page.titles)
+        val found = tmdbOf(addon, list.type, page.titles, asks.getOrPut(addon.id to list.type) { AtomicInteger(TMDB_MOST) })
         val name = hash(page.titles.joinToString("\n") { it.own } + "\n${page.received}")
         val until = if (found.failed) clock() + AddonClient.FAILED else goodFor(answer)
         // A list may have been removed with its addon meanwhile.
@@ -169,10 +176,20 @@ class AddonTitles(
 
     private fun goodFor(answer: HttpResult) = clock() + AddonClient.lasts(answer.cacheControl, AddonClient.LISTS, AddonClient.LISTS_SILENT)
 
-    private fun keep(addon: Addon, titles: List<Pair<Long, AddonTitle>>) = titles.distinctBy { it.first }.forEach { (id, t) ->
-        // One that the addon itself says is this title has the place, and is what it is asked by.
-        if (t.id.isOwn && listed(addon, t.type, id)?.id?.isOwn == false) return@forEach
-        run("INSERT OR REPLACE INTO titles VALUES(?,?,?,?,?)", addon.id, t.type.db, id, " " + wordsOf(t.name).joinToString(" "), t.copy(videos = emptyList()).toJson())
+    private fun keep(addon: Addon, titles: List<Pair<Long, AddonTitle>>) {
+        for ((id, t) in titles.distinctBy { it.first }) {
+            // One that the addon itself says is this title has the place, and is what it is asked by.
+            if (t.id.isOwn && listed(addon, t.type, id)?.id?.isOwn == false) continue
+            run("INSERT OR REPLACE INTO titles VALUES(?,?,?,?,?)", addon.id, t.type.db, id, " " + wordsOf(t.name).joinToString(" "), t.copy(videos = emptyList()).toJson())
+        }
+        onlyMost("titles", "addon", addon)
+        onlyMost("ids", "who", addon)
+    }
+
+    /** Each time a row is written it goes to the end, so the first ones are those not seen for the longest. */
+    private fun onlyMost(table: String, of: String, addon: Addon) {
+        val over = query("SELECT COUNT(*) FROM $table WHERE $of=?", addon.id) { it.getLong(0) }.first() - most
+        if (over > 0) run("DELETE FROM $table WHERE rowid IN (SELECT rowid FROM $table WHERE $of=? ORDER BY rowid LIMIT ?)", addon.id, over)
     }
 
     /** Whether something of [type], or of any, was kept of the addons that are on. */
@@ -191,7 +208,7 @@ class AddonTitles(
     fun seek(words: String): Boolean = allOf(on().flatMap { a ->
         MediaType.entries.mapNotNull { type -> a.manifest.lists.firstOrNull { it.type == type && it.searches }?.let { list -> {
             val page = try { pageOf(client.list(a, list, words = words).body, type) } catch (_: ResolveException) { null }
-            val found = page?.let { tmdbOf(a, type, it.titles) }?.titles.orEmpty()
+            val found = page?.let { tmdbOf(a, type, it.titles, AtomicInteger(TMDB_MOST)) }?.titles.orEmpty()
             if (found.isNotEmpty()) together { keep(a, found) }
             found.isNotEmpty()
         } } }
@@ -290,8 +307,9 @@ class AddonTitles(
 
     private class Found(val titles: List<Pair<Long, AddonTitle>>, val unknown: Int, val failed: Boolean)
 
-    /** [titles] with their TMDB ids, by what tells them first (F166). */
-    private fun tmdbOf(addon: Addon, type: MediaType, titles: List<AddonTitle>): Found {
+    /** [titles] with their TMDB ids, by what tells them first (F166). [asks]: how many TMDB may still be asked about; the rest are unknown. */
+    private fun tmdbOf(addon: Addon, type: MediaType, titles: List<AddonTitle>, asks: AtomicInteger): Found {
+        fun <T> List<T>.asked() = take(asks.getAndUpdate { maxOf(0, it - size) })
         val known = HashMap<String, Long>()
         for (t in titles) if (t.id.tmdb != null && t.id.imdb != null) {
             known[t.id.imdb] = t.id.tmdb
@@ -302,7 +320,7 @@ class AddonTitles(
         for (imdb in missing()) toldTmdb(type, imdb)?.let { known[imdb] = it }
         var failed = false
         val unasked = missing()
-        if (unasked.isNotEmpty() && ids.hasKey()) for (some in unasked.chunked(TMDB_AT_ONCE)) {
+        if (unasked.isNotEmpty() && ids.hasKey()) for (some in unasked.asked().chunked(TMDB_AT_ONCE)) {
             val answers = allOf(some.map { imdb -> { imdb to runCatching { findTmdb(type, imdb) }.onFailure { if (it is InterruptedException) throw it } } })
             for ((imdb, id) in answers) if (id.isSuccess) known[imdb] = id.getOrThrow() else failed = true
             // It doesn't answer: nor will it about the rest.
@@ -311,7 +329,7 @@ class AddonTitles(
         val placed = HashMap<AddonTitle, Long>()
         val own = titles.filter { it.id.isOwn && it.outYear != null && wordsOf(it.name).isNotEmpty() }
         own.forEach { t -> toldTmdb(type, nameKey(t), BY_NAME)?.let { placed[t] = it } }
-        if (ids.hasKey() && !failed) for (some in own.filter { it !in placed }.chunked(TMDB_AT_ONCE)) {
+        if (ids.hasKey() && !failed) for (some in own.filter { it !in placed }.asked().chunked(TMDB_AT_ONCE)) {
             val answers = allOf(some.map { t -> { t to runCatching { place(t) }.onFailure { if (it is InterruptedException) throw it } } })
             for ((t, id) in answers) if (id.isSuccess) placed[t] = id.getOrThrow() else failed = true
             if (failed) break
@@ -366,6 +384,7 @@ class AddonTitles(
         /** How many pages of its lists an addon is asked for at a time. */
         private const val MOST_PAGES = 10
         private const val TMDB_AT_ONCE = 6
+        private const val TMDB_MOST = 1000
         private const val BY_NAME = "name"
         private const val MISS_MS = 30L * 24 * 60 * 60 * 1000
 
