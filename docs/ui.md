@@ -559,10 +559,13 @@ showing as a box.
   both. Before Android 8 there are no such rows, and Fire TV is not tested. Google drops Watch Next on Google TV in the second half of 2027
   for its Engage SDK, which needs Google's approval and is a proprietary library (a licence question for a GPL app).
 
-## Addons of Stremio's protocol (`addon/`, standard B940 to B961, F160 to F172)
+## Addons of Stremio's protocol (`addon/`, standard B940 to B961, F160 to F175)
 
 `Addons` has their list, their files and their state; `AddonTitles` what they list (`addons.sqlite`); `AddonClient` is all that is ever asked: manifest, lists, details and files.
 
+- **An answer may be hostile** (F175): `jsonOf` reads only strict JSON (`StrictJson.kt`), as the system's reader takes much more, and each text is cut before anything looks for
+  something in it, so no expression may be one that goes back over a text. An addon leads into the home network only if it is there (`isAtHome`, asked before each connection), and mpv
+  opens nothing that a file names (`access-references=no`).
 - **One more provider:** `CatalogRepository` joins their titles as it joins Origin's. Their lists have no name or order that can be trusted, so all of a type
   make one, by turns, and only "Popular" and Random have it.
 - **Files are asked for one title at a time**: a film's and those of the episode that Play takes as the page opens, each other episode's when it is
