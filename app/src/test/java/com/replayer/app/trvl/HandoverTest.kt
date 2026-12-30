@@ -319,6 +319,9 @@ class HandoverTest {
         clean("what is staged", File(context.filesDir, "handover.json").readText())
         handover.apply()
         clean("what is stored", everything().toString())
+        handover.tell()
+        assertEquals("each step leaves its line", listOf("asking trvl", "asking trvl", "trvl answered 5 files", "asking trvl", "trvl answered 5 files", "staged", "applied", "told trvl"),
+            ShadowLog.getLogsForTag("replayer.handover").filter { it.type == android.util.Log.INFO }.map { it.msg })
         clean("the log", ShadowLog.getLogs().joinToString("\n") { "${it.tag} ${it.msg} ${it.throwable?.stackTraceToString()}" })
     }
 }

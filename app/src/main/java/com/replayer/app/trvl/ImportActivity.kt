@@ -87,6 +87,7 @@ class ImportActivity : ComponentActivity() {
         // The button may still be pressed while it goes away.
         if (step == ImportStep.Working) return
         going?.cancel()
+        Log.i("replayer.handover", "cancelled")
         close()
     }
 
@@ -168,6 +169,7 @@ class ImportActivity : ComponentActivity() {
 
         /** All the app has in memory is of the data before: a new process, back on this page, reads what was taken. */
         var restart: (Activity) -> Unit = {
+            Log.i("replayer.handover", "restarting")
             it.startActivity(Intent.makeRestartActivityTask(ComponentName(it, ImportActivity::class.java)))
             Runtime.getRuntime().exit(0)
         }

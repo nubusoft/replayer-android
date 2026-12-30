@@ -15,7 +15,7 @@ with any other files (`SHA256SUMS`). With a new version of libmpv-android, check
 - `./gradlew :app:testDebugUnitTest :app:lintDebug` runs on the computer alone. Tests that need a server or a file from outside skip themselves
   without it; the comment on top of each says how to run it.
 - Debug and perf builds are **Replayer dev**, beside a released Replayer and with data of its own.
-- **Logs:** `adb logcat -s replayer.tracks replayer.dv replayer.display replayer.http replayer.sync`.
+- **Logs:** `adb logcat -s replayer.tracks replayer.dv replayer.display replayer.http replayer.sync replayer.handover`.
 - **The catalog:** on a debug build, copy `files/nebula.sqlite` with `adb exec-out run-as com.replayer.app.dev cat …` and query it with `sqlite3`.
 - **An emulator's picture** says little of a real device: its hardware decoding may be broken, and it usually has a 60 Hz mode alone.
 - **An emulator's clock** goes back to an old date when it starts from a snapshot, and TLS then fails with "Chain validation failed". Start it cold, or run

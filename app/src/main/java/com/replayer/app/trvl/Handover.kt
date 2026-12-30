@@ -86,6 +86,7 @@ class Handover(private val context: Context) {
         if (!provides()) return
         try {
             context.contentResolver.call("content://$authority".toUri(), "taken", null, null)
+            Log.i(TAG, "told trvl")
         } catch (_: Exception) {
             Log.w(TAG, "trvl couldn't be told")
         }
@@ -118,6 +119,7 @@ class Handover(private val context: Context) {
     fun read(): Handed {
         mustBeEmpty()
         if (!provides()) throw HandoverRefused(Why.ABSENT, trvl)
+        Log.i(TAG, "asking trvl")
         val manifest = json("manifest.json", SMALL)
         val format = manifest.opt("format") as? Int ?: throw HandoverRefused(Why.UNREADABLE, "manifest.json")
         if (format != FORMAT) throw HandoverRefused(Why.NEWER, "format $format")
@@ -127,6 +129,7 @@ class Handover(private val context: Context) {
         val library = Library(json("library.json", LARGE).toString()) {}
         val missing = sortedSetOf<Part>()
         val themes = themes { missing += Part.THEMES }
+        Log.i(TAG, "trvl answered ${4 + themes.length()} files")
 
         val sealed = JSONObject()
         fun seal(name: String, clear: String) = sealed.put(name, try { Playback.secrets.encrypt(clear) } catch (_: Exception) { throw HandoverRefused(Why.UNREADABLE, "AndroidKeyStore") })
@@ -225,6 +228,7 @@ class Handover(private val context: Context) {
         }
         // finishWrite only logs when it fails.
         if (runCatching { JSONObject(staged.readFully().toString(Charsets.UTF_8)) }.isFailure) { staged.delete(); throw HandoverRefused(Why.SPACE, STAGED) }
+        Log.i(TAG, "staged")
     }
 
     /** At start, before anything is read: what was staged is put in place. Cut short, it is done again at the next one, over what the first left: so this doesn't ask [holds]. */
@@ -249,6 +253,7 @@ class Handover(private val context: Context) {
             // Before Android 13 the app has no language of its own to choose: it follows the device's.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(all.getString("language"))
             staged.delete()
+            Log.i(TAG, "applied")
         } catch (e: Exception) {
             Log.w(TAG, "not finished: ${e.javaClass.simpleName}")
         }
