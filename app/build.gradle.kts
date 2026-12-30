@@ -6,6 +6,7 @@ import java.time.Year
 import java.time.ZoneOffset
 import java.util.HexFormat
 import java.util.Properties
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.application)
@@ -173,6 +174,8 @@ abstract class CargoNdk : DefaultTask() {
             workingDir = crateDir.get().asFile
             environment("ANDROID_NDK_HOME", ndkDir.get())
             environment("CARGO_TARGET_DIR", targetDir.get().asFile.absolutePath)
+            // rustc writes where each source was into the library, and that path has the name of whoever builds (checkPaths).
+            environment("RUSTFLAGS", "--remap-path-prefix=${System.getProperty("user.home")}=/build")
             commandLine("cargo", "ndk", "-t", "arm64-v8a", "-t", "armeabi-v7a", "-t", "x86_64", "-P", minSdk.get().toString(),
                 "-o", out.absolutePath, "build", "--release", "--locked")
         }
@@ -286,6 +289,29 @@ abstract class OwnFfmpeg : DefaultTask() {
         if (wanted.isEmpty()) throw GradleException("No FFmpeg for ${abis.get()} in native/ffmpeg/SHA256SUMS")
     }
 }
+/**
+ * Stops the build if a file of the APK holds a path of a person's home folder, which has their name: the builder's own, or any like it that
+ * came in a library. `/home/runner/` is no person's: it is GitHub's build machines, where libmpv-android and libass-android were built.
+ */
+abstract class CheckPaths : DefaultTask() {
+    @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE) abstract val apks: DirectoryProperty
+    @get:Input abstract val home: Property<String>
+
+    @TaskAction fun check() {
+        val own = String(home.get().toByteArray(), Charsets.ISO_8859_1)
+        val personal = Regex(Regex.escape(own) + "|/(?:Users/|home/(?!runner/)[\\w.-]+/)")
+        val found = apks.get().asFile.walkTopDown().filter { it.extension == "apk" }.flatMap { apk ->
+            ZipFile(apk).use { zip ->
+                // Without the zeros, a text in UTF-16, as compiled resources may have, reads as the others.
+                zip.entries().asSequence().filter { personal in zip.getInputStream(it).readBytes().toString(Charsets.ISO_8859_1).replace("\u0000", "") }
+                    .map { it.name }.toList()
+            }
+        }.toList()
+        // Never the path itself: this output may be shared too.
+        if (found.isNotEmpty()) throw GradleException("A path of someone's home folder is in the APK, in ${found.joinToString()}")
+    }
+}
+
 val ffmpegSums = rootProject.layout.projectDirectory.file("native/ffmpeg/SHA256SUMS")
 val ownFfmpeg = tasks.register<OwnFfmpeg>("ownFfmpeg") {
     val built = rootProject.layout.projectDirectory.dir("native/ffmpeg/out")
@@ -308,7 +334,11 @@ androidComponents {
             sums.set(ffmpegSums)
             abis.set(if (variant.buildType == "debug") listOf("arm64-v8a", "armeabi-v7a", "x86_64") else listOf("arm64-v8a", "armeabi-v7a"))
         }
-        tasks.configureEach { if (name == "assemble$capital") dependsOn(checkFfmpeg) }
+        val checkPaths = tasks.register<CheckPaths>("checkPaths$capital") {
+            apks.set(variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.APK))
+            home.set(providers.systemProperty("user.home"))
+        }
+        tasks.configureEach { if (name == "assemble$capital") dependsOn(checkFfmpeg, checkPaths) }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(ndkNfs, NdkLibrary::outputDir)
         variant.sources.jniLibs?.addGeneratedSourceDirectory(ndkSmb, NdkLibrary::outputDir)
         variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoNdkDovi, CargoNdk::outputDir)

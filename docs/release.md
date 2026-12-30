@@ -30,6 +30,7 @@ with any other files (`SHA256SUMS`). With a new version of libmpv-android, check
 1. Raise `versionCode` and `versionName` in `app/build.gradle.kts`, and write the version in `CHANGELOG.md`.
 2. The whole check passes: `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease`, signed with the `TRVL_KEYSTORE*` properties (README).
    Android refuses an update signed with another key.
+   Every build stops if a file of its APK holds a path of a person's home folder (`checkPaths` in `app/build.gradle.kts`).
 3. The tag is `vX.Y.Z` and the APK's asset `replayer-X.Y.Z.apk`: installed apps look for exactly those. They show the release's notes as plain text, up to
    `**Instalación**`.
 4. The source goes beside the APK, below. Without it the release isn't published.
