@@ -4,6 +4,7 @@ package com.replayer.app.ui
 
 import android.app.Application
 import android.content.Context
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.compositeOver
@@ -41,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -79,7 +81,7 @@ class SetupTest {
         fresh()
     }
 
-    @After fun end() { activity?.close(); scope.cancel(); textSize.intValue = 100; chosenTheme.value = themeOf(null) }
+    @After fun end() { RuntimeEnvironment.setFontScale(1f); activity?.close(); scope.cancel(); textSize.intValue = 100; chosenTheme.value = themeOf(null) }
 
     /** An app just installed. */
     private fun fresh() {
@@ -93,11 +95,11 @@ class SetupTest {
     private fun due() = setupDue(prefs) { Handover(context).own().any }
 
     /** As MainActivity opens it. */
-    private fun open(device: String = TV, opening: Boolean = false) {
+    private fun open(device: String = TV, opening: Boolean = false, touched: Boolean = device != TV) {
         activity?.close()
         RuntimeEnvironment.setQualifiers(device)
         val tv = device == TV
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(!tv)
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(touched)
         interfaceMode.value = if (tv) InterfaceMode.TV else InterfaceMode.TOUCH
         Playback.device = com.replayer.app.player.DeviceAnswers(context)
         com.replayer.app.player.FileFactsStore.init(context)
@@ -130,6 +132,12 @@ class SetupTest {
         activity!!.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
     }
+
+    private fun key(code: Int) {
+        activity!!.onActivity { a -> for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) a.dispatchKeyEvent(KeyEvent(action, code)) }
+        rule.waitForIdle()
+    }
+    private fun focusedText() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().flatMap { it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() } }.joinToString { it.text }
 
     private fun at(page: SetupPage, step: Int, of: Int) = wait("$page isn't shown as $step of $of") { shown(page.title) && shown(R.string.setup_step, step, of) }
     private val over get() = !shown(R.string.setup_skip_all)
@@ -176,6 +184,50 @@ class SetupTest {
             wait("Home isn't shown") { over && shown(R.string.addon_add) }
             if (device == TV) wait("B153: the focus isn't on what adds an addon") { focused(R.string.addon_add) }
             assertEquals("$device: never again", true to false, prefs.setupDone to due())
+        }
+    }
+
+    /** B981 */
+    @Test fun `on a TV its first page has the focus on Next before any key, also if the last input was a touch`() {
+        open(touched = true)
+        wait("nothing has the focus") { focused(R.string.setup_next) }
+    }
+
+    /** B416: at every text size, also when the page scrolls. The largest is over Android's own large text. */
+    @Test fun `on a TV Up and Down stop at every row in order, and no page keeps the focus on its buttons`() {
+        fun walk(code: Int, steps: Int) = List(steps) { key(code); focusedText() }
+        for ((size, font) in listOf(100 to 1f, 130 to 1f, 130 to 1.3f)) {
+            fresh()
+            prefs.textSize = size
+            textSize.intValue = size
+            RuntimeEnvironment.setFontScale(font)
+            open()
+            wait("the focus isn't on Next") { focused(R.string.setup_next) }
+            val at = "text $size %, Android's $font"
+            val (theme, opening, next) = listOf(R.string.theme_graphite, R.string.opening_soft, R.string.setup_next).map(::text)
+            val up = walk(KeyEvent.KEYCODE_DPAD_UP, 4)
+            assertEquals("$at, Up", listOf(opening, "$size %", theme), up.take(3))
+            val language = up[3]
+            assertTrue("$at: the language", language !in listOf(theme, next, ""))
+            val down = walk(KeyEvent.KEYCODE_DPAD_DOWN, 8)
+            assertEquals("$at, Down", theme, down.first())
+            // The themes take more than one line.
+            val rows = down.dropWhile { it != "$size %" }
+            assertEquals("$at, Down", listOf("$size %", opening), rows.take(2))
+            assertTrue("$at, Down: ${rows[2]}", rows[2] in listOf(next, text(R.string.setup_skip_all)))
+            // A line's end is its end: the button below isn't to the right of it.
+            repeat(3) { key(KeyEvent.KEYCODE_DPAD_UP) }
+            assertEquals(at, theme, focusedText())
+            val right = walk(KeyEvent.KEYCODE_DPAD_RIGHT, 12)
+            assertTrue("$at, Right: $right", next !in right && right[10] == right[11])
+            press(R.string.setup_next)
+            wait("$at: the focus isn't on Next") { focused(R.string.setup_next) }
+            assertEquals("$at, the sources", text(R.string.setup_add_here), walk(KeyEvent.KEYCODE_DPAD_UP, 1).single())
+            press(R.string.setup_next)
+            wait("$at: the focus isn't on Next") { focused(R.string.setup_next) }
+            assertEquals("$at, ahead", listOf(R.string.addon_ahead_on, R.string.prepare_on, R.string.preview_on).map(::text), walk(KeyEvent.KEYCODE_DPAD_UP, 3))
+            press(R.string.setup_next)
+            wait("$at: the focus isn't on Start") { focused(R.string.setup_start) }
         }
     }
 
@@ -244,7 +296,8 @@ class SetupTest {
             assertEquals(device, true, shown(R.string.prepare) && shown(R.string.addon_ahead))
             press(R.string.setup_next)
             assertEquals(device, device == TV, shown(R.string.setup_more_screen) && shown(R.string.setup_more_phone))
-            assertEquals(device, true, listOf(R.string.setup_more_languages, R.string.setup_more_quality, R.string.setup_more_sound, R.string.setup_more_subtitles, R.string.setup_more_storage, R.string.setup_more_update).all { shown(it) })
+            assertEquals(device, true, listOf(R.string.setup_more_languages, R.string.setup_more_quality, R.string.setup_more_sound, R.string.setup_more_subtitles, R.string.setup_more_storage).all { shown(it) })
+            assertEquals("$device: updates only where Settings has them", AppUpdates.enabled, shown(R.string.setup_more_update))
         }
     }
 

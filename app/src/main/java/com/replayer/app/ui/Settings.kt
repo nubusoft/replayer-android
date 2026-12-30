@@ -260,7 +260,8 @@ internal fun SettingList(content: @Composable () -> Unit) = Column(verticalArran
 /**
  * A setting: the label (and its help) on the left, the control on the right; under it, across the box, when the width is short or
  * the control in one line would leave the label less than [Specs.Settings.NAME_SHARE] of it (standard B404, B485c). [picture] goes
- * before the label, and [more] under its help, in two lines at most.
+ * before the label, and [more] under its help, in two lines at most. As a group it is as wide as the page, so the arrows stop at
+ * every row in order, wherever its control stands (standard B416).
  */
 @Composable
 internal fun SettingRow(label: String, help: String? = null, picture: (@Composable () -> Unit)? = null, more: String? = null, control: @Composable () -> Unit) {
@@ -274,7 +275,7 @@ internal fun SettingRow(label: String, help: String? = null, picture: (@Composab
             }
         }
         Box { control() }
-    }, Modifier.fillMaxWidth()) { (text, controls), room ->
+    }, Modifier.fillMaxWidth().focusGroup()) { (text, controls), room ->
         val width = room.maxWidth
         val free = room.copy(minWidth = 0, minHeight = 0)
         val left = width - Tokens.s2.roundToPx()

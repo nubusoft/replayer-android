@@ -42,15 +42,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.replayer.app.R
+import com.replayer.app.data.AppUpdates
 import com.replayer.app.data.CatalogStore
 import com.replayer.app.data.Library
 import com.replayer.app.data.Playback
@@ -149,6 +154,7 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
         key(page) {
             val main = remember { FocusRequester() }
             val here = remember { FocusRequester() }
+            val last = remember { FocusRequester() }
             val scroll = rememberScrollState()
             Column(
                 // The last page has nothing to focus but its buttons, in a row: up and down are free to move a long one.
@@ -160,7 +166,12 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                     Text(stringResource(page.title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
                 Column(
-                    Modifier.weight(1f).fillMaxWidth().fadeCut(scroll).verticalScroll(scroll).focusGroup(),
+                    // The group goes before the scroll: as tall as what it holds, it would reach below the buttons, and Up from them would find nothing.
+                    Modifier.weight(1f).fillMaxWidth().focusProperties {
+                        // From the buttons, the last row even if it is still below what is seen (B416).
+                        onEnter = { if (requestedFocusDirection == FocusDirection.Up) last.requestFocus(FocusDirection.Up) else if (requestedFocusDirection in SIDEWAYS) cancelFocusChange() }
+                        onExit = { if (requestedFocusDirection in SIDEWAYS) cancelFocusChange() }
+                    }.focusGroup().fadeCut(scroll).verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(Tokens.s3),
                 ) {
                     when (page) {
@@ -168,12 +179,12 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                             Text(stringResource(if (update) R.string.import_needs_update else R.string.import_offer))
                             if (update) InstallHint()
                         }
-                        SetupPage.LOOK -> LookPage()
+                        SetupPage.LOOK -> LookPage(last)
                         SetupPage.SOURCES -> SourcesPage(phone, here) { adding = it }
                         SetupPage.AHEAD -> {
                             if (tv) PreviewRow()
                             PrepareRow()
-                            AddonAheadRow()
+                            Box(Modifier.focusRequester(last).focusGroup()) { AddonAheadRow() }
                         }
                         SetupPage.MORE -> MorePage()
                     }
@@ -187,10 +198,15 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                     } else TvButton(next, Modifier.focusRequester(main)) { Text(stringResource(if (page == pages.last()) R.string.setup_start else R.string.setup_next)) }
                 }
             }
+            // Opened after a touch, which a TV can also get, nothing could hold the focus until a key was pressed.
+            val input = LocalInputModeManager.current
+            if (tv) LaunchedEffect(Unit) { input.requestInputMode(InputMode.Keyboard) }
             FocusOnce(if (added && tv) here else main, true)
         }
     }
 }
+
+private val SIDEWAYS = listOf(FocusDirection.Left, FocusDirection.Right)
 
 /** At the right: a row, or a column on an upright phone. */
 @Composable
@@ -199,13 +215,13 @@ private fun SetupButtons(content: @Composable () -> Unit) {
     else FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(Tokens.s1, Alignment.End), Arrangement.spacedBy(Tokens.s1)) { content() }
 }
 
-/** B983: the page itself is the sample. The language first, as it changes the words of all that follows. */
+/** B983: the page itself is the sample. [last] gets the last row. The language first, as it changes the words of all that follows. */
 @Composable
-private fun LookPage() {
+private fun LookPage(last: FocusRequester) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) LanguageRow()
     SettingRow(stringResource(R.string.theme), stringResource(R.string.theme_help)) { ThemeChoices() }
-    TextSizeRow()
-    if (isTv()) OpeningRow()
+    if (isTv()) TextSizeRow()
+    Box(Modifier.focusRequester(last).focusGroup()) { if (isTv()) OpeningRow() else TextSizeRow() }
 }
 
 /** The phone's page on a TV, and whether Android lets the phone reach it; null while it is asked. */
@@ -284,7 +300,7 @@ private fun MorePage() {
         for ((name, section) in listOfNotNull(
             R.string.setup_more_languages to R.string.playback, R.string.setup_more_quality to R.string.playback, R.string.setup_more_sound to R.string.playback,
             (R.string.setup_more_screen to R.string.playback).takeIf { tv }, R.string.setup_more_subtitles to R.string.subtitles,
-            R.string.setup_more_storage to R.string.storage, R.string.setup_more_update to R.string.settings_about,
+            R.string.setup_more_storage to R.string.storage, (R.string.setup_more_update to R.string.settings_about).takeIf { AppUpdates.enabled },
             (R.string.setup_more_phone to R.string.remote_configure).takeIf { tv },
         )) if (under) Column {
             Text(stringResource(name), style = MaterialTheme.typography.titleMedium)
