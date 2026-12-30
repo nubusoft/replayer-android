@@ -107,7 +107,7 @@ again yourself.
 - On a TV, every setting can be changed from your phone.
 - The size of the text, the sound that plays as the app opens on a TV (or none), and whether the interface is a TV's or a touch one.
 - A Check button for every service, so a wrong key shows when you enter it and not when a film fails.
-- Nine themes, from OLED black to light or a green terminal. Some also move the menu or change the size of the posters. Export one, change it on
+- Ten themes, from OLED black to light or a green terminal. Some also move the menu or change the size of the posters. Export one, change it on
   a computer and import it back: they are standard [design token files](docs/themes.md).
 - Spanish and English, with a per-app language setting on Android 13 or later.
 

@@ -117,6 +117,15 @@ val Graphite = AppTheme("graphite", R.string.theme_graphite, GraphitePalette)
 /** Every theme, in the order Settings shows them. */
 val Themes = listOf(
     Graphite,
+    // Graphite in greys, and not so dark.
+    AppTheme(
+        "smoke", R.string.theme_smoke, glow = 0.08f,
+        palette = Palette(
+            background = Color(0xFF161617), surface = Color(0xFF202022), surfaceHigh = Color(0xFF2B2B2E), panel = Color(0xFF232325), outline = Color(0xFF3C3C40),
+            accentFill = Color(0xFF858C9A), onAccent = Color(0xFF101012), accentText = Color(0xFFCDD2DB), text = Color(0xFFF4F4F5), danger = Color(0xFFFF6B6B),
+            focus = Color.White, onFocus = Color.Black, success = Color(0xFF8FD694),
+        ),
+    ),
     // Pixels off on an OLED screen.
     AppTheme(
         "oled", R.string.theme_oled, glow = 0f,

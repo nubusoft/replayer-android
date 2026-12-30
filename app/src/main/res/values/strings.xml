@@ -142,6 +142,7 @@
     <string name="theme">Theme</string>
     <string name="theme_help">The app\'s colours, shapes and arrangement. It changes at once.</string>
     <string name="theme_graphite">Graphite</string>
+    <string name="theme_smoke">Smoke</string>
     <string name="theme_oled">OLED black</string>
     <string name="theme_midnight">Midnight</string>
     <string name="theme_forest">Forest</string>

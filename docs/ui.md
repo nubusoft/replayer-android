@@ -20,7 +20,7 @@ Three levels, each made only of the one above. **A colour, size, corner or durat
   `videoScrim`…), which has to read on any film.
 - **Texts** shared with Replayer for LG are the standard's (`../replayer-standard/texts/`), word for word: `SharedTextsTest` compares both
   `strings.xml` with it where that folder is there. No app has a text of its own: a new one goes into the standard first.
-- **Themes** too (`../replayer-standard/themes/`): `SharedThemesTest` compares every token of the nine with `Themes`. The version followed is in
+- **Themes** too (`../replayer-standard/themes/`): `SharedThemesTest` compares every token of the ten with `Themes`. The version followed is in
   `STANDARD`, and what Android doesn't allow or no device has proven in `docs/differences.md`.
 - **A new theme** is one entry in `Themes` (its `id` is saved, so it never changes), its name in both `strings.xml`. `ThemesTest` refuses one that can't be read, and any screen that writes a colour, corner or size of its own.
 - **Themes as files** (export, import, remove): `docs/themes.md`. An imported one is an `AppTheme` with a `name` instead of a `label`.
