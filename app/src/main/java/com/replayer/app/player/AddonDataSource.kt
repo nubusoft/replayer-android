@@ -35,6 +35,11 @@ class AddonLink(val headers: Map<String, String> = emptyMap(), val size: Long? =
 
     internal fun opened(length: Long) { isAnother = !isFile(length) }
 
+    /** Told once where it led after its redirects, if what is there is the file (standard F143): an address that opens it for whoever has it. */
+    @Volatile var onLed: ((String) -> Unit)? = null
+
+    internal fun led(to: String) { if (!isAnother) onLed?.also { onLed = null }?.invoke(to) }
+
     /** Why it can't be read, when another link would be no better. */
     @Volatile var failure: ResolveException? = null
 
@@ -55,6 +60,8 @@ internal class AddonDataSource(
     private var input: InputStream? = null
     private var left = C.LENGTH_UNSET.toLong()
     private var started = false
+    /** Where the redirects ended, if there were any. */
+    private var led: String? = null
 
     override fun open(dataSpec: DataSpec): Long {
         spec = dataSpec
@@ -75,6 +82,7 @@ internal class AddonDataSource(
         val sent = c.getHeaderField("Content-Length")?.toLongOrNull()?.takeIf { it >= 0 }?.let { if (status == 200) it - from else it }
         (if (status == 200) sent?.plus(from) else c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
             ?: sent?.plus(from)?.takeIf { dataSpec.length == C.LENGTH_UNSET.toLong() })?.let(link::opened)
+        led?.let(link::led)
         left = if (dataSpec.length != C.LENGTH_UNSET.toLong()) dataSpec.length else sent ?: C.LENGTH_UNSET.toLong()
         started = true
         transferStarted(dataSpec)
@@ -101,7 +109,10 @@ internal class AddonDataSource(
             if (spec.position > 0 || spec.length != C.LENGTH_UNSET.toLong())
                 c.setRequestProperty("Range", "bytes=${spec.position}-" + if (spec.length != C.LENGTH_UNSET.toLong()) "${spec.position + spec.length - 1}" else "")
             val location = if (c.responseCode in REDIRECTS) c.getHeaderField("Location") else null
-            if (location == null) return c
+            if (location == null) {
+                led = url.takeIf { it !== first }?.toString()
+                return c
+            }
             c.disconnect()
             url = https(location, url)
             if (!url.host.equals(first.host, ignoreCase = true) || portOf(url) != portOf(first)) headers = emptyMap()

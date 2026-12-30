@@ -12,6 +12,7 @@ import com.replayer.app.nebula.ResolvedLink
 import com.replayer.app.nebula.ResolveException
 import com.replayer.app.nebula.ResolverConfig
 import com.replayer.app.net.HttpResult
+import com.replayer.app.player.AddonLink
 import com.replayer.app.player.linkOpens
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -94,6 +95,53 @@ class KeptLinksTest {
         assertEquals("https://cdn.test/2", play().url)
         Playback.forget(film)
         assertEquals("https://cdn.test/4", play().url)
+    }
+
+    /** B809, F143, F168: an addon's, by where it led, then as it was given, then asked for again. */
+    @Test fun `where an addon's link led is tried first, without its headers, and then the link`() {
+        val uri = "addon:00000000-0000-0000-0000-000000000001/abc"
+        val own = "https://addon.test/play?k3y"
+        val there = "https://cdn.test/f1lm"
+        val tried = mutableListOf<Pair<String, Set<String>>>()
+        val another = mutableSetOf<String>()
+        Playback.linkWorks = { tried += it.url to it.addon!!.headers.keys; it.addon!!.opened(if (it.url in another) 5 else 1000); it.url !in dead }
+        fun give(vararg led: String) {
+            Playback.links!!.put(uri, ResolvedLink(own, "Film.mkv", addon = AddonLink(mapOf("X-Key" to "s3cret"), 1000)), Playback.links!!.round)
+            led.forEach { Playback.links!!.led(uri, own, it) }
+            appStarts()
+            tried.clear()
+        }
+        give("https://addon.test/other", "http://cdn.test/plain")
+        assertEquals("only another host, over https", own, play(uri).url)
+        give(there)
+        assertFalse(disk.all.values.any { "cdn" in "$it" || "f1lm" in "$it" })
+        val first = play(uri)
+        assertEquals(listOf(there, "Film.mkv", emptyMap<String, String>(), 1000L, true), listOf(first.url, first.filename, first.addon!!.headers, first.addon!!.size, first.kept))
+        // It dies while it plays, or at once: the link itself is next, and it leads somewhere else by now.
+        Playback.forget(uri)
+        val second = play(uri)
+        assertEquals(own to setOf("X-Key"), second.url to second.addon!!.headers.keys)
+        second.addon!!.led("https://cdn.test/2")
+        second.addon!!.led("https://cdn.test/3")
+        appStarts()
+        assertEquals("told once for each opening", "https://cdn.test/2", play(uri).url)
+        give(there)
+        dead += there
+        assertEquals(own, play(uri).url)
+        assertEquals(listOf(there, own), tried.map { it.first })
+        appStarts()
+        assertEquals("the dead one is forgotten", own, play(uri).url)
+        dead.clear()
+        give(there)
+        another += there
+        assertEquals("nor is a notice the file", own, play(uri).url)
+        another += own
+        appStarts()
+        assertThrows("both were: its addon is asked, and there is none here", ResolveException::class.java) { play(uri) }
+        assertNull(Playback.links!!.get(uri))
+        give(there)
+        now += 7 * 24 * 60 * 60_000L
+        assertNull(Playback.links!!.led(uri))
     }
 
     @Test fun `what a provider or a service gave goes with it, or with its key`() {

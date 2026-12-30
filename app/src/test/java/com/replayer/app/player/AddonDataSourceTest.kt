@@ -82,6 +82,22 @@ class AddonDataSourceTest {
         assertEquals("without ranges", listOf(false, true), listOf(1000L, 5000L).map { another(it, 300, false) })
     }
 
+    /** F143 */
+    @Test fun `where it led is told, once, and only if the file is there`() {
+        val led = ArrayList<String>()
+        fun open(url: String, size: Long? = 1000) = AddonLink(size = size).apply { onLed = { led += it } }.let { link ->
+            repeat(2) { AddonDataSource(link, "Replayer", 1, 1, ::Fake).run { open(DataSpec(Uri.parse(url))); close() } }
+        }
+        open("https://a.test/1")
+        assertEquals(0, led.size)
+        redirects["https://a.test/1"] = "https://b.test/2"
+        redirects["https://b.test/2"] = "https://c.test/3"
+        open("https://a.test/1", 5000)
+        assertEquals("a notice", 0, led.size)
+        open("https://a.test/1")
+        assertEquals(listOf("https://c.test/3"), led)
+    }
+
     @Test fun `they go to no other host or port, not even back`() {
         redirects["https://a.test/1"] = "/2"
         redirects["https://a.test/2"] = "https://A.test:443/3"

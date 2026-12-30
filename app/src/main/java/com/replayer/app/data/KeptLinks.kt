@@ -32,6 +32,29 @@ class KeptLinks(private val prefs: SharedPreferences, private val secrets: () ->
         return ResolvedLink(link.getString("url"), link.optString("filename").ifEmpty { null }, kept.service.ifEmpty { null }, keptAs = uri, kept = true, addon = headers?.let { AddonLink(it, link.optLong("size").takeIf { size -> size > 0 }) }) to kept.at
     }
 
+    /** Where the link of an addon's file led the last time (standard F143, B809), to be asked with none of the addon's headers (F165). */
+    @Synchronized fun led(uri: String): ResolvedLink? {
+        val kept = prefs.getString(hashOf(uri), null)?.let(::entry)?.takeIf { it.good() } ?: return null
+        val link = runCatching { JSONObject(secrets().decrypt(kept.sealed)) }.getOrNull() ?: return null
+        val url = link.optString("led").ifEmpty { null }?.takeIf { now() - link.optLong("ledAt") in 0 until LASTS_MS && expiryOf(it).let { until -> until == null || now() < until } } ?: return null
+        return ResolvedLink(url, link.optString("filename").ifEmpty { null }, keptAs = uri, kept = true, addon = AddonLink(size = link.optLong("size").takeIf { it > 0 }))
+    }
+
+    /** The link of the file at [uri], which is still [from], led [to] an address on another host; null: that one is dead. */
+    @Synchronized fun led(uri: String, from: String?, to: String?) {
+        val key = hashOf(uri)
+        val text = prefs.getString(key, null) ?: return
+        val kept = entry(text) ?: return
+        val link = runCatching { JSONObject(secrets().decrypt(kept.sealed)) }.getOrNull() ?: return
+        if (to != null) {
+            fun host(url: String) = runCatching { URI(url) }.getOrNull()?.takeIf { it.scheme.equals("https", ignoreCase = true) }?.host?.lowercase()
+            if (link.optString("url") != from || host(to).let { it == null || it == host(from) }) return
+            link.put("led", to).put("ledAt", now())
+        } else if (link.remove("led") == null) return
+        val sealed = runCatching { secrets().encrypt(link.toString()) }.getOrNull() ?: return
+        prefs.edit { putString(key, text.substringBeforeLast('|') + "|" + sealed) }
+    }
+
     /** [round]: what it was when [link] was asked for. */
     @Synchronized fun put(uri: String, link: ResolvedLink, round: Int) {
         if (round != this.round) return

@@ -106,31 +106,42 @@ object Playback {
     internal var linkWorks: (link: ResolvedLink) -> Boolean = ::linkOpens
     /** When a file's link was last given or seen to work, on the device's own clock. */
     private val lastWorked = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** The files whose address last given is where an addon's link led ([KeptLinks.led]). */
+    private val led: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /**
      * [resolve], or the link given for an earlier play, by [Preparer] or for a preview while it works (B809). One that hasn't been used for
-     * [LINK_TTL_MS] is opened first: if it is dead, another is asked for. Asked for twice at once, the second one waits for the first one's.
+     * [LINK_TTL_MS] is opened first: if it is dead, another is asked for. Of an addon's, where its link led goes before the link itself. Asked for twice at once, the second one waits for the first one's.
      */
     fun resolveCached(uri: String): ResolvedLink = locks.withKey(uri) {
         val clock = android.os.SystemClock.elapsedRealtime()
         val kept = if (isOff(uri)) null else links?.get(uri)?.first
-        if (kept != null) {
-            if (lastWorked[uri]?.let { clock - it < LINK_TTL_MS } == true) return@withKey kept
-            if (linkWorks(kept)) return@withKey kept.also { lastWorked[uri] = clock }
+        fun ResolvedLink.noting(own: ResolvedLink) = also { it.addon?.onLed = { to -> links?.led(uri, own.url, to) } }
+        for (link in if (kept == null) emptyList() else listOfNotNull(if (Addons.isOne(uri)) links?.led(uri) else null, kept)) {
+            if (link === kept) led -= uri else led += uri
+            link.noting(kept!!)
+            if (lastWorked[uri]?.let { clock - it < LINK_TTL_MS } == true) return@withKey link
+            // Opening something else than the file, it is no better than dead (standard F168).
+            if (linkWorks(link) && link.addon?.isAnother != true) return@withKey link.also { lastWorked[uri] = clock }
             forget(uri)
         }
         val round = links?.round ?: 0
         val link = resolve(uri).copy(keptAs = uri)
         // A loose link that no service changed is no more than its own address.
         if (link.url != uri) links?.put(uri, link, round)
+        led -= uri
         lastWorked[uri] = clock
-        link
+        link.noting(link)
     }
 
-    /** An expired or refused link: the next [resolveCached] asks again. */
+    /** An expired or refused link: the next [resolveCached] asks again, or tries the addon's own if this was where it had led. */
     fun forget(uri: String) {
-        links?.forget(uri)
         lastWorked.remove(uri)
+        if (led.remove(uri)) {
+            links?.led(uri, null, null)
+            return
+        }
+        links?.forget(uri)
         Addons.shared?.forget(uri)
     }
 

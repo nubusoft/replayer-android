@@ -551,7 +551,8 @@ private fun EnginePlayer(
     var decoderRemade by remember { mutableStateOf(false) }
     var everReady by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
-    var keptReplaced by remember { mutableStateOf(false) }
+    /** An addon's has two: where its link led, and the link itself. */
+    var keptReplaced by remember { mutableIntStateOf(0) }
     var startedClean by remember { mutableStateOf(false) }
     var current by remember { mutableStateOf(first) }
     // What plays goes on: it was waiting for this one (B648).
@@ -699,9 +700,9 @@ private fun EnginePlayer(
                 // Links expire: ask for a fresh one and carry on from the same place, silently, at most twice.
                 // A kept one that gives no picture doesn't count (B809).
                 val kept = (runCatching { current.late?.takeIf { it.isDone }?.get() }.getOrNull() ?: current).kept
-                val replaces = linkFailure && !everReady && !keptReplaced && kept
+                val replaces = linkFailure && !everReady && keptReplaced < 2 && kept
                 if (clean || linkFailure && (replaces || recoveries < MAX_RECOVERIES)) {
-                    if (clean) startedClean = true else if (replaces) keptReplaced = true else recoveries++
+                    if (clean) startedClean = true else if (replaces) keptReplaced++ else recoveries++
                     val at = player.currentPosition
                     scope.launch {
                         // One just given is right, and what was on disk wrong; an old one may be what changed.
