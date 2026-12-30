@@ -110,6 +110,9 @@ class AddonTitles(
         wanted.mapNotNull(cards::get)
     }
 
+    /** Whether any of the lists of [type] may have more. */
+    fun goesOn(type: MediaType): Boolean = on().any { a -> listsOf(a, type).any { it.goesOn } }
+
     /**
      * Asks the addons for as much of their lists of [type] as decides the first [count] titles of each. [again]: from the beginning, those
      * that aren't good any longer (F171).

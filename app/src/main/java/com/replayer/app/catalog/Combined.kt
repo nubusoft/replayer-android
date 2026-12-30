@@ -394,14 +394,12 @@ class CatalogRepository internal constructor(
             askLists(f.type, offset + limit, again = offset == 0)
             return titles.lists(f.type, offset + limit).map { it.map(::joined) }
         }
-        var before = -1
-        for (round in 0 until FILTER_ROUNDS) {
-            if (!f.uhdOnly && !f.hdrOnly && among == null) askLists(f.type, offset + limit * (round + 1), again = offset == 0 && round == 0)
-            val all = titles.lists(f.type, Int.MAX_VALUE)
-            val passing = all.map { f.passes(it) }
-            val size = all.sumOf { it.size }
-            if (size == before || round == FILTER_ROUNDS - 1 || passing.all { it.size >= offset + limit }) return passing
-            before = size
+        val asks = !f.uhdOnly && !f.hdrOnly && among == null
+        for (round in 1..FILTER_ROUNDS) {
+            if (asks) askLists(f.type, offset + limit * round, again = offset == 0 && round == 1)
+            val passing = titles.lists(f.type, Int.MAX_VALUE).map { f.passes(it) }
+            // A round may bring nothing new, since a list gives its pages in its own size: only the end of all of them ends it sooner.
+            if (!asks || round == FILTER_ROUNDS || !titles.goesOn(f.type) || passing.all { it.size >= offset + limit }) return passing
         }
         return emptyList()
     }

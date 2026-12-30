@@ -75,6 +75,20 @@ class AddonCatalogTest {
         assertEquals(listOf("A rabbit.", false, 2008), listOf(detail.overview, detail.filesFailed, detail.card.year))
     }
 
+    /** B264 */
+    @Test fun `a grid of some years goes on past the pages that have none of them`() = repo().use { r ->
+        fun page(from: Int, year: Int) = metas(*Array(100) { film(from + it).replace("2008", "$year") })
+        fake.pages["catalog/movie/paged.json"] = page(1000, 2008)
+        fake.pages["catalog/movie/paged/skip=100.json"] = page(1100, 2008)
+        fake.pages["catalog/movie/paged/skip=200.json"] = page(1200, 1999)
+        assertEquals((1200L..1229L).toList(), r.browse(BrowseFilter(MediaType.MOVIE, maxYear = 2000), 0, 30).map { it.tmdbId })
+        // Ten rounds are the most, and nobody is asked once every list has ended.
+        fake.asked.clear()
+        for (i in 3..40) fake.pages["catalog/movie/paged/skip=${i}00.json"] = page(1000 + i * 100, 2008)
+        assertEquals(emptyList<Long>(), r.browse(BrowseFilter(MediaType.MOVIE, maxYear = 1950), 0, 30).map { it.tmdbId })
+        assertTrue("${fake.asked}", fake.asked.size < 10)
+    }
+
     /** B953 */
     @Test fun `a title that another provider has is one title, with the files of both`() = repo(nebula = true).use { r ->
         r.refreshRow(RowKind.POPULAR, MediaType.MOVIE)
