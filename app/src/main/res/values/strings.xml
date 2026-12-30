@@ -667,7 +667,7 @@
     <string name="import_why_damaged">What was downloaded doesn\'t match what the release says. Try again later.</string>
     <string name="import_why_not_trvl">What was downloaded isn\'t a newer version of trvl.</string>
     <string name="import_why_declined">trvl\'s update wasn\'t accepted, or Android doesn\'t allow it.</string>
-    <string name="install_permission_hint">Android will ask you to let Replayer install apps. Then press Back to come back here.</string>
+    <string name="install_permission_hint">Android will ask you to let Replayer install apps. The installation then goes on by itself; if it doesn\'t, press Back to come back here.</string>
     <string name="seasons_count_one">1 season</string>
     <string name="seasons_count">%1$d seasons</string>
     <string name="minutes_left_one">1 min left</string>
