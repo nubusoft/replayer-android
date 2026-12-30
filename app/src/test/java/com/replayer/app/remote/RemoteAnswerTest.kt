@@ -323,8 +323,8 @@ class RemoteAnswerTest {
             val doc = ask()
             assertFalse("k3y" in doc.toString() || "0ther" in doc.toString())
             val said = doc.getJSONArray("addons").getJSONObject(1)
-            assertEquals(listOf(first.id, "stremio", "Good test addon", "Titles and files.", "addon.test", "data:image/png;base64,aa", """["titles","files"]""", """["files"]""", "false", "false"),
-                listOf("id", "kind", "name", "description", "host", "logo", "gives", "off", "enabled", "needsTmdb").map { said.get(it).toString().replace("\\/", "/") })
+            assertEquals(listOf(first.id, "stremio", "Good test addon", "Titles and files.", "addon.test", "data:image/png;base64,aa", """["titles","files"]""", """["files"]""", "false", "false", "false"),
+                listOf("id", "kind", "name", "description", "host", "logo", "gives", "off", "enabled", "needsTmdb", "refused").map { said.get(it).toString().replace("\\/", "/") })
             // Set up again: another address, the same addon.
             fake.pages["new/manifest.json"] = FakeAddon.MANIFEST
             assertEquals(200 to "", send("""{"addons": [{"id": "${first.id}", "address": "${fake.address}/new/manifest.json"}]}"""))

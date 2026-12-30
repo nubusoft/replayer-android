@@ -626,9 +626,11 @@ internal class ServiceCheckState(private val name: String, private val scope: ko
     /** What was asked about has changed: the answer, given or on its way, no longer holds. */
     fun clear() { job?.cancel(); job = null; result = null }
 
+    /** [refused]: with nothing asked here, what is asked about refused the key in an ordinary request (B449). */
     @Composable
-    fun Line() {
+    fun Line(refused: Boolean = false) {
         val r = result
+        if (refused && job == null && r != ServiceCheck.REFUSED) Text(stringResource(R.string.service_refused, name), color = MaterialTheme.colorScheme.error)
         val text = when {
             job != null -> R.string.service_checking
             r == null -> return

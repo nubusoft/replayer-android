@@ -495,7 +495,7 @@ class RemoteConfigServer private constructor(
         val sub = prefs.subtitleStyle
         return JSONObject()
             .put("origin", JSONObject().put("url", secrets.originUrl).put("enabled", secrets.originEnabled)
-                .put("hasKey", secrets.hasOriginKey()).put("nebula", secrets.nebulaEnabled))
+                .put("hasKey", secrets.hasOriginKey()).put("nebula", secrets.nebulaEnabled).put("refused", secrets.origin()?.refused == true))
             .put("addons", JSONArray(secrets.addons.map(::addonDocument)))
             .put("usenetLimit", secrets.usenetLimit)
             .put("usenet", JSONArray(secrets.usenetAccounts.map { it.toJson() }))
@@ -562,6 +562,7 @@ class RemoteConfigServer private constructor(
         .put("host", a.host).putOpt("logo", a.logo?.let { "data:image/png;base64,$it" })
         .put("gives", JSONArray(Part.entries.filter(a::gives).map { it.id })).put("off", JSONArray(a.off.map { it.id })).put("enabled", a.enabled)
         .put("needsTmdb", a.on(Part.TITLES) && Addons.shared?.titles?.needsKey(a) == true)
+        .put("refused", a.enabled && com.replayer.app.data.Refusals.has(a.address))
 
     /** One of the list that the page sends: an addon that is there ([old]) or a new one, with the address typed for it if there is one. */
     private class SentAddon(val old: Addon?, val address: String?, val enabled: Boolean, val off: Set<Part>)

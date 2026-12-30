@@ -415,6 +415,32 @@ class NetworkSettingsTest {
         }
     }
 
+    /** B449 */
+    @Test fun `what refused the key in an ordinary request says so on its row, until it is switched off`() {
+        val secrets = Playback.secrets
+        secrets.setCatalogs("https://no.test", "k", true, false)
+        val fake = com.replayer.app.addon.FakeAddon("https://no-addon.test/k3y")
+        secrets.setAddons(listOf(com.replayer.app.addon.FakeAddon.addon(address = fake.address)))
+        val cache = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        val addons = com.replayer.app.addon.Addons({ secrets }, fake.client(), { on ->
+            com.replayer.app.addon.AddonTitles(File(cache, "settings-refused.sqlite"), fake.client(), on)
+        }, { null })
+        try {
+            val catalog = com.replayer.app.data.CatalogStore(File(cache, "settings-refused"), "test", scope)
+            val add = mutableStateOf(false)
+            show { AddonsSection(catalog, add, addons) { ServiceCheck.OK } }
+            fun said(name: String) = rule.onAllNodesWithText("$name refuses this key or login. Enter it again.").fetchSemanticsNodes().size
+            assertEquals(0 to 0, said("Origin") to said("Good test addon"))
+            fake.status = 401
+            runCatching { fake.client().meta(addons.all.single(), MediaType.MOVIE, "tmdb:1") }
+            runCatching { com.replayer.app.origin.Origin("https://no.test", "k", { _, _ -> com.replayer.app.net.HttpResult(403, ByteArray(0)) }).page("popular", MediaType.MOVIE, 0, 1) }
+            waitFor("Origin refuses this key or login. Enter it again.")
+            waitFor("Good test addon refuses this key or login. Enter it again.")
+            for (row in 0..1) { rule.onAllNodesWithText("Enabled")[row].performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
+            assertEquals(0 to 0, said("Origin") to said("Good test addon"))
+        } finally { addons.titles.close() }
+    }
+
     /** B408, B485d */
     @Test fun `under the catalog's row, when it was last updated`() {
         prefs.catalogBoot = com.replayer.app.nebula.Boot("0123456789abcdef", listOf("https://127.0.0.1:1/"), listOf("https://127.0.0.1:1/k"), "")

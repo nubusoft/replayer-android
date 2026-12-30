@@ -37,11 +37,12 @@ class Secrets(private val prefs: SharedPreferences) {
     /** Null when there is none, or it isn't text. */
     private fun text(name: String): String? = try { prefs.getString(name, null) } catch (_: ClassCastException) { null }
 
-    /** The providers' settings; each one stored wrong counts as its default (standard F42). An Origin whose key can't be read ([reads]) is none. */
-    private class Catalogs(stored: String?, reads: (String) -> Boolean) {
+    /** The providers' settings; each one stored wrong counts as its default (standard F42). An Origin whose key can't be read is none ([made]). */
+    private class Catalogs(stored: String?, made: (String) -> com.replayer.app.origin.Origin?) {
         private val json = runCatching { org.json.JSONObject(stored!!) }.getOrDefault(org.json.JSONObject())
         val nebula = json.opt("nebula") as? Boolean ?: true
-        val url by lazy { (json.opt("url") as? String)?.takeIf { validBase(it) && reads(it) }.orEmpty() }
+        val origin by lazy { (json.opt("url") as? String)?.let(made) }
+        val url get() = origin?.base.orEmpty()
         val enabled get() = url.isNotEmpty() && json.opt("enabled") == true
 
         /** With other values. One of Origin that can't be read stays as it was stored while nobody writes another. */
@@ -49,7 +50,7 @@ class Secrets(private val prefs: SharedPreferences) {
             .apply { if (url.isNotEmpty() || this@Catalogs.url.isNotEmpty() || !has("url")) put("url", url).put("enabled", enabled) }.toString()
     }
 
-    private val catalogSettings = mutableStateOf(Catalogs(text("catalogSettings"), ::readsOrigin))
+    private val catalogSettings = mutableStateOf(Catalogs(text("catalogSettings"), ::originAt))
     val nebulaEnabled get() = catalogSettings.value.nebula
     val originUrl get() = catalogSettings.value.url
     val originEnabled get() = catalogSettings.value.enabled
@@ -57,9 +58,8 @@ class Secrets(private val prefs: SharedPreferences) {
     internal fun origin(): com.replayer.app.origin.Origin? = if (originEnabled) savedOrigin() else null
 
     /** Also while it is off, to check it before it is switched on. */
-    internal fun savedOrigin(): com.replayer.app.origin.Origin? = originAt(originUrl)
+    internal fun savedOrigin(): com.replayer.app.origin.Origin? = catalogSettings.value.origin
     private fun originAt(url: String) = runCatching { com.replayer.app.origin.Origin(url, decrypt(text("originKey")!!)) }.getOrNull()
-    private fun readsOrigin(url: String) = originAt(url) != null
 
     /** Whether they can be saved: an Origin has its key with it, or is the one that is saved. */
     fun validCatalogs(url: String, key: String, enabled: Boolean): Boolean =
@@ -77,8 +77,10 @@ class Secrets(private val prefs: SharedPreferences) {
     @Synchronized fun setNebula(on: Boolean) = keep(catalogSettings.value.with(originUrl, originEnabled, on))
 
     private fun keep(settings: String, more: SharedPreferences.Editor.() -> Unit = {}) {
+        val before = savedOrigin()
         prefs.edit { more(); putString("catalogSettings", settings) }
-        catalogSettings.value = Catalogs(settings, ::readsOrigin)
+        catalogSettings.value = Catalogs(settings, ::originAt)
+        if (!originEnabled) before?.forgetRefusal()
     }
 
     private val limit = mutableStateOf(
@@ -132,6 +134,7 @@ class Secrets(private val prefs: SharedPreferences) {
         val before = addons
         prefs.edit { if (value.isEmpty()) remove("addons") else putString("addons", encrypt(JSONArray(value.map { it.toJson() }).toString())) }
         storedAddons.value = value.toList()
+        for (b in before) if (value.none { it.address == b.address && it.enabled }) Refusals.forget(b.address)
         for (b in before) if (value.none { it.id == b.id && it.address == b.address }) Playback.links?.forgetFrom("addon:" + b.id)
     }
 

@@ -3,6 +3,7 @@
 package com.replayer.app.addon
 
 import com.replayer.app.catalog.MediaType
+import com.replayer.app.data.Refusals
 import com.replayer.app.nebula.ResolveError
 import com.replayer.app.nebula.ResolveException
 import com.replayer.app.net.HttpResult
@@ -68,7 +69,7 @@ class AddonClient(
     private fun asked(address: String, url: String): HttpResult {
         val turn = turns.getOrPut(address) { Semaphore(AT_ONCE) }
         turn.acquire()
-        return try { get(url, mapOf("User-Agent" to userAgent)) } finally { turn.release() }
+        return try { get(url, mapOf("User-Agent" to userAgent)).also { Refusals.note(address, it.status) } } finally { turn.release() }
     }
 
     companion object {

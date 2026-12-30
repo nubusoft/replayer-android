@@ -4,6 +4,8 @@ package com.replayer.app.origin
 
 import com.replayer.app.catalog.*
 import com.replayer.app.data.KeptStore
+import com.replayer.app.data.Refusals
+import com.replayer.app.net.HttpResult
 import com.replayer.app.net.httpGet
 import com.replayer.app.net.httpRequest
 import com.replayer.app.usenet.*
@@ -24,15 +26,24 @@ internal fun validBase(value: String) = runCatching {
         !value.endsWith('/') && u.path.split('/').none { it == ".." || it == "." } && value.length <= 2048
 }.getOrDefault(false)
 
-internal open class Origin(val base: String, key: String) {
+internal open class Origin(
+    val base: String, key: String,
+    private val ask: (url: String, headers: Map<String, String>) -> HttpResult = { url, headers -> httpGet(url, 4L shl 20, headers, keyed = true) },
+) {
     init { require(validBase(base) && key.length in 1..512 && key.all { it in '!'..'~' }) }
     private val headers = mapOf("X-Api-Key" to key)
+    private val who = "$base\n$key"
+    /** It refused the key the last time it was asked for something (B449). Observable. */
+    val refused get() = Refusals.has(who)
+    fun forgetRefusal() = Refusals.forget(who)
+    private fun noted(status: Int) = status.also { Refusals.note(who, it) }
+
     /** The HTTP status of the smallest request that needs the key: 401 or 403 when it is refused. */
-    fun status(): Int = httpGet("$base/api/v1/public/catalog/popular?type=movie&limit=1&offset=0", 4L shl 20, headers, keyed = true).status
+    fun status(): Int = ask("$base/api/v1/public/catalog/popular?type=movie&limit=1&offset=0", headers).status.let(::noted)
 
     private fun get(path: String): ByteArray {
-        val response = httpGet(base + path, 4L shl 20, headers, keyed = true)
-        if (response.status != 200) throw IOException("Catalog request failed")
+        val response = ask(base + path, headers)
+        if (noted(response.status) != 200) throw IOException("Catalog request failed")
         return response.body
     }
 
@@ -75,7 +86,7 @@ internal open class Origin(val base: String, key: String) {
             val status = tmp.outputStream().buffered().use {
                 httpRequest("$base/api?t=get&id=$id", it, MAX_NZB_BYTES.toLong(), headers, keyed = true)
             }
-            if (status != 200) throw IOException("NZB unavailable")
+            if (noted(status) != 200) throw IOException("NZB unavailable")
             val videos = tmp.inputStream().buffered().use(::parseNzb)
             store.put(KeptStore.NZBS, "$base/$id", tmp.length()) { out -> tmp.inputStream().use { it.copyTo(out) } }
             return videos

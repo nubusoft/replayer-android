@@ -47,6 +47,7 @@ import com.replayer.app.addon.Part
 import com.replayer.app.addon.Refusal
 import com.replayer.app.data.CatalogStore
 import com.replayer.app.data.Playback
+import com.replayer.app.data.Refusals
 import com.replayer.app.data.ServiceCheck
 import com.replayer.app.data.ServiceChecks
 import com.replayer.app.data.dayText
@@ -181,7 +182,7 @@ internal fun AddonsSection(catalog: CatalogStore, addAddon: MutableState<Boolean
                 })
             }
         }
-        originCheck.Line()
+        originCheck.Line(refused = secrets.origin()?.refused == true)
         if (originUrl.isNotEmpty()) said(origin)
         if (addons != null) secrets.addons.let { all ->
             all.forEachIndexed { i, addon ->
@@ -264,7 +265,7 @@ private fun StremioRow(addon: Addon, addons: Addons, first: Boolean, last: Boole
     val hasKey = Playback.secrets.hasTmdbKey()
     val needsKey by produceState(false, addon, hasKey) { value = withContext(Dispatchers.IO) { addon.on(Part.TITLES) && addons.titles.needsKey(addon) } }
     if (needsKey) Text(stringResource(R.string.addon_needs_tmdb), color = Tokens.textSecondary)
-    check.Line()
+    check.Line(refused = addon.enabled && Refusals.has(addon.address))
 }
 
 /** What stands before an addon's name: its own [logo], or an icon. */
@@ -385,7 +386,7 @@ private fun AddAddonForm(catalog: CatalogStore, addons: Addons?, askOrigin: (Ori
     if (kind == AddonKind.STREMIO) {
         // To be read while it is typed, and never after.
         TextInput(url, { url = it; error = null }, stringResource(R.string.addon_address), inSight, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
-        Text(stringResource(R.string.addon_warning), color = Tokens.danger)
+        Text(stringResource(R.string.addon_warning), color = Tokens.textSecondary)
         if (!secrets.hasTmdbKey()) Text(stringResource(R.string.addon_tmdb_hint), color = Tokens.textSecondary)
     }
     val canAdd = !busy && when (kind) {

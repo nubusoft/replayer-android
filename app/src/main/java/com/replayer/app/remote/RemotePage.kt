@@ -300,6 +300,7 @@ object RemotePage {
           const remove = (name, id, onremove) => el('button', {id, className: 'secondary', onclick: () =>
             question(fill(${js(R.string.network_remove_title)}, name), el('p', {}, ${js(R.string.addon_remove_body)}), ${js(R.string.remove)}, onremove)}, ${js(R.string.remove)});
           const ownAddons = () => doc.addons.map(({id, enabled, off}) => ({id, enabled, off}));
+          const refused = (is, name) => is ? el('p', {className: 'error'}, fill(${js(R.string.service_refused)}, name)) : '';
           function addonRow(a, i) {
             const change = values => save({addons: ownAddons().map(x => x.id === a.id ? {...x, ...values} : x)});
             const move = by => { const list = ownAddons(); [list[i], list[i + by]] = [list[i + by], list[i]]; save({addons: list}); };
@@ -314,6 +315,7 @@ object RemotePage {
                 i > 0 ? arrow('↑', ${js(R.string.combo_move_up)}, -1) : '', i < doc.addons.length - 1 ? arrow('↓', ${js(R.string.combo_move_down)}, 1) : '',
                 checkButton({addon: a.id}),
               ] : []),
+              refused(a.refused, a.name),
               remove(a.name, 'remove-' + a.id, () => save({addons: ownAddons().filter(x => x.id !== a.id)})),
               a.needsTmdb ? el('p', {className: 'hint'}, ${js(R.string.addon_needs_tmdb)}) : '',
             ];
@@ -333,6 +335,7 @@ object RemotePage {
               el('label', {}, 'Origin · ' + rb.url.replace('https://', '')),
               check(${js(R.string.provider_enabled)}, rb.enabled, v => catalogs({enabled: v})),
               rb.enabled ? checkButton({service: 'ORIGIN'}) : '',
+              refused(rb.refused, 'Origin'),
               remove('Origin', 'remove-origin', () => catalogs({url: '', enabled: false})),
             ] : []),
             ...doc.addons.flatMap(addonRow),
@@ -364,7 +367,7 @@ object RemotePage {
               ...(addonForm ? [
                 (addonForm === 'nebula' ? doc.catalog.nebula : addonForm === 'origin' && rb.url) ? el('p', {className: 'hint'}, ${js(R.string.provider_add_help)}) : '',
                 el('label', {htmlFor: 'addonUrl'}, addonForm === 'stremio' ? ${js(R.string.addon_address)} : ${js(R.string.provider_url)}), url,
-                ...(addonForm === 'stremio' ? [el('p', {className: 'error'}, ${js(R.string.addon_warning)}), doc.tmdb.hasKey ? '' : el('p', {className: 'hint'}, ${js(R.string.addon_tmdb_hint)})] : []),
+                ...(addonForm === 'stremio' ? [el('p', {className: 'hint'}, ${js(R.string.addon_warning)}), doc.tmdb.hasKey ? '' : el('p', {className: 'hint'}, ${js(R.string.addon_tmdb_hint)})] : []),
                 ...(addonForm === 'origin' ? [el('label', {htmlFor: 'addonKey'}, ${js(R.string.provider_key)}), key] : []),
                 el('button', {id: 'add-provider', onclick: () => {
                   if (!url.value.trim()) return;
