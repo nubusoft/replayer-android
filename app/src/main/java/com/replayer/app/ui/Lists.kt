@@ -79,14 +79,7 @@ fun SearchScreen(repo: CatalogRepository, nav: Navigator, opened: Boolean = fals
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val firstFilter = remember { FocusRequester() }
     val filterRow = androidx.compose.foundation.lazy.rememberLazyListState()
-    val toFilters = {
-        if (!runCatching { firstFilter.requestFocus() }.getOrDefault(false)) scope.launch { // The row had scrolled past it.
-            filterRow.scrollToItem(0)
-            androidx.compose.runtime.withFrameNanos { }
-            runCatching { firstFilter.requestFocus() }
-        }
-        Unit
-    }
+    val toFilters = rememberToFilters(firstFilter, filterRow)
     // Same filters as Movies/Series (genre, year, 4K, HDR): shown once there's something to filter.
     var genre by rememberSaveable { mutableStateOf<String?>(null) }
     var yearIndex by rememberSaveable { mutableStateOf(0) }

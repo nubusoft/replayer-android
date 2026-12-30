@@ -874,8 +874,8 @@ class StatesTest {
         enter(14)
     }
 
-    /** B416 */
-    @Test fun `Up from a film's files goes to the filter that is chosen, or to the first`() {
+    /** B416: any number of them may be on. */
+    @Test fun `Up from a film's files goes to the first filter, whatever is on`() {
         val repo = fuller { db ->
             for ((i, told) in listOf("'1080p', '1080p', 0, 0, 'eng', 'DTS:X'", "'720p', '720p', 0, 0, 'eng', ''", "'1080p', '1080p', 1, 0, 'eng', 'DD+ Atmos'").withIndex())
                 db.exec("INSERT INTO rb_movie_links VALUES (${100 + i}, 1, '', 'nebula://10$i', '', 1, 'Fichero.$i.mkv', $told, '{}', '', '2026-12-01 10:00:00')")
@@ -888,14 +888,14 @@ class StatesTest {
         press(context.getString(R.string.files_n, 4))
         rule.waitUntil(5_000) { focusedText().contains("GB") }
         menuKey(KeyEvent.KEYCODE_DPAD_UP)
-        assertEquals("none is chosen", "4K", chip())
+        assertEquals("none is on", "4K", chip())
         menuKey(KeyEvent.KEYCODE_DPAD_RIGHT)
         menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals("1080p", chip())
         menuKey(KeyEvent.KEYCODE_DPAD_RIGHT)
         menuKey(KeyEvent.KEYCODE_DPAD_DOWN)
         menuKey(KeyEvent.KEYCODE_DPAD_UP)
-        assertEquals("the chosen one", "1080p", chip())
+        assertEquals("not the one that is on", "4K", chip())
     }
 
     /** B252, B13. */
@@ -1277,6 +1277,25 @@ class StatesTest {
         assertEquals(8, layout(rule.onNode(hasText("Una razón", substring = true)).fetchSemanticsNode()).lineCount)
         val style = layout(rule.onNode(hasText("El texto")).fetchSemanticsNode()).layoutInput.style
         assertEquals(Tokens.textSecondary, style.color)
+    }
+
+    /** B257, B416 */
+    @Test fun `Up from the first row of Movies goes to the first filter, whatever is on`() {
+        open { CatalogState.Ready(repo(90)) }
+        wait("Padre")
+        press(text(R.string.nav_movies))
+        wait("Avatar 1")
+        press("4K")
+        rule.waitUntil(5_000) {
+            rule.onAllNodes(hasText("4K") and hasClickAction())[0].performSemanticsAction(SemanticsActions.RequestFocus)
+            key(KeyEvent.KEYCODE_DPAD_DOWN)
+            focusedText().isNotEmpty() && !focused("4K")
+        }
+        settle()
+        repeat(3) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        settle()
+        assertEquals(text(R.string.sort_popular), focusedText())
     }
 
     /** B254 */

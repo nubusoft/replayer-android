@@ -276,9 +276,10 @@ physical keyboard takes over. What a field takes (`cleanText`, standard B19; Sea
 the phone page too): no control characters, 2048 characters at most, and only digits with `KeyboardType.Number`.
 A field is as wide as its card, and the arrows go by the distance between middles, so a form says where they go beside buttons or chips: Down from the
 last field to the first button that is on (`onEnter` on their group), and to a field between a button and chips from both (`ServerForm`).
-A row of chips (`Chips`, the sections of Settings, the seasons and a file list's filters) is entered from above or below on the chosen one, or on the first if none is (standard B416):
+A row of chips (`Chips`, the sections of Settings, the seasons) is entered from above or below on the chosen one, or on the first if none is (standard B416):
 `SelectChip` tells its `Choices` whether it is chosen. In a form the row is as wide as the fields (`Chips(Modifier.fillMaxWidth())`), or the arrows would skip it.
-The row isn't lazy, or the chosen chip might not be there to take the focus. A `SettingRow` is a focus group as wide as the page, so Up and Down stop at
+A row of filters, where any number may be on, is entered on its first: `Choices(filters = true)` for a file list's, `rememberToFilters` for the lazy
+ones over the grids and Search. A row of choices isn't lazy, or the chosen chip might not be there to take the focus. A `SettingRow` is a focus group as wide as the page, so Up and Down stop at
 every one in order. A page that scrolls over fixed buttons (the first setup) has its `focusGroup` before its `verticalScroll`: after it, the group is as tall as
 its content, reaches below the buttons, and Up from them finds nothing.
 

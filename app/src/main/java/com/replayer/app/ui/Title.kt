@@ -416,7 +416,7 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
             // Those chosen for another episode may not exist in this one.
             val chosen = filters.intersect(useful.toSet())
             if ((tv || card.type == MediaType.SERIES) && useful.isNotEmpty()) {
-                Choices { landing ->
+                Choices(filters = true) { landing ->
                     Row(Modifier.fillMaxWidth().padding(bottom = Tokens.s2).then(landing).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Tokens.s1)) {
                         useful.forEach { f -> SelectChip(filterLabel(f), f in chosen, { filters = SourceFilter.toggle(chosen, f) }, overArt = !tv) }
                     }

@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,7 +47,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
@@ -140,9 +143,12 @@ fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: 
     var lastChip by remember { mutableStateOf<String?>(null) }
     val chipRow = rememberLazyListState()
     val barChip = remember { FocusRequester() }
+    val firstChip = remember { FocusRequester() }
+    val toFilters = rememberToFilters(firstChip, chipRow)
     val target = lastChip?.takeIf { it in chips } ?: chips.first()
     // What the system focuses by itself as the tab comes back doesn't count.
     fun chip(id: String) = Modifier.onFocusChanged { if (it.isFocused && restore.restoreTo < 0) { lastChip = id; restore.rested = false } }.then(if (id == target) Modifier.focusRequester(barChip) else Modifier)
+        .then(if (id == chips.first()) Modifier.focusRequester(firstChip) else Modifier)
     val scope = rememberCoroutineScope()
     SideEffect {
         bar.enter = {
@@ -159,8 +165,10 @@ fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: 
     Box(Modifier.fillMaxSize()) {
         // The grid fills the screen and scrolls under the toolbar, which fades over it.
         val topInset = LocalStatusInset.current + Specs.Toolbar.rowHeight() + detailsTopRoom()
-        if (sagas && type == MediaType.MOVIE) CollectionsScreen(repo, nav, topInset = topInset, restore = restore)
-        else TitleGrid(pages.items, pages.done, grid, nav, Modifier.fillMaxSize(), onNearEnd = pages::loadMore, restore = restore, topInset = topInset, beside = true, repo = repo)
+        Box(Modifier.fillMaxSize().focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Up) toFilters() } }.focusGroup()) {
+            if (sagas && type == MediaType.MOVIE) CollectionsScreen(repo, nav, topInset = topInset, restore = restore)
+            else TitleGrid(pages.items, pages.done, grid, nav, Modifier.fillMaxSize(), onNearEnd = pages::loadMore, restore = restore, topInset = topInset, beside = true, repo = repo)
+        }
         LazyRow(
             Modifier.fillMaxWidth().fadeBar().padding(top = LocalStatusInset.current)
                 .onPreviewKeyEvent { e ->

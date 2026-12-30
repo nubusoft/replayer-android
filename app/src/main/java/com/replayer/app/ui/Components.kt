@@ -380,16 +380,30 @@ private val LocalChoices = androidx.compose.runtime.staticCompositionLocalOf<Mut
 /**
  * A row of [SelectChip]s, whose layout takes the modifier given to [content]: the arrows enter it from above or below on the
  * chosen one, or on the first if none is (standard B416). Without choices, buttons only, they go to the nearest.
+ * [filters]: any number may be on, so always on the first.
  */
 @Composable
-internal fun Choices(content: @Composable (Modifier) -> Unit) {
+internal fun Choices(filters: Boolean = false, content: @Composable (Modifier) -> Unit) {
     val choices = remember { linkedMapOf<FocusRequester, Boolean>() }
     val landing = Modifier.focusProperties {
         onEnter = {
-            if (requestedFocusDirection in UP_DOWN) (choices.entries.firstOrNull { it.value } ?: choices.entries.firstOrNull())?.key?.requestFocus()
+            if (requestedFocusDirection in UP_DOWN) (choices.entries.firstOrNull { it.value && !filters } ?: choices.entries.firstOrNull())?.key?.requestFocus()
         }
     }.focusGroup()
     androidx.compose.runtime.CompositionLocalProvider(LocalChoices provides choices) { content(landing) }
+}
+
+/** Goes to [first], the first filter of a lazy [row], also when the row has scrolled past it (standard B416). */
+@Composable
+internal fun rememberToFilters(first: FocusRequester, row: androidx.compose.foundation.lazy.LazyListState): () -> Unit {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    return {
+        if (!runCatching { first.requestFocus() }.getOrDefault(false)) scope.launch {
+            row.scrollToItem(0)
+            androidx.compose.runtime.withFrameNanos { }
+            runCatching { first.requestFocus() }
+        }
+    }
 }
 
 /** Makes this one of the choices of the [Choices] it is in, if any. */
