@@ -145,6 +145,18 @@ class AddonTitlesTest {
     }
 
     /** F175 */
+    @Test fun `details that aren't strictly JSON are no answer`() {
+        fake.pages["catalog/movie/popular.json"] = metas(film(1))
+        titles.ask(MediaType.MOVIE, 1, again = true)
+        for (bad in HostileAnswerTest.HIDDEN + "{'meta': ${film(1, "Another")}}") {
+            fake.pages["meta/movie/tmdb%3A1.json"] = bad
+            fake.asked.clear()
+            assertEquals("Film 1", titles.said(MediaType.MOVIE, 1, ask = true).single().name)
+            assertEquals(1, fake.asked.size)
+        }
+    }
+
+    /** F175: of films, and as many of series. */
     @Test fun `TMDB is asked about a thousand ids at a time, and the rest wait for the next`() {
         fun some(from: Int) = metas(*Array(500) { """{"id": "tt${from + it}", "type": "movie", "name": "Film ${from + it}"}""" })
         fake.pages["catalog/movie/popular.json"] = some(1000)
@@ -161,6 +173,9 @@ class AddonTitlesTest {
         assertEquals(1500, shown(2000).single().size)
         titles.ask(MediaType.MOVIE, 1300, again = true)
         assertEquals(1500, asked.get())
+        fake.pages["catalog/series/popular.json"] = some(5000).replace("\"movie\"", "\"series\"")
+        titles.ask(MediaType.SERIES, 500, again = true)
+        assertEquals("series have their own", 2000, asked.get())
     }
 
     /** F175 */

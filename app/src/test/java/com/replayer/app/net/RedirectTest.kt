@@ -123,6 +123,6 @@ class RedirectTest {
     @Test fun theHomeNetworkIsKnownByItsAddresses() {
         for (home in listOf("192.168.1.1", "10.0.0.1", "172.16.0.1", "172.31.255.255", "127.0.0.1", "127.9.9.9", "169.254.169.254", "0.0.0.0", "[::1]", "[::]", "[fe80::1]", "[fd12::1]", "[fc00::1]", "[::ffff:192.168.1.1]", "localhost"))
             assertTrue(home, isAtHome(home))
-        for (out in listOf("192.0.2.1", "172.32.0.1", "11.0.0.1", "8.8.8.8", "[2001:db8::1]", "[fe00::1]", "", "nowhere.invalid")) assertFalse(out, isAtHome(out))
+        for (out in listOf("192.0.2.1", "172.32.0.1", "11.0.0.1", "8.8.8.8", "100.64.0.1", "100.127.255.254", "[2001:db8::1]", "[fe00::1]", "", "nowhere.invalid")) assertFalse(out, isAtHome(out))
     }
 }
