@@ -331,11 +331,16 @@ class RemoteAnswerTest {
             assertEquals(listOf(first.id to "${fake.address}/new"), addons.all.map { it.id to it.address })
             assertEquals(false to setOf(Part.FILES), addons.all.single().let { it.enabled to it.off })
             fun checked() = JSONObject(answer("""{"check": {"addon": "${first.id}"}}""")).getJSONArray("checked").getJSONObject(0).let { it.getString("service") to it.getString("result") }
+            addons.save(addons.all.map { it.copy(enabled = true) })
             assertEquals("Good test addon" to "OK", checked())
             fake.pages["new/manifest.json"] = "{"
             assertEquals("Good test addon" to "REFUSED", checked())
             fake.pages["new/manifest.json"] = null
             assertEquals("Good test addon" to "UNKNOWN", checked())
+            addons.save(addons.all.map { it.copy(enabled = false) })
+            fake.asked.clear()
+            assertEquals("off, it is asked for nothing (F7)", 400 to "Invalid field: check.addon.enabled", send("""{"check": {"addon": "${first.id}"}}"""))
+            assertEquals(emptyList<String>(), fake.asked)
             assertEquals(400 to "Invalid field: check.addon", send("""{"check": {"addon": "x"}}"""))
             assertEquals(200 to "", send("""{"addons": []}"""))
             assertTrue(addons.all.isEmpty())

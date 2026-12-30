@@ -436,6 +436,7 @@ class RemoteConfigServer private constructor(
         val service = c.optString("service")
         if (c.has("addon")) {
             val addon = secrets.addons.firstOrNull { it.id == c.opt("addon") } ?: throw invalid("check.addon")
+            if (!addon.enabled) throw invalid("check.addon.enabled")
             val answer = ServiceChecks.addon(addon)
             // What it gives may be other now.
             if (secrets.addons.any { it.id == addon.id && it.manifest != addon.manifest }) app.catalog.reload()
