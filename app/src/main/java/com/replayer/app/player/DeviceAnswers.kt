@@ -154,7 +154,7 @@ internal class SoundOutput(
                 AudioCapabilities.getCapabilities(context, DeviceAnswers.FILM, null, emptyList()), direct(AudioFormat.ENCODING_DTS_HD, AudioFormat.CHANNEL_OUT_STEREO),
                 stereo, pcmChannels(context), stereo || takesTwo(context),
             )
-            Log.i("replayer.audio", "DTS untouched: ${output.dtsHd}, only stereo as PCM: ${output.stereoPcm}, two channels: ${output.twoChannels}, PCM channels: ${output.pcmChannels}, ${output.capabilities}")
+            Log.i("replayer.audio", "DTS untouched: ${output.dtsHd}, only stereo as PCM: ${output.stereoPcm}, two channels: ${output.twoChannels}, PCM channels: ${output.pcmChannels}, ${output.capabilities}, HDMI takes: ${hdmiFormats(context)}")
             // The answers that would otherwise wait for the first film: how many channels of JOC, as every film has it.
             output.untouched(Format.Builder().setSampleMimeType(MimeTypes.AUDIO_E_AC3_JOC).setChannelCount(6).setSampleRate(48_000).build())
             return output

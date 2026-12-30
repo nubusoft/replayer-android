@@ -44,6 +44,7 @@
     <string name="credits_creator">Creación: %1$s</string>
     <string name="credits_cast">Reparto: %1$s</string>
     <string name="search_more_tmdb">Más en TMDB</string>
+    <string name="sound_passthrough_off">La salida de sonido digital de la TV no está en Pass Through: el sonido se convierte. Cámbialo en los ajustes de sonido de la TV para oírlo tal cual.</string>
     <string name="season_other">Otros</string>
     <string name="season_whole">Temporada %1$d completa</string>
 

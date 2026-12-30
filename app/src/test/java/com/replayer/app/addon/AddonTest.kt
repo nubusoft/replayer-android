@@ -88,7 +88,7 @@ class AddonTest {
     }
 
     /** F115, F166, F167 */
-    @Test fun `a list's titles are those with an id that can be known, and only TMDB's pictures`() {
+    @Test fun `a list's titles are those with an id, and only TMDB's pictures`() {
         val page = pageOf(FakeAddon.metas(
             FakeAddon.film(10378, "Big Buck Bunny", """, "poster": "https://image.tmdb.org/t/p/w600_and_h900_bestv2/i9jJ.jpg", "imdbRating": "6.5", "runtime": "10 min""""),
             FakeAddon.film(133701, "Tears of Steel", """, "poster": "https://addon.test/logo.png", "imdbRating": "11""""),
@@ -97,9 +97,9 @@ class AddonTest {
             """{"id": "tmdb:1396", "type": "series", "name": "Another type"}""",
         ).toByteArray(), MediaType.MOVIE)!!
         assertEquals(8, page.received)
-        assertEquals(listOf("/i9jJ.jpg", null, null), page.titles.map { it.poster })
-        assertEquals(listOf(TitleId(10378, null), TitleId(133701, null), TitleId(10331, "tt0063350")), page.titles.map { it.id })
-        assertEquals(listOf(6.5, null, null), page.titles.map { it.rating })
+        assertEquals(listOf("/i9jJ.jpg", null, null, null, null), page.titles.map { it.poster })
+        assertEquals(listOf(TitleId(10378, null), TitleId(133701, null), TitleId(10331, "tt0063350"), TitleId(null, null), TitleId(null, null)), page.titles.map { it.id })
+        assertEquals(listOf(6.5, null, null, null, null), page.titles.map { it.rating })
         assertEquals(listOf(2008, 10), page.titles[0].let { listOf(it.year, it.minutes) })
         for (t in page.titles) assertEquals(t, titleOf(JSONObject(t.toJson().toString()), MediaType.MOVIE))
         assertNull(pageOf("""{"metas": [{"id": "tmdb:1", "na""".toByteArray(), MediaType.MOVIE))

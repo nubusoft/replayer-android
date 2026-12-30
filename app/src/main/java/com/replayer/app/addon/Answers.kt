@@ -54,19 +54,21 @@ internal fun String.shown(most: Int): String {
 
 private fun JSONObject.whole(name: String, among: IntRange) = (opt(name) as? Number)?.toDouble()?.takeIf { it % 1 == 0.0 && it >= among.first && it <= among.last }?.toInt()
 
-/** How a title is known: by TMDB's id, by IMDb's, or by both (F166). */
-internal data class TitleId(val tmdb: Long?, val imdb: String?)
+/** How a title is known: by TMDB's id, by IMDb's, or by both; by neither, if its id is the addon's own (F166). */
+internal data class TitleId(val tmdb: Long?, val imdb: String?) {
+    val isOwn get() = tmdb == null && imdb == null
+}
 
 private val IMDB = Regex("tt\\d{1,10}")
 internal fun isImdb(id: String) = IMDB.matches(id)
 private val TMDB = Regex("tmdb:(\\d{1,10})")
 
-/** Null: an id of the addon's own. */
+/** Null: there is none that can be used. */
 internal fun idsOf(item: JSONObject): TitleId? {
     val id = item.text("id") ?: return null
     fun valid(n: Long?) = n?.takeIf { it in 1..Int.MAX_VALUE.toLong() }
     if (IMDB.matches(id)) return TitleId(valid(item.whole("moviedb_id", 1..Int.MAX_VALUE)?.toLong()), id)
-    return valid(TMDB.matchEntire(id)?.groupValues?.get(1)?.toLong())?.let { TitleId(it, null) }
+    return valid(TMDB.matchEntire(id)?.groupValues?.get(1)?.toLong())?.let { TitleId(it, null) } ?: TitleId(null, null).takeIf { id.length <= Manifest.ID }
 }
 
 /** One title of a list, or what an addon says of one (F167). */
@@ -78,7 +80,10 @@ internal data class AddonTitle(
     /** As the addon writes them: what is TMDB's among them is for whoever asks ([com.replayer.app.catalog.genreNamed]). */
     val genres: List<String> = emptyList(),
     val directors: List<String> = emptyList(), val cast: List<String> = emptyList(),
-)
+) {
+    /** The one it is looked for by, when its id tells nothing. */
+    val outYear get() = year ?: released?.take(4)?.toInt()
+}
 
 /** As [titleOf] reads it, without what nothing is done with. */
 internal fun AddonTitle.toJson(): JSONObject = JSONObject().put("type", type.db).put("id", own).put("moviedb_id", id.tmdb).put("name", name).put("releaseInfo", year?.toString())

@@ -570,6 +570,8 @@ showing as a box.
 - **With `UserPrefs.addonAhead` off, nothing of theirs is opened before Play** (B811, B812): no header, no link got ready, no preview. On, as it is by default, never a
   file that its addon says isn't ready. `Addons.mayAhead` says which, and `askAhead` looks again just before asking. A row says what the file's name says, and what
   the addon does of the service behind it and whether it is ready (F168).
+- **An id of the addon's own** (F166) is placed by its name and year, on TMDB (`AddonTitles.place`): one film or series alone with both, or the title is left out.
+  Its files are asked by that id, and of nobody else unless somebody knows the title by its own (`onlyPlaced`).
 - **Pictures** are TMDB's only (standard F167): `cards` joins those kept in `pictures`, and a card without any asks `CatalogRepository.pictured` while it is
   composed (`pictured` in `ui/Components.kt`), 4 at a time. Without a TMDB key it stays with its name.
 - **Their links are played as given**, never through a debrid service (`Playback.resolve`), by `AddonDataSource` on both engines: https all the way, 5 redirects,

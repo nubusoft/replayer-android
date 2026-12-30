@@ -157,6 +157,48 @@ class AddonTitlesTest {
         assertEquals("one that only searches is in no list", listOf(listOf(1, 2)), shown())
     }
 
+    /** F166 */
+    @Test fun `a title under the addon's own id is placed by its name and year, when only one can be it`() {
+        fun own(id: Int, name: String, more: String) = """{"id": "own:$id", "type": "movie", "name": "$name", $more}"""
+        val year = "\"releaseInfo\": \"2014\""
+        fake.pages["catalog/movie/popular.json"] = metas(
+            own(1, "El niño", year), own(2, "Twice", year), own(3, "Other year", year), own(4, "No year", "\"genres\": []"),
+            own(5, "Released", "\"released\": \"2014-05-01T00:00:00.000Z\""), own(6, "Known", year), film(60, "Known"),
+        )
+        titles.ask(MediaType.MOVIE, 1, again = true)
+        assertEquals("no key", listOf(listOf(60)), shown())
+        fun result(id: Int, title: String, year: Int, original: String = title) = """{"id": $id, "title": "$title", "original_title": "$original", "release_date": "$year-01-01"}"""
+        val asked = java.util.Collections.synchronizedList(ArrayList<String>())
+        assertTrue(titles.needsKey(on[0]))
+        tmdb = { path ->
+            asked += path
+            JSONObject("""{"results": [${when {
+                "query=El" in path -> result(10, "The Kid", 2015, original = "EL NINO") + "," + result(11, "El niño perdido", 2014)
+                "query=Twice" in path -> result(20, "Twice", 2014) + "," + result(21, "Twice", 2015)
+                "query=Other" in path -> result(30, "Other year", 2012)
+                "query=Released" in path -> result(50, "Released", 2014)
+                "query=Known" in path -> result(60, "Known", 2014)
+                else -> ""
+            }}]}""")
+        }
+        titles.ask(MediaType.MOVIE, 1, again = true)
+        assertEquals(listOf(listOf(10, 50, 60)), shown())
+        assertFalse("one without a year isn't looked for", asked.any { "query=No" in it })
+        assertEquals("own:1", titles.ownId(on[0], MediaType.MOVIE, 10))
+        assertEquals("the addon's own word has the place", null, titles.ownId(on[0], MediaType.MOVIE, 60))
+        assertTrue(titles.onlyPlaced(MediaType.MOVIE, 10))
+        assertFalse(titles.onlyPlaced(MediaType.MOVIE, 60))
+        asked.clear()
+        titles.keepOnly(on.map { it.id })
+        now += 25L * 60 * 60_000
+        titles.ask(MediaType.MOVIE, 1, again = true)
+        assertEquals("what it said is kept, also that it knows none", emptyList<String>(), asked.toList())
+        assertEquals(listOf(listOf(10, 50, 60)), shown())
+        now += 31L * 24 * 60 * 60_000
+        titles.ask(MediaType.MOVIE, 1, again = true)
+        assertEquals("a miss is asked again after 30 days", 2, asked.count { it.startsWith("search/movie") })
+    }
+
     /** B953, B956, B961, F167 */
     @Test fun `details come from the addon, and are kept under its id`() {
         fake.pages["catalog/series/popular.json"] = """{"metas": [{"id": "tmdb:70523", "type": "series", "name": "Dark"}]}"""

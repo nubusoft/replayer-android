@@ -96,6 +96,23 @@ class AddonsTest {
         assertEquals("Another name", addons.all.single().manifest.name)
     }
 
+    /** F166 */
+    @Test fun `files of a title placed by its name are asked by the addon's own id, and of it alone`() {
+        fake.pages["manifest.json"] = FakeAddon.MANIFEST.replace("\"idPrefixes\": [\"tmdb:\", \"tt\"]", "\"idPrefixes\": [\"tmdb:\", \"tt\", \"own:\"]")
+        fake.pages["catalog/movie/popular.json"] = """{"metas": [{"id": "own:1", "type": "movie", "name": "The Kid", "releaseInfo": "2015"}]}"""
+        addons.titles.ids = IdSources(hasKey = { true }, tmdb = { path -> if (path.startsWith("search/movie")) org.json.JSONObject("""{"results": [{"id": 10, "title": "The Kid", "release_date": "2015-01-01"}]}""") else null })
+        val first = addons.add("https://addon.test/k3y/manifest.json")
+        fake.pages["https://other.test/k3y/manifest.json"] = FakeAddon.MANIFEST
+        addons.add("https://other.test/k3y/manifest.json")
+        addons.change(addons.all[1].id) { it.copy(off = setOf(Part.TITLES)) }
+        addons.titles.ask(MediaType.MOVIE, 1, again = true)
+        fake.pages["stream/movie/own%3A1.json"] = streams(stream("https://a.test/1.mkv", "Film.1080p.mkv"))
+        fake.asked.clear()
+        ask(FilesOf(MediaType.MOVIE, 10))
+        assertEquals(listOf("stream/movie/own%3A1.json"), fake.asked.toList())
+        assertEquals(listOf(first.id), addons.files(FilesOf(MediaType.MOVIE, 10)).map { addons.of(it.uri)!!.id })
+    }
+
     /** B957, B958, F171 */
     @Test fun `files are asked for once while they are good, and a failure can be tried again`() {
         addons.add("https://addon.test/k3y/manifest.json")

@@ -11,6 +11,7 @@ import androidx.annotation.OptIn
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
+import android.os.Build
 import android.util.Log
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -503,18 +504,16 @@ internal fun isSurroundCodec(mime: String?) = mime != null && (mime.startsWith("
     MimeTypes.AUDIO_AC3, MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC, MimeTypes.AUDIO_TRUEHD, MimeTypes.AUDIO_AC4,
 ))
 
-internal fun encodingName(e: Int): String? = when (e) {
-    AudioFormat.ENCODING_AC3 -> "AC-3"
-    AudioFormat.ENCODING_E_AC3 -> "E-AC-3"
-    AudioFormat.ENCODING_E_AC3_JOC -> "E-AC-3 JOC"
-    AudioFormat.ENCODING_DOLBY_TRUEHD -> "TrueHD"
-    AudioFormat.ENCODING_DOLBY_MAT -> "Dolby MAT"
-    AudioFormat.ENCODING_DTS -> "DTS"
-    AudioFormat.ENCODING_DTS_HD -> "DTS-HD"
-    AudioFormat.ENCODING_AC4 -> "AC-4"
-    AudioFormat.ENCODING_IEC61937 -> "IEC 61937"
-    AudioFormat.ENCODING_PCM_16BIT, AudioFormat.ENCODING_PCM_FLOAT, AudioFormat.ENCODING_PCM_24BIT_PACKED, AudioFormat.ENCODING_PCM_32BIT -> "PCM"
-    else -> null
+/** What each output that [ctx] has on its HDMI says it takes, by the system's own names, whatever this app knows of them (standard B640). */
+internal fun hdmiFormats(ctx: Context): List<String> = hdmiOutputs(ctx)
+    .flatMap { d -> d.encodings.toList() + if (Build.VERSION.SDK_INT >= 31) d.audioProfiles.map { it.format } else emptyList() }.distinct().map(::encodingName)
+
+/** The system's name of an encoding, also of one that is newer than this app; its number, if it has none. */
+internal fun encodingName(e: Int): String = ENCODINGS[e] ?: "#$e"
+
+private val ENCODINGS: Map<Int, String> by lazy {
+    AudioFormat::class.java.fields.filter { it.name.startsWith("ENCODING_") && it.name != "ENCODING_LEGACY_SHORT_ARRAY_THRESHOLD" && it.type == Int::class.javaPrimitiveType }.sortedBy { it.name }
+        .mapNotNull { f -> runCatching { f.getInt(null) to f.name }.getOrNull() }.asReversed().toMap()
 }
 
 @OptIn(UnstableApi::class)

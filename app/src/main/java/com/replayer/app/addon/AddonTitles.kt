@@ -11,6 +11,7 @@ import com.replayer.app.catalog.TitleCard
 import com.replayer.app.catalog.TmdbImages
 import com.replayer.app.nebula.ResolveException
 import com.replayer.app.net.HttpResult
+import com.replayer.app.network.TitleSearch
 import com.replayer.app.network.titleIdOf
 import com.replayer.app.network.wordsOf
 import java.io.File
@@ -20,6 +21,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -52,7 +54,8 @@ class AddonTitles(
         run("CREATE TABLE IF NOT EXISTS pages(addon TEXT, list TEXT, kind TEXT, pos INTEGER, tmdb INTEGER, PRIMARY KEY(addon,list,kind,pos))")
         // [next]: how many items were received; [unknown]: how many of them were left out for want of a TMDB id; [last]: what the last page was.
         run("CREATE TABLE IF NOT EXISTS lists(addon TEXT, list TEXT, kind TEXT, next INTEGER, done INTEGER, until INTEGER, unknown INTEGER, last TEXT, PRIMARY KEY(addon,list,kind))")
-        // Whose word it is: an addon's, for itself alone, or TMDB's (empty). A tmdb of 0, or an empty imdb: TMDB knows none.
+        // Whose word it is: an addon's, for itself alone, or TMDB's (empty). A tmdb of 0, or an empty imdb: TMDB knows none. [BY_NAME]: TMDB's
+        // about a name and its year, in the place of the imdb.
         run("CREATE TABLE IF NOT EXISTS ids(who TEXT, kind TEXT, imdb TEXT, tmdb INTEGER, at INTEGER, PRIMARY KEY(who,kind,imdb,tmdb))")
         run("CREATE INDEX IF NOT EXISTS ids_tmdb ON ids(kind, tmdb)")
         run("CREATE TABLE IF NOT EXISTS metas(addon TEXT, kind TEXT, tmdb INTEGER, data TEXT, until INTEGER, PRIMARY KEY(addon,kind,tmdb))")
@@ -81,7 +84,7 @@ class AddonTitles(
     /** Those of the addons that aren't among [addons] any more go. */
     fun keepOnly(addons: Collection<String>) {
         val tables = listOf("titles", "pages", "lists", "metas", "best")
-        val gone = query(tables.joinToString(" UNION ") { "SELECT addon FROM $it" } + " UNION SELECT who FROM ids WHERE who!=''") { it.getText(0) } - addons.toSet()
+        val gone = query(tables.joinToString(" UNION ") { "SELECT addon FROM $it" } + " UNION SELECT who FROM ids WHERE who NOT IN ('','$BY_NAME')") { it.getText(0) } - addons.toSet()
         if (gone.isNotEmpty()) together { for (id in gone) { tables.forEach { run("DELETE FROM $it WHERE addon=?", id) }; run("DELETE FROM ids WHERE who=?", id) } }
     }
 
@@ -166,7 +169,9 @@ class AddonTitles(
 
     private fun goodFor(answer: HttpResult) = clock() + AddonClient.lasts(answer.cacheControl, AddonClient.LISTS, AddonClient.LISTS_SILENT)
 
-    private fun keep(addon: Addon, titles: List<Pair<Long, AddonTitle>>) = titles.forEach { (id, t) ->
+    private fun keep(addon: Addon, titles: List<Pair<Long, AddonTitle>>) = titles.distinctBy { it.first }.forEach { (id, t) ->
+        // One that the addon itself says is this title has the place, and is what it is asked by.
+        if (t.id.isOwn && listed(addon, t.type, id)?.id?.isOwn == false) return@forEach
         run("INSERT OR REPLACE INTO titles VALUES(?,?,?,?,?)", addon.id, t.type.db, id, " " + wordsOf(t.name).joinToString(" "), t.copy(videos = emptyList()).toJson())
     }
 
@@ -261,7 +266,7 @@ class AddonTitles(
     internal fun videos(addon: Addon, tmdb: Long): List<AddonVideo> = details(addon, MediaType.SERIES, tmdb, ask = false)?.videos.orEmpty()
 
     private fun details(addon: Addon, type: MediaType, tmdb: Long, ask: Boolean): AddonTitle? {
-        val listed = query("SELECT data FROM titles WHERE addon=? AND kind=? AND tmdb=?", addon.id, type.db, tmdb) { titleOf(JSONObject(it.getText(0)), type) }.firstOrNull() ?: return null
+        val listed = listed(addon, type, tmdb) ?: return null
         val (kept, until) = query("SELECT data, until FROM metas WHERE addon=? AND kind=? AND tmdb=?", addon.id, type.db, tmdb) { titleOf(JSONObject(it.getText(0)), type) to it.getLong(1) }.firstOrNull() ?: (null to 0L)
         if (!ask || until > clock() || addon.manifest.meta?.takes(type, listed.own) != true) return kept ?: listed
         val answer = try { client.meta(addon, type, listed.own) } catch (_: ResolveException) { return kept ?: listed }
@@ -271,7 +276,17 @@ class AddonTitles(
         return told
     }
 
+    private fun listed(addon: Addon, type: MediaType, tmdb: Long): AddonTitle? =
+        query("SELECT data FROM titles WHERE addon=? AND kind=? AND tmdb=?", addon.id, type.db, tmdb) { titleOf(JSONObject(it.getText(0)), type) }.firstOrNull()
+
     // Ids
+
+    /** The id of [addon]'s own that it has a title by, which only its name and year placed (F166). */
+    internal fun ownId(addon: Addon, type: MediaType, tmdb: Long): String? = listed(addon, type, tmdb)?.takeIf { it.id.isOwn }?.own
+
+    /** Whether nobody but addons that have it by an id of their own knows a title: then only they are asked for its files (F166). */
+    internal fun onlyPlaced(type: MediaType, tmdb: Long): Boolean =
+        on().mapNotNull { listed(it, type, tmdb) }.let { all -> all.isNotEmpty() && all.all { it.id.isOwn } } && ids.hereImdb(type, tmdb) == null
 
     private class Found(val titles: List<Pair<Long, AddonTitle>>, val unknown: Int, val failed: Boolean)
 
@@ -293,13 +308,37 @@ class AddonTitles(
             // It doesn't answer: nor will it about the rest.
             if (failed) break
         }
-        val found = titles.mapNotNull { t -> (t.id.tmdb ?: known[t.id.imdb]?.takeIf { it > 0 })?.let { it to t } }
-        return Found(found, unasked.count { it !in known }, failed)
+        val placed = HashMap<AddonTitle, Long>()
+        val own = titles.filter { it.id.isOwn && it.outYear != null && wordsOf(it.name).isNotEmpty() }
+        own.forEach { t -> toldTmdb(type, nameKey(t), BY_NAME)?.let { placed[t] = it } }
+        if (ids.hasKey() && !failed) for (some in own.filter { it !in placed }.chunked(TMDB_AT_ONCE)) {
+            val answers = allOf(some.map { t -> { t to runCatching { place(t) }.onFailure { if (it is InterruptedException) throw it } } })
+            for ((t, id) in answers) if (id.isSuccess) placed[t] = id.getOrThrow() else failed = true
+            if (failed) break
+        }
+        // What their ids tell goes first: the same title may be there by its name too.
+        val found = titles.mapNotNull { t -> (t.id.tmdb ?: known[t.id.imdb] ?: placed[t])?.takeIf { it > 0 }?.let { it to t } }
+        val told = found.filter { !it.second.id.isOwn }.map { it.first }.toSet()
+        return Found(found.filter { (id, t) -> !t.id.isOwn || id !in told }, unasked.count { it !in known } + own.count { it !in placed }, failed)
     }
 
     /** What TMDB said of [imdb] before: 0, that it knows none. */
-    private fun toldTmdb(type: MediaType, imdb: String): Long? =
-        query("SELECT tmdb, at FROM ids WHERE who='' AND kind=? AND imdb=? ORDER BY tmdb DESC", type.db, imdb) { it.getLong(0) to it.getLong(1) }.firstOrNull { (id, at) -> id > 0 || clock() - at in 0 until MISS_MS }?.first
+    private fun toldTmdb(type: MediaType, imdb: String, who: String = ""): Long? =
+        query("SELECT tmdb, at FROM ids WHERE who=? AND kind=? AND imdb=? ORDER BY tmdb DESC", who, type.db, imdb) { it.getLong(0) to it.getLong(1) }.firstOrNull { (id, at) -> id > 0 || clock() - at in 0 until MISS_MS }?.first
+
+    private fun nameKey(t: AddonTitle) = wordsOf(t.name).joinToString(" ") + "|" + t.outYear
+
+    /** The one title of TMDB's with the name of [t] and its year, give or take one: of several, or of none, nothing (0), as a wrong one would have its pictures and marks. */
+    private fun place(t: AddonTitle): Long {
+        val name = wordsOf(t.name)
+        val same = TitleSearch(ids.language(), ids.tmdb).page(t.type, t.name).filter { f ->
+            (wordsOf(f.title) == name || wordsOf(f.original) == name) && f.year?.let { abs(it - t.outYear!!) <= 1 } == true
+        }.distinctBy { it.id }
+        val id = same.singleOrNull()?.id ?: 0
+        run("DELETE FROM ids WHERE who=? AND kind=? AND imdb=?", BY_NAME, t.type.db, nameKey(t))
+        run("INSERT OR REPLACE INTO ids VALUES(?,?,?,?,?)", BY_NAME, t.type.db, nameKey(t), id, clock())
+        return id
+    }
 
     private fun findTmdb(type: MediaType, imdb: String): Long {
         val all = ids.tmdb("find/$imdb?external_source=imdb_id&language=${ids.language()}")?.optJSONArray(if (type == MediaType.SERIES) "tv_results" else "movie_results")
@@ -327,6 +366,7 @@ class AddonTitles(
         /** How many pages of its lists an addon is asked for at a time. */
         private const val MOST_PAGES = 10
         private const val TMDB_AT_ONCE = 6
+        private const val BY_NAME = "name"
         private const val MISS_MS = 30L * 24 * 60 * 60 * 1000
 
         private val threads = Executors.newCachedThreadPool { Thread(it, "addons").apply { isDaemon = true } }

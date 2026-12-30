@@ -1,6 +1,6 @@
 # Where Android differs from the standard
 
-Against the shared standard, version 67.68.0 (`STANDARD`; the rules are in `../replayer-standard`). Only the first setup (B980 to B986) is owed, built on
+Against the shared standard, version 67.69.1 (`STANDARD`; the rules are in `../replayer-standard`). Only the first setup (B980 to B986) is owed, built on
 a branch of its own. The rest is what Android or a
 player doesn't allow, and what is built and not yet proven on such a device. A line goes away with the change that makes it untrue.
 What only this app has is in the standard's "Not in the standard".
@@ -10,6 +10,9 @@ What only this app has is in the standard's "Not in the standard".
   S/PDIF link (IEC 61937), with this libmpv (1.1.0) any encoded output stops the film at its first frame, and mpv's own converter
   (`lavcac3enc`) knows Dolby Digital alone. Where the output takes only two channels the film is heard in stereo, mixed as B643 says;
   where it takes more, in all its channels. ExoPlayer, the default engine, converts it.
+- **B640**, the setting that keeps formats from leaving untouched: Android 12L and later has one ("surround sound", `AudioManager.getEncodedSurroundMode`).
+  It isn't read: with it off the system itself stops saying that the output takes those formats, so nothing is tried untouched and the sound is
+  converted from the start. `sound_passthrough_off` isn't shown, whose words are about a TV's own output.
 - **B640**: plain DTS goes out untouched only where the output takes DTS-HD: devices say yes to plain DTS and then can't send its full-rate frames
   (seen on a TV box). A receiver that takes DTS alone gets it decoded.
 

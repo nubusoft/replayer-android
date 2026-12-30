@@ -334,7 +334,6 @@ internal fun deviceSection(ctx: Context, device: DeviceFacts): InfoSection {
         }
     }.orEmpty()
     val hdmi = hdmiOutputs(ctx)
-    val encodings = hdmi.flatMap { d -> d.encodings.toList() }.distinct().mapNotNull { encodingName(it) }.distinct()
     return InfoSection(R.string.info_device, listOfNotNull(
         ctx.getString(R.string.info_model) to if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "${Build.MANUFACTURER} ${Build.MODEL}",
         ctx.getString(R.string.info_system) to "Android ${Build.VERSION.RELEASE}",
@@ -345,7 +344,7 @@ internal fun deviceSection(ctx: Context, device: DeviceFacts): InfoSection {
         ctx.getString(R.string.info_display_hdr) to hdrTypes.joinToString(" · ").ifEmpty { none },
         device.soundOutput()?.let { ctx.getString(R.string.info_sound_output) to it },
         ctx.getString(R.string.info_hdmi_audio) to
-            encodings.joinToString(" · ").ifEmpty { none } + (hdmiMaxChannels(hdmi)?.let { " · " + countText(ctx, R.string.info_channels_max, it) } ?: ""),
+            hdmiFormats(ctx).joinToString(" · ").ifEmpty { none } + (hdmiMaxChannels(hdmi)?.let { " · " + countText(ctx, R.string.info_channels_max, it) } ?: ""),
         device.decoders?.let { ctx.getString(R.string.info_decoders) to it.joinToString(" · ").ifEmpty { none } },
     ))
 }
