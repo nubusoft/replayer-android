@@ -78,7 +78,7 @@ Home, Movies, Series, My List, Network, Search, Random and Settings are **tabs**
   Those two join both lists, also under a filter: with a year, 4K or HDR, Origin's list, which knows no filters, is read until the page is decided, so
   a rare year takes several requests; a sound, which Origin doesn't say, leaves its titles out.
 - **Genres and sagas** (B264, B917): Nebula says its own, by name and in Spanish; those of Origin's titles and of the user's servers are TMDB's, in the app's language, and there
-  are none without a TMDB key. `CatalogRepository.learn` asks for them one title at a time in the background, once each, and keeps them with the rest of
+  are none without a TMDB key, but for those of an addon's titles, which are then the ones it names that are TMDB's in English or Spanish (`genreNamed`, F167). `CatalogRepository.learn` asks for them one title at a time in the background, once each, and keeps them with the rest of
   TMDB's answers; under a genre only the titles that are known here already show. In another language, TMDB's own list of genres in Spanish tells which are the same.
 - **Fade bars.** A bar that content scrolls under (status bar, phone header, Movies/Series toolbar, Search box, bottom
   pill) is translucent (`Tokens.FADE_BAR_ALPHA`) at its outer edge and fades to clear towards the content:
@@ -567,13 +567,15 @@ showing as a box.
   make one, by turns, and only "Popular" and Random have it.
 - **Files are asked for one title at a time**: a film's and those of the episode that Play takes as the page opens, each other episode's from its own row ("Look for
   files": OK, or resting on it 500 ms), which the files take the place of. `Addons.revision` goes up as each answers. A late Play takes the focus only where the page itself had put it.
-- **Nothing of theirs is opened before Play** (B811): no header, no link got ready, no preview. A row says what the file's name says.
+- **Nothing of theirs is opened before Play** (B811): no header, no link got ready, no preview. A row says what the file's name says, and what
+  the addon does of the service behind it and whether it is ready (F168).
 - **Pictures** are TMDB's only (standard F167): `cards` joins those kept in `pictures`, and a card without any asks `CatalogRepository.pictured` while it is
   composed (`pictured` in `ui/Components.kt`), 4 at a time. Without a TMDB key it stays with its name.
 - **Their links are played as given**, never through a debrid service (`Playback.resolve`), by `AddonDataSource` on both engines: https all the way, 5 redirects,
   and the file's own headers only to the host and port of its link.
 - **A file goes by** `addon:<addon's id>/<hash>` everywhere. Its link is asked for again by the title it was left as (`Addons.note`). An episode after this one that nobody was asked
   about yet is `addon:` alone (`Addons.UNASKED`) until the last 2 minutes, when its list is asked for (B663).
+- **A refused key** (B449) is noted by whatever request met it (`data/Refusals.kt`, in memory, also Origin's) and said on the row; nothing is asked for it.
 - **Search** asks those that offer one 500 ms after the last letter (`CatalogRepository.seek`); what comes late joins without moving the focus.
 
 ## Settings
