@@ -21,6 +21,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
@@ -42,6 +43,7 @@ import com.replayer.app.data.Playback
 import com.replayer.app.data.Playing
 import com.replayer.app.data.Secrets
 import com.replayer.app.data.UserPrefs
+import com.replayer.app.data.episodeKey
 import com.replayer.app.data.movieKey
 import com.replayer.app.nebula.NebulaError
 import com.replayer.app.nebula.NebulaException
@@ -495,14 +497,14 @@ class StatesTest {
     }
 
     /** The app's catalog with one addon beside it, that answers with [fake]'s pages. */
-    private fun withAddon(fake: com.replayer.app.addon.FakeAddon, nebula: Boolean, lists: com.replayer.app.addon.KeptLists? = null, test: (com.replayer.app.addon.Addons) -> Unit) {
+    private fun withAddon(fake: com.replayer.app.addon.FakeAddon, nebula: Boolean, lists: com.replayer.app.addon.KeptLists? = null, tv: Boolean = true, touch: Boolean = !tv, test: (com.replayer.app.addon.Addons) -> Unit) {
         com.replayer.app.data.TestKeyStore.install()
         val addons = com.replayer.app.addon.Addons({ Playback.secrets }, fake.client(), { on ->
             com.replayer.app.addon.AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on, com.replayer.app.addon.IdSources(hasKey = { false }, tmdb = { null }))
         }, { null }, lists = lists)
         com.replayer.app.addon.Addons.shared = addons
         try {
-            open {
+            open(tv = tv, touch = touch) {
                 Playback.secrets.setAddons(listOf(com.replayer.app.addon.FakeAddon.addon()))
                 val local = if (nebula) com.replayer.app.catalog.NebulaReader.open(smallCatalog(File(tmp.root, "nebula.sqlite"), 3)) else null
                 CatalogState.Ready(CatalogRepository(local, null, File(tmp.root, "catalog.sqlite"), null, addons))
@@ -592,29 +594,151 @@ class StatesTest {
         }
     }
 
-    /** B956 */
-    @Test fun `an episode's files are asked for from its row, which they take the place of`() {
-        val fake = com.replayer.app.addon.FakeAddon(pages = arrayOf(
-            "catalog/series/popular.json" to """{"metas": [{"id": "tmdb:70523", "type": "series", "name": "Dark"}]}""",
-            "meta/series/tmdb%3A70523.json" to """{"meta": {"id": "tmdb:70523", "type": "series", "name": "Dark", "videos": [{"id": "own-1", "season": 1, "episode": 1}, {"id": "own-2", "season": 1, "episode": 2}, {"id": "own-3", "season": 1, "episode": 3}]}}""",
-            "stream/series/own-1.json" to file("Dark.S01E01.1080p.mkv"), "stream/series/own-2.json" to file("Dark.S01E02.720p.mkv"),
-        ))
+    /** An addon with one series, whose third episode it has no file of. */
+    private fun dark() = com.replayer.app.addon.FakeAddon(pages = arrayOf(
+        "catalog/series/popular.json" to """{"metas": [{"id": "tmdb:70523", "type": "series", "name": "Dark"}]}""",
+        "meta/series/tmdb%3A70523.json" to """{"meta": {"id": "tmdb:70523", "type": "series", "name": "Dark", "videos": [{"id": "own-1", "season": 1, "episode": 1, "title": "Secrets"}, {"id": "own-2", "season": 1, "episode": 2, "title": "Lies"}, {"id": "own-3", "season": 1, "episode": 3}]}}""",
+        "stream/series/own-1.json" to file("Dark.S01E01.1080p.mkv"), "stream/series/own-2.json" to file("Dark.S01E02.720p.mkv"), "stream/series/own-3.json" to """{"streams": []}""",
+    ))
+    private fun com.replayer.app.addon.FakeAddon.askedFor() = asked.filter { it.startsWith("stream") }.map { it.substringAfterLast('/').substringBefore('.') }
+    private fun shows(text: String) = rule.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+    private fun playFocused() = rule.onAllNodes(isFocused() and hasText("Reproducir")).fetchSemanticsNodes().isNotEmpty()
+    private fun click(label: String) {
+        rule.onAllNodes((hasText(label) or hasContentDescription(label)) and hasClickAction())[0].performClick()
+        rule.waitForIdle()
+    }
+
+    /** B332, B333, B956 */
+    @Test fun `an addon is asked for an episode's files when it is opened, and for no other's`() {
+        val fake = dark()
         withAddon(fake, nebula = false) {
             press(text(R.string.nav_series))
             wait("Dark")
             press("Dark")
             rule.waitUntil(5_000) { focused("Reproducir") }
-            assertEquals("only the one that Play takes", listOf("stream/series/own-1.json"), fake.asked.filter { it.startsWith("stream") })
+            assertEquals("only the one that Play takes", listOf("own-1"), fake.askedFor())
             press(text(R.string.episodes))
-            wait(text(R.string.addon_look))
-            assertEquals(2, rule.onAllNodes(hasText(text(R.string.addon_look))).fetchSemanticsNodes().size)
+            rule.waitUntil(5_000) { focused("E01") }
+            assertTrue(shows("Lies"))
             menuKey(KeyEvent.KEYCODE_DPAD_DOWN)
-            rule.waitUntil(5_000) { focused(text(R.string.addon_look)) }
+            menuKey(KeyEvent.KEYCODE_DPAD_DOWN)
+            menuKey(KeyEvent.KEYCODE_DPAD_UP)
+            assertTrue(focused("E02"))
+            Thread.sleep(700)
+            assertEquals("passing over one, or resting on it, asks nothing", listOf("own-1"), fake.askedFor())
             menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
-            rule.waitUntil(5_000) { rule.onAllNodes(hasText(text(R.string.addon_look))).fetchSemanticsNodes().size == 1 }
-            rule.waitUntil(5_000) { focused("720p") }
-            assertEquals("the third isn't asked for", listOf("stream/series/own-1.json", "stream/series/own-2.json"), fake.asked.filter { it.startsWith("stream") })
+            wait("Dark · S1 E02 · Lies")
+            rule.waitUntil(5_000) { playFocused() }
+            menuKey(KeyEvent.KEYCODE_DPAD_DOWN)
+            assertTrue(focused("720p"))
+            assertEquals(listOf("own-1", "own-2"), fake.askedFor())
+            menuKey(KeyEvent.KEYCODE_BACK)
+            rule.waitUntil(5_000) { focused("E02") }
+            menuKey(KeyEvent.KEYCODE_DPAD_DOWN)
+            menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
+            wait(text(R.string.addon_no_files))
+            menuKey(KeyEvent.KEYCODE_BACK)
+            rule.waitUntil(5_000) { focused("E03") }
+            menuKey(KeyEvent.KEYCODE_BACK)
+            rule.waitUntil(5_000) { focused(text(R.string.episodes)) }
+            assertFalse(shows("Lies"))
         }
+    }
+
+    /** B333: a mouse leaves nothing focused, so nothing could rest on a line. */
+    @Test fun `a click opens an episode of a TV as OK does`() {
+        val fake = dark()
+        withAddon(fake, nebula = false, touch = true) {
+            click(text(R.string.nav_series))
+            wait("Dark")
+            click("Dark")
+            wait("Reproducir")
+            click(text(R.string.episodes))
+            wait("Lies")
+            click("Lies")
+            wait("Dark · S1 E02 · Lies")
+            wait("720p")
+            assertEquals(listOf("own-1", "own-2"), fake.askedFor())
+        }
+    }
+
+    /** B332: two pages, where Back goes from the one to the other. */
+    @Test fun `on a touch screen an episode's files are a page of their own`() {
+        val fake = dark()
+        withAddon(fake, nebula = false, tv = false) {
+            click(text(R.string.nav_series))
+            wait("Dark")
+            click("Dark")
+            wait("Lies")
+            click("Lies")
+            wait("Dark · S1 E02 · Lies")
+            wait("720p")
+            assertEquals(1, rule.onAllNodes(hasText("Reproducir") and hasClickAction()).fetchSemanticsNodes().size)
+            assertFalse("the title's page is under it", shows("Secrets"))
+            key(KeyEvent.KEYCODE_BACK)
+            wait("Secrets")
+            assertFalse(shows("S1 E02"))
+            assertEquals(listOf("own-1", "own-2"), fake.askedFor())
+        }
+    }
+
+    /** B332, B310 */
+    @Test fun `the episodes start on the one that Play starts, and say what was seen`() {
+        val card = TitleCard(2, 902, MediaType.SERIES, "Padre de familia 2", 2020, null, null, null, Quality.UHD, true)
+        val library = Library(null) {}.apply {
+            setWatched(episodeKey(card, 1, 1), true)
+            notePlaying(episodeKey(card, 1, 2), Playing(card, "nebula://2", 1, 2))
+            savePosition(episodeKey(card, 1, 2), 1_800_000, 7_200_000)
+        }
+        open(library) { CatalogState.Ready(repo()) }
+        press(text(R.string.nav_series))
+        wait("Padre de familia 4")
+        // Home, which stays under the tab, has one like it in Continue watching.
+        rule.onAllNodes(hasText("Padre de familia 2") and hasClickAction()).run { get(fetchSemanticsNodes().lastIndex) }.performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(5_000) { focused("Reproducir") }
+        press(text(R.string.episodes))
+        rule.waitUntil(5_000) { focused("E02") }
+        assertEquals("the first was seen", 1, rule.onAllNodes(hasText("E01") and hasContentDescription(text(R.string.watched))).fetchSemanticsNodes().size)
+        assertEquals(0, rule.onAllNodes(hasText("E02") and hasContentDescription(text(R.string.watched))).fetchSemanticsNodes().size)
+        assertFalse("no whole season: no chip for it", shows(text(R.string.season_other)))
+        menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        wait("Padre de familia 2 · S1 E02")
+        rule.waitUntil(5_000) { playFocused() }
+    }
+
+    /** B334 */
+    @Test fun `what belongs to no episode is under the last chip, and opens as an episode does`() {
+        fun release(id: String, name: String, vararg attrs: Pair<String, String>) = com.replayer.app.origin.Release(id, name, MediaType.SERIES, 902, mapOf("resolution" to "1080p") + attrs)
+        val origin = object : com.replayer.app.origin.Origin("https://127.0.0.1:1", "key") {
+            override fun files(type: MediaType, id: Long) = listOf(
+                release("e", "Family.S01E01", "season" to "S01", "episode" to "E01"), release("w", "Family.S03", "season" to "S03"), release("x", "Family.Extras"),
+            )
+        }
+        val local = com.replayer.app.catalog.NebulaReader.open(smallCatalog(File(tmp.root, "nebula.sqlite")))
+        open { CatalogState.Ready(CatalogRepository(local, origin, File(tmp.root, "catalog.sqlite"))) }
+        press(text(R.string.nav_series))
+        wait("Padre de familia 2")
+        press("Padre de familia 2")
+        rule.waitUntil(5_000) { focused("Reproducir") }
+        press(text(R.string.episodes))
+        rule.waitUntil(5_000) { focused("E01") }
+        assertFalse("a season without episodes has no chip", shows(context.getString(R.string.season_n, 3)))
+        menuKey(KeyEvent.KEYCODE_DPAD_UP)
+        menuKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(focused(text(R.string.season_other)))
+        menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        wait(context.getString(R.string.season_whole, 3))
+        wait("Family.Extras")
+        assertFalse(shows("E01"))
+        menuKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        wait("Padre de familia 2 · " + context.getString(R.string.season_whole, 3))
+        rule.waitUntil(5_000) { playFocused() }
+        menuKey(KeyEvent.KEYCODE_BACK)
+        rule.waitUntil(5_000) { focused(context.getString(R.string.season_whole, 3)) }
+        menuKey(KeyEvent.KEYCODE_BACK)
+        rule.waitUntil(5_000) { focused(text(R.string.episodes)) }
+        assertTrue("Play is as it was", shows(context.getString(R.string.play_episode, 1, 1)))
     }
 
     /** B252, B13. */
@@ -932,6 +1056,8 @@ class StatesTest {
         wait("Padre de familia 2")
         tap("Padre de familia 2")
         wait("120 min")
+        // All of the overview, or the page would have nowhere to scroll to.
+        rule.onAllNodes(hasText(text(R.string.overview_more), substring = true) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
         settle()
         fun name() = rule.onAllNodes(hasText("Padre de familia 2")).fetchSemanticsNodes().last()
         val page = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange) and

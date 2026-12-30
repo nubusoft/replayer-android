@@ -40,6 +40,8 @@
     <string name="files_failed">The files couldn\'t be loaded.</string>
     <string name="title_gone">This title is no longer in the catalog</string>
     <string name="season_n">Season %1$d</string>
+    <string name="season_other">Other</string>
+    <string name="season_whole">Whole season %1$d</string>
 
     <string name="resolving">Getting the link…</string>
     <string name="fit_fit">Fit</string>
@@ -682,7 +684,6 @@
     <string name="addon_tmdb_hint">A TMDB key is recommended: it brings posters, synopses and logos, and the titles of some addons only appear with one.</string>
     <string name="addon_needs_tmdb">Some of its titles only appear with a TMDB key.</string>
     <string name="addon_remove_body">Its titles and files leave Replayer. What you watched is kept. To add it again you will need its address, and its key if it has one.</string>
-    <string name="addon_look">Look for files</string>
     <string name="addon_looking">Looking for files…</string>
     <string name="addon_no_files">No files found.</string>
     <string name="addon_no_episodes">Its episodes aren\'t known. A TMDB key may bring them.</string>

@@ -565,8 +565,8 @@ showing as a box.
 
 - **One more provider:** `CatalogRepository` joins their titles as it joins Origin's. Their lists have no name or order that can be trusted, so all of a type
   make one, by turns, and only "Popular" and Random have it.
-- **Files are asked for one title at a time**: a film's and those of the episode that Play takes as the page opens, each other episode's from its own row ("Look for
-  files": OK, or resting on it 500 ms), which the files take the place of. `Addons.revision` goes up as each answers. A late Play takes the focus only where the page itself had put it.
+- **Files are asked for one title at a time**: a film's and those of the episode that Play takes as the page opens, each other episode's when it is
+  opened (B333), never by resting on it: a mouse leaves nothing focused. `Addons.revision` goes up as each answers. A late Play takes the focus only where the page itself had put it.
 - **With `UserPrefs.addonAhead` off, nothing of theirs is opened before Play** (B811, B812): no header, no link got ready, no preview. On, as it is by default, never a
   file that its addon says isn't ready. `Addons.mayAhead` says which, and `askAhead` looks again just before asking. A row says what the file's name says, and what
   the addon does of the service behind it and whether it is ready (F168).
@@ -577,7 +577,7 @@ showing as a box.
 - **A link may open something else**, such as a service's notice: what isn't as long as the addon says, give or take 1 %, plays, but leaves nothing (F168): no facts, parts
   on disk, link, resume point or watched mark, and nothing follows it. `AddonDataSource` looks at the length (`AddonLink.isAnother`); facts kept before that count no longer (`FileFacts.measured`).
 - **What they answered about a title's files** is kept for a day (`KeptLists`, F171, sealed as keys are): `Addons.ask` shows it first, with "Looking" under it, and the new
-  list takes its place. Nothing is opened from it: `Addons.file` waits for the addon's answer. A series shows it as each episode is asked about.
+  list takes its place. Nothing is opened from it: `Addons.file` waits for the addon's answer. A series shows it as each episode is opened.
 - **Where a link led** is kept with it (`KeptLinks.led`, F143) and tried before it, with none of the addon's headers; `Playback.forget` drops the one last given alone.
 - **A file goes by** `addon:<addon's id>/<hash>` everywhere. Its link is asked for again by the title it was left as (`Addons.note`). An episode after this one that nobody was asked
   about yet is `addon:` alone (`Addons.UNASKED`) until the last 2 minutes, when its list is asked for (B663).
@@ -623,7 +623,7 @@ no button: Update already asks it.
 ## Title page
 
 **Phones** (`isPhone()`: shorter side under 600 dp, so also on their side; `PhoneTitle`). Upright, one list from the title to the last
-file: nothing has a scroll of its own, so nothing is squeezed by what stands above it. On its side, two columns that
+file or episode: nothing has a scroll of its own, so nothing is squeezed by what stands above it. On its side, two columns that
 scroll apart: title and actions at the left, seasons and files at the right; no poster. Turning it keeps the place, and
 the chosen season is always in sight. The overview shows `TITLE_OVERVIEW_LINES_PHONE` lines and "More"; the secondary actions are one row
 of icons with short names (`PhoneAction`). A file is two lines in `fileRowHeightPhone` (56 dp), filled with `fileRowBackgroundPhone` (the
@@ -632,12 +632,17 @@ system bars, with a dark strip behind the clock once scrolled.
 
 **Wide screens.** Tablets (shorter side >= 600 dp, not TV): a text column capped at
 `Specs.TitlePage.columnMax` (640 dp, a readable measure) with title, meta, synopsis and buttons, then the files or
-season chips and episodes below it, and the poster at the right as on TV. TV keeps its own two-column design, opens the files
+season chips and episode lines below it, and the poster at the right as on TV. TV keeps its own two-column design, opens the files
 or episodes in a centred dialog (`FilesDialog`: focus starts on the first file; a tap outside does nothing, B500; one line per file, only the audio and subtitles may be cut
 short, and they scroll on the focused file (always on touch screens); once the file is read, each language's flag stands before its own formats; on top, optional filters (`SourceFilter`), only those that would leave some files out. Resting on a file (`docs/preloading.md`) reads its
 header, once ever, with a band of the accent crossing the line meanwhile (`readingSweep`); after a failure, resting on it again retries; phones and tablets have a button for it instead: `FileFactsStore` keeps the result on the device and it replaces what the catalog says), and the
 synopsis in as many whole lines as the buttons leave, 8 at most (`OVERVIEW_LINES_TV`, B331); with none, no gap (D-pad, 10-foot). On tablets the details block scrolls once it passes
 `Specs.TitlePage.DETAILS_MAX_HEIGHT` (60 %) of the height, so the file list always keeps the rest and Play stays reachable.
+
+**A series goes in two steps** (`ui/Episodes.kt`, standard B332 to B335), whatever its source: the season chips with one line per episode, then the files
+of the one that is opened (`Opened`), under a Play of their own. On TV both are the same window, where Back goes from the second to the first and then closes it;
+on a phone or tablet the second is a page over the title's (`OpenedPage`), kept by `Route.Title.opened`, so that the player comes back to it. "Other", the last chip,
+has what belongs to no one episode (`CatalogRepository.others`). The two steps change without a slide: no theme has a page transition.
 
 **Shadows over the backdrop** (every device; tokens in `Theme.kt`), so the page reads on bright artwork:
 - Numbers with a decimal go through `decimal` (`data/AppLanguage.kt`): the sign is the app's language's, never the device's (B32). Sizes are `diskAmount`, bit rates `bitRate` (B676).

@@ -63,6 +63,7 @@ import androidx.media3.common.Player
 import com.replayer.app.R
 import com.replayer.app.addon.Addons
 import com.replayer.app.addon.FilesOf
+import com.replayer.app.catalog.MediaType
 import com.replayer.app.catalog.TitleCard
 import com.replayer.app.data.Playback
 import com.replayer.app.data.Playing
@@ -115,7 +116,7 @@ data class PlayRequest(
     /** Plain video selected from the parsed NZB. [uri] remains the release's, or the file's own. */
     val nzbFile: NzbFile? = null,
 ) {
-    val key: String get() = if (isLoose || season != null && episode == null) uri else if (season == null || episode == null) movieKey(card) else episodeKey(card, season, episode)
+    val key: String get() = if (isLoose || card.type == MediaType.SERIES && episode == null) uri else if (season == null || episode == null) movieKey(card) else episodeKey(card, season, episode)
     /** A Usenet release found by its name: of no title, so without a page. */
     val isLoose: Boolean get() = com.replayer.app.data.isLoose(card, uri)
     /** A release that isn't an episode's nor a film's: which of its files plays says where its place is kept (standard F61). */

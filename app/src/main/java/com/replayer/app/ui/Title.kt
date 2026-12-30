@@ -3,6 +3,7 @@
 package com.replayer.app.ui
 
 import com.replayer.app.catalog.byLanguage
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.draw.clipToBounds
@@ -88,7 +89,6 @@ import com.replayer.app.data.decimal
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
@@ -113,6 +113,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.replayer.app.R
 import com.replayer.app.catalog.CatalogRepository
 import com.replayer.app.catalog.Episode
+import com.replayer.app.catalog.EpisodeInfo
 import com.replayer.app.catalog.MediaType
 import com.replayer.app.catalog.PlaybackPrefs
 import com.replayer.app.catalog.Quality
@@ -137,7 +138,7 @@ import kotlinx.coroutines.withContext
  * A title: details and actions over its backdrop, the poster on the right (TV); its files on request (best for this device first); picking one plays it.
  */
 @Composable
-fun TitleScreen(repo: CatalogRepository, saved: TitleCard, nav: Navigator, files: Boolean = false, blocked: Pair<Int, Int>? = null) {
+fun TitleScreen(repo: CatalogRepository, saved: TitleCard, nav: Navigator, openedAt: MutableState<Opened?>, files: Boolean = false, blocked: Pair<Int, Int>? = null) {
     var detail by remember { mutableStateOf<TitleDetail?>(null) }
     var missing by remember { mutableStateOf(false) }
     // Retry: they are asked for again while the page stays.
@@ -165,12 +166,12 @@ fun TitleScreen(repo: CatalogRepository, saved: TitleCard, nav: Navigator, files
         missing -> EmptyView(stringResource(R.string.title_gone))
         d == null -> LoadingView()
         // Afresh when the files come at last: its season and its focus depend on them.
-        else -> androidx.compose.runtime.key(d.filesFailed) { TitleBody(repo, d, nav, files, blocked, asking, asked, onRetry = { if (!asking) asked++ }) { settled = true } }
+        else -> androidx.compose.runtime.key(d.filesFailed) { TitleBody(repo, d, nav, openedAt, files, blocked, asking, asked, onRetry = { if (!asking) asked++ }) { settled = true } }
     }
 }
 
 @Composable
-private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, files: Boolean, blocked: Pair<Int, Int>?, asking: Boolean, asked: Int, onRetry: () -> Unit, onFocused: () -> Unit) {
+private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, openedAt: MutableState<Opened?>, files: Boolean, blocked: Pair<Int, Int>?, asking: Boolean, asked: Int, onRetry: () -> Unit, onFocused: () -> Unit) {
     val card = d.card
     LaunchedEffect(card.tmdbId) { withContext(Dispatchers.IO) { com.replayer.app.data.TmdbLogos.ensure(card.type, card.tmdbId) } }
     val prefsStore = LocalPrefs.current
@@ -184,20 +185,22 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, f
             ?.takeIf { p -> p.season != null && d.seasons.any { it.number == p.season } }
     }
     // Season 0 (specials) exists in some titles but should not be the default; prefer the first real season.
-    var season by remember { mutableStateOf(blocked?.first?.takeIf { s -> d.seasons.any { it.number == s } } ?: continueAt?.season ?: (d.seasons.firstOrNull { it.number > 0 } ?: d.seasons.firstOrNull())?.number) }
+    var opened by openedAt
+    var season by remember { mutableStateOf((blocked?.first ?: opened?.season)?.takeIf { s -> d.seasons.any { it.number == s } } ?: continueAt?.season ?: (d.seasons.firstOrNull { it.number > 0 } ?: d.seasons.firstOrNull())?.number) }
     var movieFiles by remember { mutableStateOf<List<Source>>(emptyList()) }
-    var names by remember(season) { mutableStateOf(emptyMap<Int, String>()) }
+    var info by remember(season) { mutableStateOf(emptyMap<Int, EpisodeInfo>()) }
     var episodes by remember { mutableStateOf<List<Episode>>(emptyList()) }
-    var seasonPacks by remember { mutableStateOf<List<Source>>(emptyList()) }
+    var others by remember { mutableStateOf<List<Source>>(emptyList()) }
+    var inOthers by remember { mutableStateOf(opened?.file != null) }
     var read by remember { mutableStateOf(false) }
     val addons = repo.addons
     val answers = addons?.revision?.intValue
     LaunchedEffect(card.titleId, season, prefs, answers) {
         // Read off the main thread, shown from it: a list that changes while it is being measured crashes.
         if (card.type == MediaType.MOVIE) movieFiles = withContext(Dispatchers.IO) { SourcePicker.rank(repo.movieSources(card.titleId), prefs, Playback.deviceCaps()) }
-        else season?.let { s ->
-            val (found, titles, packs) = withContext(Dispatchers.IO) { Triple(repo.episodes(card.titleId, s), repo.episodeNames(card.titleId, s), repo.packs(card.titleId, s)) }
-            episodes = found; names = titles; seasonPacks = packs
+        else {
+            val (found, told, rest) = withContext(Dispatchers.IO) { Triple(season?.let { repo.episodes(card.titleId, it) }.orEmpty(), season?.let { repo.episodeInfo(card.titleId, it) }.orEmpty(), repo.others(card.titleId)) }
+            episodes = found; info = told; others = rest
         }
         read = true
     }
@@ -206,7 +209,8 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, f
     val tv = isTv()
     var showList by remember { mutableStateOf(tv && files && !d.filesFailed) }
     val pick: (Source) -> Unit = { s ->
-        showList = false
+        // A touch screen comes back from the player to the page that it left.
+        if (tv) { showList = false; opened = null }
         val req = PlayRequest(card, s.uri, s.season, s.episode, s.hdr, s.fps)
         scope.launch {
             val next = if (s.season != null) withContext(Dispatchers.IO) { nextEpisode(repo, req, prefs) } else null
@@ -240,13 +244,12 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, f
     val failed = !coming && inPlay.isEmpty() && (d.filesFailed || state == Asked.FAILED)
     // Then there is no Play, which would only end in an error; the list still lets each one be tried. Nor when that episode has no
     // file that plays here: no other is played in its place (standard B329).
-    val unplayable = inPlay.isNotEmpty() && nonePlayable(if (card.type == MediaType.MOVIE) movieFiles else seasonPacks + episodes.flatMap { it.sources }) ||
-        (episode != null && best == null)
+    val unplayable = if (card.type == MediaType.MOVIE) nonePlayable(movieFiles) else episode != null && best == null
     // What Play starts is got ready while the focus rests on it; on touch screens, which have none, while the page is open.
     fun wanted(s: Source) = PlayRequest(card, s.uri, s.season, s.episode).wanted(library)
     var onPlay by remember { mutableStateOf(!tv) }
     // Not under the list of files: a touch gives the page the focus back while the list is open.
-    val restsOnPlay = onPlay && !(tv && showList)
+    val restsOnPlay = onPlay && !(tv && showList) && opened == null
     LaunchedEffect(best?.uri, unplayable, restsOnPlay) { if (restsOnPlay && best != null && !unplayable) Ahead.preparer.focus(wanted(best)) }
     DisposableEffect(Unit) { onDispose { Ahead.preparer.leave() } }
 
@@ -298,7 +301,7 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, f
                 Text(stringResource(R.string.retry))
                 Spacer(Modifier.weight(1f))
             }
-        } else if (read && inPlay.isEmpty() && seasonPacks.isEmpty())
+        } else if (read && inPlay.isEmpty() && others.none { episode == null || it.season == episode.season })
             Text(stringResource(if (card.type == MediaType.SERIES && episode == null && addons?.givesTitles == true) R.string.addon_no_episodes else R.string.addon_no_files), color = Tokens.textPrimary, style = LocalTextStyle.current.overArt())
         else if (unplayable) Text(stringResource(R.string.title_unplayable), color = Tokens.textPrimary, style = LocalTextStyle.current.overArt())
         else if (best != null) TvButton({ pick(best) }, Modifier.fillMaxWidth().focusRequester(playFocus).onFocusChanged {
@@ -357,18 +360,20 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, f
             heroActions(Modifier.padding(top = Tokens.s2))
         }
     }
+    val showOthers = others.isNotEmpty() && (inOthers || d.seasons.isEmpty())
     // The chosen season is always in sight: a long series can open on its 19th.
     val seasonsAt = rememberLazyListState()
     val seasons: @Composable (PaddingValues) -> Unit = { edges ->
-        if (card.type == MediaType.SERIES && d.seasons.isNotEmpty()) {
+        if (card.type == MediaType.SERIES && (d.seasons.isNotEmpty() || others.isNotEmpty())) {
             LazyRow(state = seasonsAt, contentPadding = edges, horizontalArrangement = Arrangement.spacedBy(Tokens.s1), modifier = Modifier.padding(bottom = if (phone) 0.dp else Tokens.s2)) {
                 items(d.seasons, key = { it.number }) { s ->
-                    SelectChip(stringResource(R.string.season_n, s.number), s.number == season, { season = s.number }, overArt = !tv)
+                    SelectChip(stringResource(R.string.season_n, s.number), !showOthers && s.number == season, { season = s.number; inOthers = false }, overArt = !tv)
                 }
+                if (others.isNotEmpty()) item(key = "others") { SelectChip(stringResource(R.string.season_other), showOthers, { inOthers = true }, overArt = !tv) }
             }
             val config = LocalConfiguration.current
-            LaunchedEffect(season, config.orientation) {
-                val at = d.seasons.indexOfFirst { it.number == season }
+            LaunchedEffect(season, showOthers, config.orientation) {
+                val at = if (showOthers) d.seasons.size else d.seasons.indexOfFirst { it.number == season }
                 if (at < 0) return@LaunchedEffect
                 withFrameNanos { }
                 val view = seasonsAt.layoutInfo
@@ -377,25 +382,29 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, f
             }
         }
     }
-    val resting = remember { mutableStateOf<FilesOf?>(null) }
-    val look = addons?.takeIf { card.tmdbId > 0 && repo.canAsk(card.type) }?.let { a -> AddonLook(a, card.tmdbId, resting) { of, again -> scope.launch { a.ask(of, again) } } }
-    val phoneRows: @Composable () -> (LazyListScope.() -> Unit) = {
-        val packs = if (card.type == MediaType.SERIES) repo.packs(card.titleId, season ?: -1) else emptyList()
-        val rows: LazyListScope.() -> Unit = { fileRows(card.type, movieFiles, packs, episodes, names, season, emptySet(), best, prefs, caps, null, ::wanted, look, pick) }
-        rows
+    val lines = if (card.type == MediaType.MOVIE) emptyList() else if (showOthers) otherLines(others) else episodeLines(card, episodes, info)
+    /** The one that was open: Back returns to it (standard B332). */
+    var left by remember { mutableStateOf<Opened?>(null) }
+    val open: (SeriesLine) -> Unit = { left = it.at; opened = it.at }
+    // Its addons are asked as it opens, and for no other (standard B333); what is asked isn't lost by going back at once.
+    val openedFiles = opened?.takeIf { it.file == null && card.tmdbId > 0 && addons != null && repo.canAsk(card.type) }?.let { FilesOf(card.type, card.tmdbId, it.season, it.episode) }
+    LaunchedEffect(openedFiles) { if (openedFiles != null) scope.launch { addons?.ask(openedFiles, retry = true) } }
+    fun looking(state: Asked?) = state == Asked.NOT || state == Asked.WAITING
+    val phoneRows: LazyListScope.() -> Unit = {
+        if (card.type == MediaType.MOVIE) fileRows(movieFiles, emptySet(), best, asks && state == Asked.WAITING, null, ::wanted, pick)
+        else items(lines, key = { it.key }) { l -> EpisodeLine(l, null) { open(l) } }
     }
-    val list: @Composable (Modifier) -> Unit = { modifier ->
+    val spacing = Arrangement.spacedBy(if (tv) 0.dp else Tokens.s1)
+    /** Files under their filters. [above]: what goes before them in the list. */
+    val fileList: @Composable (Modifier, List<Source>, Source?, Boolean, FocusRequester?, LazyListScope.() -> Unit) -> Unit = { modifier, all, top, looking, first, above ->
         Column(modifier) {
-            seasons(PaddingValues())
-            val packs = if (card.type == MediaType.SERIES) repo.packs(card.titleId, season ?: -1) else emptyList()
-            val all = if (card.type == MediaType.MOVIE) movieFiles else packs + episodes.flatMap { it.sources }
             val listed = all.map(FileFactsStore::apply) // Read again here: one may have been read since the page opened.
             val useful = remember(listed) { SourceFilter.useful(listed) }
-            // Those chosen for another season may not exist in this one.
+            // Those chosen for another episode may not exist in this one.
             val chosen = filters.intersect(useful.toSet())
-            if (tv && useful.isNotEmpty()) {
+            if ((tv || card.type == MediaType.SERIES) && useful.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s1), modifier = Modifier.padding(bottom = Tokens.s2)) {
-                    items(useful, key = { it.name }) { f -> SelectChip(filterLabel(f), f in chosen, { filters = SourceFilter.toggle(chosen, f) }) }
+                    items(useful, key = { it.name }) { f -> SelectChip(filterLabel(f), f in chosen, { filters = SourceFilter.toggle(chosen, f) }, overArt = !tv) }
                 }
             }
             if (chosen.isNotEmpty() && listed.filteredBy(chosen).isEmpty()) {
@@ -404,10 +413,49 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, f
             val position = rememberLazyListState()
             // Rows have keys, so without this the list would stay at the row it had on top.
             LaunchedEffect(chosen) { position.scrollToItem(0) }
-            LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().fadeCut(position), position, verticalArrangement = Arrangement.spacedBy(if (tv) 0.dp else Tokens.s1)) {
-                fileRows(card.type, movieFiles, packs, episodes, names, season, chosen, best, prefs, caps, listFirst, ::wanted, look, pick)
+            LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().fadeCut(position), position, verticalArrangement = spacing) {
+                above()
+                fileRows(all, chosen, top, looking, first, ::wanted, pick)
             }
         }
+    }
+    /** The first step of a series (standard B332), or a film's files. */
+    val list: @Composable (Modifier) -> Unit = { modifier ->
+        if (card.type == MediaType.MOVIE) fileList(modifier, movieFiles, best, asks && state == Asked.WAITING, listFirst) { }
+        else Column(modifier) {
+            seasons(PaddingValues())
+            val at = left ?: episode?.let { Opened(it.season, it.episode) }
+            val from = lines.indexOfFirst { it.at == at }.coerceAtLeast(0)
+            // A line above it stays in sight, to say that there are more.
+            val position = remember(lines.firstOrNull()?.at) { LazyListState((from - 1).coerceAtLeast(0)) }
+            LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().fadeCut(position), position, verticalArrangement = spacing) {
+                items(lines.size, key = { lines[it].key }) { i -> EpisodeLine(lines[i], if (i == from) listFirst else null) { open(lines[i]) } }
+            }
+            if (tv) FocusLaidOut(listFirst, lines.isNotEmpty())
+        }
+    }
+    val openedLine = opened?.let { o -> (if (o.file != null) otherLines(others) else episodeLines(card, episodes, info)).firstOrNull { it.at == o } }
+    val openedTitle = opened?.let { openedTitle(card, it, openedLine?.name.orEmpty()) }
+    /** The second step: the files of what was opened. */
+    val openedList: @Composable (Modifier) -> Unit = { modifier ->
+        // Their order is the one they had as they came: reading one moves nothing.
+        val sources = openedLine?.sources.orEmpty()
+        val ranked = remember(sources) { SourcePicker.rank(sources, prefs, caps) }
+        val top = bestOf(sources)
+        val answer = if (openedFiles != null) addons?.state(openedFiles) else null
+        val failed = ranked.isEmpty() && answer == Asked.FAILED
+        val first = remember { FocusRequester() }
+        fileList(modifier, ranked, top, looking(answer), first.takeIf { top == null }) {
+            if (top != null) item(key = "play") { PlayLine(top, first, ::wanted) { pick(top) } }
+            else if (failed) item(key = "failed") {
+                Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
+                    Text(stringResource(R.string.files_failed))
+                    TvButton({ scope.launch { addons?.ask(openedFiles!!, retry = true) } }, Modifier.focusRequester(first)) { Text(stringResource(R.string.retry)) }
+                }
+            }
+            else if (read && ranked.isEmpty() && !looking(answer)) item(key = "none") { Text(stringResource(R.string.addon_no_files), Modifier.padding(Tokens.s2), Tokens.textMuted) }
+        }
+        if (tv) FocusLaidOut(first, ranked.isNotEmpty() || failed)
     }
     val poster: @Composable (Modifier) -> Unit = { modifier ->
         // The clearlogo (docs/ui.md), same as Home's hero, above the poster — never over its artwork.
@@ -421,7 +469,8 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, f
         }
     }
     val tablet = !tv && !phone
-    if (tablet) {
+    val paged = !tv && opened != null
+    Box(if (paged) Modifier.fillMaxSize().hidden() else Modifier.fillMaxSize()) { if (tablet) {
         // Tablet: a text column with a readable measure (details, then the files below), the poster at the right as on TV.
         BoxWithConstraints(Modifier.fillMaxSize()) { val heroMax = maxHeight * Specs.TitlePage.DETAILS_MAX_HEIGHT; Row(Modifier.fillMaxSize().padding(horizontal = Tokens.s2), horizontalArrangement = Arrangement.spacedBy(Tokens.s4)) {
             Column(Modifier.weight(1f).widthIn(max = Specs.TitlePage.columnMax).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(Tokens.s3)) {
@@ -449,8 +498,12 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, f
                 playButton()
                 TouchActions(repo, card, prefs, nav, scope)
             },
-            seasons = seasons, rows = phoneRows(),
+            seasons = seasons, rows = phoneRows,
         )
+    } }
+    if (paged) {
+        BackHandler { opened = null }
+        OpenedPage(openedTitle.orEmpty(), { opened = null }) { openedList(if (tablet) Modifier.widthIn(max = Specs.TitlePage.columnMax).listPanel(TmdbImages.backdrop(card.backdropPath) != null) else Modifier) }
     }
     val canPlay = best != null && !unplayable
     val onlyList = tv && read && !canPlay && !failed
@@ -464,11 +517,14 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, f
     val settled = canPlay || onlyList || failed
     LaunchedEffect(settled) { if (settled) onFocused() }
     if (tv && showList) FilesDialog(
-        card.title + " · " + if (card.type == MediaType.MOVIE) stringResource(R.string.files_n, movieFiles.size) else stringResource(R.string.episodes),
-        onDismiss = { showList = false; filters = emptySet(); runCatching { listAction.requestFocus() } },
+        openedTitle ?: (card.title + " · " + if (card.type == MediaType.MOVIE) stringResource(R.string.files_n, movieFiles.size) else stringResource(R.string.episodes)),
+        onDismiss = {
+            if (opened != null) opened = null
+            else { showList = false; filters = emptySet(); left = null; inOthers = false; runCatching { listAction.requestFocus() } }
+        },
     ) {
-        list(Modifier)
-        FocusOnce(listFirst, movieFiles.isNotEmpty() || episodes.isNotEmpty() || (season != null && repo.packs(card.titleId, season ?: -1).isNotEmpty()))
+        if (opened != null) openedList(Modifier) else list(Modifier)
+        if (card.type == MediaType.MOVIE) FocusOnce(listFirst, movieFiles.isNotEmpty())
     }
 }
 
@@ -483,96 +539,14 @@ internal fun corrected(repo: CatalogRepository, card: TitleCard): TitleCard {
 
 private fun nonePlayable(files: List<Source>) = files.isNotEmpty() && files.none { FileFactsStore.apply(it).playable }
 
-/** The files of a film, or a season's packs and episodes with theirs: only those that pass [chosen]. */
-private fun LazyListScope.fileRows(
-    type: MediaType, movieFiles: List<Source>, packs: List<Source>, episodes: List<Episode>, names: Map<Int, String>, season: Int?,
-    chosen: Set<SourceFilter>, best: Source?, prefs: PlaybackPrefs, caps: com.replayer.app.catalog.DeviceCaps, first: FocusRequester?, wanted: (Source) -> Wanted, look: AddonLook?, pick: (Source) -> Unit,
-) {
-    if (type == MediaType.MOVIE) {
-        val shown = movieFiles.map(FileFactsStore::apply).filteredBy(chosen)
-        items(shown.size, key = { shown[it].linkId }) { i ->
-            SourceRow(shown[i], best = shown[i].uri == best?.uri, focus = if (i == 0) first else null, wanted = { wanted(shown[i]) }) { pick(shown[i]) }
-        }
-        if (look?.stateOf(type) == Asked.WAITING) item(key = "looking") { Text(stringResource(R.string.addon_looking), Modifier.padding(Tokens.s2), Tokens.textMuted) }
-        return
+/** The files of a film, of an episode or of what belongs to none: only those that pass [chosen]. */
+private fun LazyListScope.fileRows(files: List<Source>, chosen: Set<SourceFilter>, best: Source?, looking: Boolean, first: FocusRequester?, wanted: (Source) -> Wanted, pick: (Source) -> Unit) {
+    val shown = files.map(FileFactsStore::apply).filteredBy(chosen)
+    items(shown.size, key = { shown[it].linkId }) { i ->
+        SourceRow(shown[i], best = shown[i].uri == best?.uri, focus = if (i == 0) first else null, wanted = { wanted(shown[i]) }) { pick(shown[i]) }
     }
-    val shownPacks = packs.map(FileFactsStore::apply).filteredBy(chosen)
-    val shownEpisodes = episodes.map { it to it.sources.map(FileFactsStore::apply).filteredBy(chosen) }
-        // The addons' files aren't known to pass until they are.
-        .filter { (e, files) -> files.isNotEmpty() || look != null && chosen.isEmpty() && e.sources.isEmpty() }
-    items(shownPacks.size) { i ->
-        SourceRow(shownPacks[i], false, label = stringResource(R.string.season_n, season ?: 0), focus = if (i == 0) first else null, wanted = { wanted(shownPacks[i]) }) { pick(shownPacks[i]) }
-    }
-    shownEpisodes.forEachIndexed { index, (episode, sources) ->
-        val ranked = SourcePicker.rank(sources, prefs, caps)
-        item {
-            Text(
-                "E%02d  %s".format(episode.episode, names[episode.episode].orEmpty()), Modifier.padding(top = if (isPhone()) Tokens.s1 else Tokens.s2, bottom = if (isPhone()) Tokens.sHalf else Tokens.s1),
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        val leads = shownPacks.isEmpty() && index == 0
-        val found = ranked.indexOfFirst { Addons.isOne(it.uri) }
-        items(ranked.size, key = { "${episode.episode}:${ranked[it].linkId}" }) { i ->
-            val source = ranked[i]
-            val focus = if (leads && i == 0) first else if (i == found) remember { FocusRequester() } else null
-            SourceRow(source, best = i == 0 && source.playable, focus = focus, wanted = { wanted(source) }) { pick(source) }
-            // It takes the place of the row that asked for it, the focus too (standard B956).
-            if (i == found && focus != null && look != null && look.resting.value == look.of(episode)) LaunchedEffect(Unit) {
-                withFrameNanos { }
-                runCatching { focus.requestFocus() }
-                look.resting.value = null
-            }
-        }
-        if (look != null && chosen.isEmpty() && look.shows(episode)) item(key = "${episode.episode}:look") { LookRow(look, episode, if (leads && ranked.isEmpty()) first else null) }
-    }
+    if (looking) item(key = "looking") { Text(stringResource(R.string.addon_looking), Modifier.padding(Tokens.s2), Tokens.textMuted) }
 }
-
-/** Asking the addons for the files of one episode, from the list of files (standard B956). */
-private class AddonLook(
-    private val addons: Addons, private val tmdb: Long,
-    /** The episode whose row has the focus, until its files take it. */
-    val resting: MutableState<FilesOf?>, val ask: (FilesOf, again: Boolean) -> Unit,
-) {
-    fun of(e: Episode) = FilesOf(MediaType.SERIES, tmdb, e.season, e.episode)
-    fun stateOf(type: MediaType) = addons.state(FilesOf(type, tmdb))
-    fun state(e: Episode) = addons.state(of(e))
-    fun found(e: Episode) = addons.files(of(e)).isNotEmpty()
-    /** Also once they had none, if the focus is there or there is nothing else to show. */
-    fun shows(e: Episode) = !found(e) && (state(e) != Asked.DONE || e.sources.isEmpty() || resting.value == of(e))
-}
-
-/** In the place of the files that an episode's addons haven't been asked for, or have none of. Resting on it asks, as OK does. */
-@Composable
-private fun LookRow(look: AddonLook, episode: Episode, focus: FocusRequester?) {
-    val of = look.of(episode)
-    val state = look.state(episode)
-    var focused by remember { mutableStateOf(false) }
-    // One that failed waits for OK.
-    LaunchedEffect(focused, state) { if (focused && state == Asked.NOT) { delay(LOOK_REST_MS); look.ask(of, false) } }
-    val text = stringResource(
-        when (state) {
-            Asked.WAITING -> R.string.addon_looking
-            Asked.DONE -> R.string.addon_no_files
-            // Silent while there are others to play (B958).
-            Asked.FAILED -> if (episode.sources.isEmpty()) R.string.files_failed else R.string.addon_look
-            Asked.NOT -> R.string.addon_look
-        },
-    )
-    val onClick = { if (state == Asked.NOT || state == Asked.FAILED) look.ask(of, true) }
-    val tv = isTv()
-    val row = if (tv) Modifier.focusCard(onClick, focus, zoom = false) else if (isPhone()) Modifier.focusCard(onClick, focus, zoom = false).background(Tokens.panel).heightIn(min = Specs.FileRow.heightPhone) else Modifier.focusRow(onClick, focus)
-    Box(
-        Modifier.fillMaxWidth().onFocusChanged {
-            focused = it.isFocused
-            // Gone from the screen because its files came, it still had it.
-            if (tv) { if (it.isFocused) look.resting.value = of else if (look.resting.value == of && !look.found(episode)) look.resting.value = null }
-        }.then(row).then(if (state == Asked.WAITING) Modifier.readingSweep() else Modifier).padding(horizontal = Tokens.s2, vertical = Tokens.s1),
-        contentAlignment = Alignment.CenterStart,
-    ) { Text(text, color = Tokens.textSecondary) }
-}
-
-private const val LOOK_REST_MS = 500L
 
 /** What stands above the files in a phone held upright: head, actions, overview and seasons, one item each. */
 private const val PHONE_ITEMS_ABOVE = 4
@@ -711,7 +685,7 @@ private fun FilesDialog(title: String, onDismiss: () -> Unit, content: @Composab
     }
 
 /** For text drawn straight on the backdrop; not for labels on a filled surface (Play, tags, file rows). */
-private fun TextStyle.overArt() = copy(shadow = Tokens.textShadow)
+internal fun TextStyle.overArt() = copy(shadow = Tokens.textShadow)
 
 /**
  * One file. Its header is read once ever ([FileFactsStore]) for what the catalog doesn't say, which also leaves its

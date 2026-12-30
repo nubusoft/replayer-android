@@ -231,7 +231,8 @@ class Library(json: String?, private val persist: (String) -> Unit) {
      */
     fun adopt(of: (uri: String) -> FileTitle?) {
         val files = synchronized(this) { (resume.keys + watched.keys).filter(NetworkAddress::isOne) }
-        val found = files.mapNotNull { uri -> of(uri)?.let { uri to it } }
+        // One of no episode goes by its address (standard F61).
+        val found = files.mapNotNull { uri -> of(uri)?.takeIf { it.card.type == MediaType.MOVIE || it.season != null && it.episode != null }?.let { uri to it } }
         if (found.isEmpty()) return
         synchronized(this) {
             for ((uri, t) in found) {

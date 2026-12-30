@@ -581,7 +581,8 @@ class CatalogRepository internal constructor(
         val told = said.firstOrNull()
         val seasons = n?.seasons.orEmpty().associateBy { it.number }.toMutableMap()
         releases.groupBy { it.season }.forEach { (s, files) ->
-            if (s != null && s !in seasons) seasons[s] = SeasonInfo(s, "", null, files.mapNotNull { it.episode }.distinct().size, null)
+            val episodes = files.mapNotNull { it.episode }.distinct().size
+            if (s != null && s !in seasons && episodes > 0) seasons[s] = SeasonInfo(s, "", null, episodes, null)
         }
         for ((s, count) in airedSeasons(c)) if (s !in seasons) seasons[s] = SeasonInfo(s, "", null, count, null)
         val genres = meta?.optJSONArray("genres") ?: JSONArray()
@@ -595,7 +596,7 @@ class CatalogRepository internal constructor(
             meta?.optInt("runtime")?.takeIf { it > 0 }?.times(60) ?: n?.durationSec ?: told?.minutes?.times(60),
             (0 until genres.length()).mapNotNull { genres.optJSONObject(it)?.text("name") }.ifEmpty { n?.genres.orEmpty() }.ifEmpty { said.flatMap { it.genres }.let { if (it.isEmpty() || hasKey()) emptyList() else addonGenres(it) } },
             n?.category.orEmpty(), if (n != null) n.collection else meta?.optJSONObject("belongs_to_collection")?.text("name"), n?.imdbId, seasons.values.sortedBy { it.number }, meta?.text("original_language"),
-            filesFailed = answer.isFailure && if (c.type == MediaType.MOVIE) nebula?.movieSources(titleId).isNullOrEmpty() && releases.isEmpty() else seasons.isEmpty())
+            filesFailed = answer.isFailure && if (c.type == MediaType.MOVIE) nebula?.movieSources(titleId).isNullOrEmpty() && releases.isEmpty() else seasons.isEmpty() && releases.isEmpty())
     }
 
     /** What TMDB said of the pictures of addons' titles while this is open. */
@@ -686,7 +687,10 @@ class CatalogRepository internal constructor(
     /** Origin's of a title that was opened, those of the user's servers and those that the addons were asked for. */
     private fun files(id: Long): List<Source> =
         synchronized(opened) { opened[id].orEmpty() } + (if (network == null && addons?.givesFiles != true) null else card(id)?.let { c -> network?.sources(c.type, c.tmdbId).orEmpty() + addons?.filesOfAny(c.type, c.tmdbId).orEmpty() }).orEmpty()
-    fun packs(id: Long, season: Int) = files(id).filter { it.season == season && it.episode == null }
+
+    /** What belongs to no one episode of a series (standard B334): what holds a whole season, by its number, then what can't be told. */
+    fun others(id: Long): List<Source> =
+        files(id).filter { it.season == null || it.episode == null }.sortedBy { it.season ?: Int.MAX_VALUE }.map(FileFactsStore::apply)
     fun movieSources(titleId: Long) = (nebula?.movieSources(titleId).orEmpty() + files(titleId)).map(FileFactsStore::apply)
     fun episodes(titleId: Long, season: Int): List<Episode> {
         val all = nebula?.episodes(titleId, season).orEmpty().flatMap { it.sources } + files(titleId).filter { it.season == season }
@@ -700,10 +704,12 @@ class CatalogRepository internal constructor(
         (listOfNotNull(nebula?.seasonAfter(titleId, season)) + files(titleId).filter { it.episode != null }.mapNotNull { it.season }.filter { it > season } +
             card(titleId)?.let(::airedSeasons).orEmpty().keys.filter { it > season }).minOrNull()
 
-    fun episodeNames(id: Long, season: Int): Map<Int, String> {
+    /** What is told of each episode of [season], by its number. Blocking. */
+    fun episodeInfo(id: Long, season: Int): Map<Int, EpisodeInfo> {
         val card = card(id) ?: return emptyMap()
         val data = metadata(card, season)?.optJSONArray("episodes")
-            ?: return listed?.said(card.type, card.tmdbId, ask = false).orEmpty().flatMap { it.videos }.filter { it.season == season && it.title.isNotEmpty() }.associate { it.episode to it.title }
-        return (0 until data.length()).mapNotNull { data.optJSONObject(it) }.associate { it.optInt("episode_number") to it.optString("name") }
+            ?: return listed?.said(card.type, card.tmdbId, ask = false).orEmpty().flatMap { it.videos }.filter { it.season == season && it.title.isNotEmpty() }.associate { it.episode to EpisodeInfo(it.title) }
+        return (0 until data.length()).mapNotNull { data.optJSONObject(it) }
+            .associate { it.optInt("episode_number") to EpisodeInfo(it.optString("name"), it.optInt("runtime").takeIf { m -> m > 0 }) }
     }
 }

@@ -140,6 +140,8 @@ data class Source(
     val service: String? = null,
     /** False: its addon says that the service has to fetch it first. */
     val ready: Boolean = true,
+    /** The release's or the file's own, where nothing else tells it from others (standard B334). */
+    val name: String = "",
 )
 
 /** One audio track: its ISO 639-1 language (null when the file doesn't say) and its name, "DD+ 5.1". */
@@ -147,6 +149,9 @@ data class AudioTrack(val language: String?, val name: String)
 
 /** What can be heard in each language, both in file order. */
 fun List<AudioTrack>.byLanguage(): Map<String?, List<String>> = groupBy({ it.language }, { it.name }).mapValues { it.value.distinct() }
+
+/** An episode's name and, when it is known, how many minutes it lasts. */
+data class EpisodeInfo(val name: String, val minutes: Int? = null)
 
 data class Episode(val season: Int, val episode: Int, val sources: List<Source>)
 

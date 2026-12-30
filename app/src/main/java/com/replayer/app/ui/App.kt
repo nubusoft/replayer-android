@@ -105,7 +105,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 sealed interface Route {
     data object Home : Route
     /** [blocked]: the season and episode that could not start by itself after the one before it (standard B329). */
-    data class Title(val card: TitleCard, val files: Boolean = false, val blocked: Pair<Int, Int>? = null) : Route
+    data class Title(val card: TitleCard, val files: Boolean = false, val blocked: Pair<Int, Int>? = null) : Route {
+        /** The episode whose files show (standard B332): still there when the player over it closes. */
+        val opened = mutableStateOf<Opened?>(null)
+    }
     data class Collection(val name: String) : Route
     /** [leftMs]: how long the file that was left is, when this is another provider's (standard F7). */
     data class Play(val req: com.replayer.app.player.PlayRequest, val resume: Boolean = false, val next: com.replayer.app.player.PlayRequest? = null, val fromStart: Boolean = false, val leftMs: Long? = null) : Route
@@ -213,8 +216,8 @@ fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: Catal
                     val tablet = !isTv() && !isPhone()
                     // A phone's page scrolls under the system bars and keeps clear of them itself.
                     Box(if (isPhone()) Modifier else Modifier.safeDrawingPadding().tvOverscan().padding(top = if (tablet) Tokens.overscanV else 0.dp).padding(horizontal = if (isTv()) 0.dp else Tokens.s2)) { when (val c = catalog.state.value) {
-                        is CatalogState.Ready -> TitleScreen(c.repo, route.card, nav, route.files, route.blocked)
-                        is CatalogState.Failed -> c.repo?.let { TitleScreen(it, route.card, nav, route.files, route.blocked) } ?: Pending(route.card.title)
+                        is CatalogState.Ready -> TitleScreen(c.repo, route.card, nav, route.opened, route.files, route.blocked)
+                        is CatalogState.Failed -> c.repo?.let { TitleScreen(it, route.card, nav, route.opened, route.files, route.blocked) } ?: Pending(route.card.title)
                         else -> Pending(route.card.title)
                     } }
                     }

@@ -40,6 +40,8 @@
     <string name="files_failed">No se han podido cargar los archivos.</string>
     <string name="title_gone">Este título ya no está en el catálogo</string>
     <string name="season_n">Temporada %1$d</string>
+    <string name="season_other">Otros</string>
+    <string name="season_whole">Temporada %1$d completa</string>
 
     <string name="resolving">Obteniendo el enlace…</string>
     <string name="fit_fit">Ajustar</string>
@@ -680,7 +682,6 @@
     <string name="addon_tmdb_hint">Se recomienda una clave de TMDB: trae carteles, sinopsis y logos, y los títulos de algunos addons solo aparecen con ella.</string>
     <string name="addon_needs_tmdb">Algunos de sus títulos solo aparecen con una clave de TMDB.</string>
     <string name="addon_remove_body">Sus títulos y archivos dejan Replayer. Lo visto se conserva. Para volver a añadirlo te hará falta su dirección, y su clave si la tiene.</string>
-    <string name="addon_look">Buscar archivos</string>
     <string name="addon_looking">Buscando archivos…</string>
     <string name="addon_no_files">No se han encontrado archivos.</string>
     <string name="addon_no_episodes">No se conocen sus episodios. Con una clave de TMDB puede que aparezcan.</string>

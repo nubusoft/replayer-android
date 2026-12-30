@@ -176,7 +176,7 @@ class AddonCatalogTest {
         val detail = r.detail(card.titleId)!!
         assertEquals(listOf(1 to 2, 2 to 1), detail.seasons.map { it.number to it.episodeCount })
         assertEquals(listOf(1 to 0, 2 to 0), r.episodes(card.titleId, 1).map { it.episode to it.sources.size })
-        assertEquals(mapOf(1 to "One"), r.episodeNames(card.titleId, 1))
+        assertEquals(mapOf(1 to EpisodeInfo("One")), r.episodeInfo(card.titleId, 1))
         assertTrue(r.unasked(card, 1, 2))
         val at = PlayRequest(card, "addon:x", 1, 1)
         fake.asked.clear()

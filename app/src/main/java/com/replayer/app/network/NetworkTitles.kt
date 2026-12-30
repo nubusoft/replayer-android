@@ -168,8 +168,9 @@ class NetworkTitles(file: File, private val on: () -> Boolean = { true }, privat
 
     /** What its name says of a file. */
     private fun named(uri: String): Source {
-        val said = namedFacts(NetworkAddress.parse(uri)?.name?.text.orEmpty())
-        return Source(0, uri, said.quality, said.hdr, said.remux, emptyList(), said.audio, said.atmos, 0)
+        val name = NetworkAddress.parse(uri)?.name?.text.orEmpty()
+        val said = namedFacts(name)
+        return Source(0, uri, said.quality, said.hdr, said.remux, emptyList(), said.audio, said.atmos, 0, name = name)
     }
 
     /** Folders that are no longer in the catalog. */

@@ -107,7 +107,7 @@ internal data class Release(val id: String, val name: String, val type: MediaTyp
                 when (it.trim().lowercase()) { "spa" -> "es"; "eng" -> "en"; "fra", "fre" -> "fr"; "ita" -> "it"; "deu", "ger" -> "de"; else -> it.takeIf { code -> code.length == 2 } }
             }, SourceInfo.withAtmos(SourceInfo.audio(attrs["audio"].orEmpty()).codecs, atmos), atmos,
             attrs["size"]?.toLongOrNull() ?: 0, videoCodec = attrs["video"],
-            season = number("season"), episode = number("episode"), playable = !threeD, threeD = threeD)
+            season = number("season"), episode = number("episode"), playable = !threeD, threeD = threeD, name = name)
     }
 }
 
