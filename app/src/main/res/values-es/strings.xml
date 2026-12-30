@@ -40,6 +40,10 @@
     <string name="files_failed">No se han podido cargar los archivos.</string>
     <string name="title_gone">Este título ya no está en el catálogo</string>
     <string name="season_n">Temporada %1$d</string>
+    <string name="credits_director">Dirección: %1$s</string>
+    <string name="credits_creator">Creación: %1$s</string>
+    <string name="credits_cast">Reparto: %1$s</string>
+    <string name="search_more_tmdb">Más en TMDB</string>
     <string name="season_other">Otros</string>
     <string name="season_whole">Temporada %1$d completa</string>
 

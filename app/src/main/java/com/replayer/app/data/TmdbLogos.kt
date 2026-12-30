@@ -116,7 +116,7 @@ object TmdbLogos {
         val isV3Key = key.length == 32 && key.all { it.isDigit() || it in 'a'..'f' || it in 'A'..'F' }
         val headers = if (isV3Key) mapOf("Accept" to "application/json") else mapOf("Authorization" to "Bearer $key", "Accept" to "application/json")
         val full = if (isV3Key) url + (if ('?' in url) "&" else "?") + "api_key=" + key else url
-        return httpGet(full, maxBytes = 1 shl 20, headers = headers, keyed = true)
+        return httpGet(full, maxBytes = 4L shl 20, headers = headers, keyed = true)
     }
 
     /** TMDB's HTTP status for [key] alone: 401 when it is refused. */

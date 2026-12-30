@@ -157,6 +157,29 @@ class AddonCatalogTest {
         } finally { Playback.language = was }
     }
 
+    /** B336 */
+    @Test fun `who made a title comes with TMDB's details, or from the addon without a key`() = repo().use { r ->
+        fun people(vararg names: String) = names.joinToString { """{"name": "$it", "job": "Director"}""" }
+        fake.pages["meta/series/tmdb%3A70523.json"] = """{"meta": {"id": "tmdb:70523", "type": "series", "name": "Dark", "director": ["One"], "links": [
+            {"name": "Two", "category": "Cast", "url": "https://a.test/never"}, {"name": "Three", "category": "Writers"}]}}"""
+        MediaType.entries.forEach { r.refreshRow(RowKind.POPULAR, it) }
+        val (film, series) = r.card(MediaType.MOVIE, 10378)!! to r.card(MediaType.SERIES, 70523)!!
+        assertEquals(Credits(listOf("One"), listOf("Two")), r.detail(series.titleId)!!.credits)
+        assertEquals("nobody says", Credits(), r.detail(film.titleId)!!.credits)
+        Playback.secrets.setTmdbKey("k")
+        val asked = asking(r) { path ->
+            if ("credits" !in path) JSONObject("""{"title": "T"}""")
+            else if (path.startsWith("tv/")) JSONObject("""{"name": "Dark", "created_by": [{"name": "Baran"}, {"name": "Jantje"}, {"name": "Third"}], "credits": {"cast": [${people("a", "b", "c", "d", "e", "f")}]}}""")
+            else JSONObject("""{"title": "Bunny", "credits": {"cast": [], "crew": [{"name": "Not", "job": "Writer"}, ${people("Sacha")}]}}""")
+        }
+        assertEquals("no more than fit, and the addon's no longer", Credits(listOf("Baran", "Jantje"), listOf("a", "b", "c", "d", "e")), r.detail(series.titleId)!!.credits)
+        r.learn() // Of everything there is, without who made it.
+        assertEquals(Credits(listOf("Sacha")), r.detail(film.titleId)!!.credits)
+        assertEquals(Credits(listOf("Sacha")), r.glance(film).credits)
+        r.detail(film.titleId)
+        assertEquals("with the details, and once", 1, asked.count { it.startsWith("movie/10378?") && it.endsWith("&append_to_response=credits") })
+    }
+
     /** B953 */
     @Test fun `a title that another provider has is one title, with the files of both`() = repo(nebula = true).use { r ->
         r.refreshRow(RowKind.POPULAR, MediaType.MOVIE)

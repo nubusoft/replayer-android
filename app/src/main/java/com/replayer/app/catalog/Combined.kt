@@ -101,6 +101,8 @@ class CatalogRepository internal constructor(
         const val TOP_RATED_POOL = NebulaReader.TOP_RATED_POOL
         const val RECENT_LINKS = NebulaReader.RECENT_LINKS
         const val ROW_PAGE = 30
+        /** Where who made a title is in what is kept of TMDB's word. */
+        private const val CREDITS = "_credits"
         /** How many times the addons' lists are asked for more to fill one page of a filtered grid. */
         private const val FILTER_ROUNDS = 10
 
@@ -538,13 +540,14 @@ class CatalogRepository internal constructor(
         return find(card)?.let { detail(it.titleId) }
     }
 
-    private fun metadata(c: TitleCard, season: Int = -1): JSONObject? {
+    /** [credits]: with who made it, which one that was only learnt about doesn't have (standard B336). */
+    private fun metadata(c: TitleCard, season: Int = -1, credits: Boolean = false): JSONObject? {
         if (db == null || c.tmdbId <= 0) return null
         val language = askedLanguage(Playback.language())
         val key = Playback.secrets.tmdbKey()
         val cached = keptMetadata(c, language, season)
-        if (key == null || (cached != null && System.currentTimeMillis()-cached.optLong("_at") < 86400000)) return cached
-        return runCatching { askAbout(c.type, c.tmdbId, language, season, key) }.getOrNull() ?: cached
+        if (key == null || (cached != null && (!credits || cached.has(CREDITS)) && System.currentTimeMillis()-cached.optLong("_at") < 86400000)) return cached
+        return runCatching { askAbout(c.type, c.tmdbId, language, season, key, credits) }.getOrNull() ?: cached
     }
 
     private fun keptMetadata(c: TitleCard, language: String, season: Int = -1): JSONObject? =
@@ -552,12 +555,29 @@ class CatalogRepository internal constructor(
             .firstOrNull()?.let(::JSONObject)
 
     /** What TMDB says now, kept. Null: it doesn't know it. Blocking; throws if it doesn't answer. */
-    private fun askAbout(type: MediaType, id: Long, language: String, season: Int, key: String): JSONObject? {
+    private fun askAbout(type: MediaType, id: Long, language: String, season: Int, key: String, credits: Boolean = false): JSONObject? {
         val kind = if (type == MediaType.SERIES) "tv" else "movie"
-        val data = askTmdb("$kind/$id" + (if (season < 0) "" else "/season/$season") + "?language=$language", key) ?: return null
+        val data = askTmdb("$kind/$id" + (if (season < 0) "" else "/season/$season") + "?language=$language" + (if (credits) "&append_to_response=credits" else ""), key) ?: return null
+        if (credits) data.keepCredits(type)
         data.put("_at", System.currentTimeMillis())
         execute("INSERT OR REPLACE INTO metadata VALUES(?,?,?,?,?)", type.db, id, language, season, data)
         return data
+    }
+
+    /** In place of everybody who worked in it, whom nothing else is done with. */
+    private fun JSONObject.keepCredits(type: MediaType) {
+        val all = remove("credits") as? JSONObject
+        fun names(list: JSONArray?, most: Int, takes: (JSONObject) -> Boolean = { true }) =
+            JSONArray((0 until (list?.length() ?: 0)).asSequence().mapNotNull { list?.optJSONObject(it) }.filter(takes).mapNotNull { it.text("name") }.distinct().take(most).toList())
+        val by = if (type == MediaType.SERIES) names(optJSONArray("created_by"), Credits.BY) else names(all?.optJSONArray("crew"), Credits.BY) { it.optString("job") == "Director" }
+        put(CREDITS, JSONObject().put("by", by).put("cast", names(all?.optJSONArray("cast"), Credits.CAST)))
+    }
+
+    /** TMDB's with a key, the addon's without one. */
+    private fun creditsOf(meta: JSONObject?, told: com.replayer.app.addon.AddonTitle?): Credits {
+        val kept = meta?.optJSONObject(CREDITS)
+        fun names(field: String) = kept?.optJSONArray(field)?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
+        return if (kept != null) Credits(names("by"), names("cast")) else if (told == null || hasKey()) Credits() else Credits(told.directors.take(Credits.BY), told.cast.take(Credits.CAST))
     }
 
     /** ISO 639-1, from TMDB: null without the user's key. Blocking. */
@@ -574,7 +594,7 @@ class CatalogRepository internal constructor(
         synchronized(opened) { opened[titleId] = answer.getOrNull().orEmpty().mapIndexed { i, f -> f.source(i) } }
         val releases = files(titleId)
         val own = network?.title(c.type, c.tmdbId)
-        val meta = metadata(c)
+        val meta = metadata(c, credits = true)
         // Waited for only when nobody else tells it: an addon that is slow holds up no page (standard B957).
         val here = if (c.type == MediaType.SERIES) n?.seasons.orEmpty().isNotEmpty() || releases.isNotEmpty() else meta != null || n != null
         val said = listed?.run { if (here) said(c.type, c.tmdbId, ask = false).also { addons?.look(c.type, c.tmdbId) } else said(c.type, c.tmdbId, ask = true) }.orEmpty()
@@ -596,7 +616,7 @@ class CatalogRepository internal constructor(
             meta?.optInt("runtime")?.takeIf { it > 0 }?.times(60) ?: n?.durationSec ?: told?.minutes?.times(60),
             (0 until genres.length()).mapNotNull { genres.optJSONObject(it)?.text("name") }.ifEmpty { n?.genres.orEmpty() }.ifEmpty { said.flatMap { it.genres }.let { if (it.isEmpty() || hasKey()) emptyList() else addonGenres(it) } },
             n?.category.orEmpty(), if (n != null) n.collection else meta?.optJSONObject("belongs_to_collection")?.text("name"), n?.imdbId, seasons.values.sortedBy { it.number }, meta?.text("original_language"),
-            filesFailed = answer.isFailure && if (c.type == MediaType.MOVIE) nebula?.movieSources(titleId).isNullOrEmpty() && releases.isEmpty() else seasons.isEmpty() && releases.isEmpty())
+            filesFailed = answer.isFailure && if (c.type == MediaType.MOVIE) nebula?.movieSources(titleId).isNullOrEmpty() && releases.isEmpty() else seasons.isEmpty() && releases.isEmpty(), credits = creditsOf(meta, told))
     }
 
     /** What TMDB said of the pictures of addons' titles while this is open. */
@@ -638,6 +658,7 @@ class CatalogRepository internal constructor(
             meta?.optInt("runtime")?.takeIf { it > 0 }?.times(60) ?: n?.durationSec,
             n?.seasons?.count { it.number > 0 }?.takeIf { it > 0 } ?: meta?.optInt("number_of_seasons") ?: 0,
             if (c.type == MediaType.MOVIE) movieSources(c.titleId) else emptyList(),
+            creditsOf(meta, listed?.said(c.type, c.tmdbId, ask = false)?.firstOrNull()),
         )
     }
 

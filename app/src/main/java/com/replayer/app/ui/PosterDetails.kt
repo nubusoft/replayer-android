@@ -190,6 +190,7 @@ private fun DetailsPanel(card: TitleCard, g: Glance?, modifier: Modifier) {
         },
         // As many whole lines as its height holds.
         text = { Text(g?.overview.orEmpty(), style = small, color = Tokens.textPrimary, overflow = TextOverflow.Ellipsis) },
+        credits = { if (g != null) CreditsLine(card.type, g.credits, small) },
     )
 }
 
@@ -200,18 +201,23 @@ private const val LOGO_SHARE = 0.28f
 @Composable
 private fun FilledColumn(
     modifier: Modifier, headGrows: Boolean, head: @Composable () -> Unit, facts: @Composable () -> Unit, badges: @Composable () -> Unit, text: @Composable () -> Unit,
-) = Layout(listOf(head, facts, badges, text), modifier) { (top, facts, badges, text), box ->
+    /** Only where the synopsis keeps two lines. */
+    credits: @Composable () -> Unit,
+) = Layout(listOf(head, facts, badges, text, credits), modifier) { (top, facts, badges, text, credits), box ->
     val wide = Constraints(maxWidth = box.maxWidth)
     val space = Tokens.sHalf.roundToPx()
     val middle = (facts + badges).map { it.measure(wide) }.filter { it.height > 0 }
     val taken = middle.sumOf { it.height + space }
     val logo = (box.maxHeight * LOGO_SHARE).roundToInt()
     val written = if (headGrows) null else top.first().measure(wide)
-    val room = (box.maxHeight - taken - space - (written?.height ?: logo)).coerceAtLeast(0)
+    val all = (box.maxHeight - taken - space - (written?.height ?: logo)).coerceAtLeast(0)
+    // Of the same type as the synopsis, so as high as a line of it.
+    val made = credits.firstOrNull()?.measure(wide)?.takeIf { all >= it.height * 3 + space }
+    val room = all - (made?.let { it.height + space } ?: 0)
     val synopsis = text.first().measure(wide.copy(maxHeight = room)).takeIf { it.width > 0 && it.height <= room }
     var over = room - (synopsis?.height ?: 0)
     val first = written ?: top.first().measure(Constraints.fixed(box.maxWidth, minOf(logo + over, Specs.TitlePage.logoHeight.roundToPx()))).also { over -= it.height - logo }
-    val parts = listOf(first) + middle + listOfNotNull(synopsis)
+    val parts = listOf(first) + middle + listOfNotNull(synopsis, made)
     // With no synopsis, or one too short to reach the bottom, they stay together at the top.
     val extra = if (synopsis != null && parts.size > 1 && over < space * 2 * parts.size) over / (parts.size - 1) else 0
     layout(box.maxWidth, box.maxHeight) {

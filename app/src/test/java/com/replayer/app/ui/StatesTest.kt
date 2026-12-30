@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
@@ -121,6 +122,8 @@ class StatesTest {
     private fun press(label: String) {
         val node = rule.onAllNodes((hasText(label) or hasContentDescription(label)) and hasClickAction())[0]
         repeat(2) { node.performSemanticsAction(SemanticsActions.RequestFocus); rule.waitForIdle() }
+        // Home may be giving the focus to its first card meanwhile.
+        repeat(10) { if (runCatching { node.assertIsFocused() }.isFailure) { Thread.sleep(100); node.performSemanticsAction(SemanticsActions.RequestFocus); rule.waitForIdle() } }
         key(KeyEvent.KEYCODE_DPAD_CENTER)
     }
 
@@ -606,6 +609,18 @@ class StatesTest {
     private fun click(label: String) {
         rule.onAllNodes((hasText(label) or hasContentDescription(label)) and hasClickAction())[0].performClick()
         rule.waitForIdle()
+    }
+
+    /** B336 */
+    @Test fun `a title says who made it, in a line that nothing focuses`() {
+        val fake = dark().apply { pages["meta/series/tmdb%3A70523.json"] = pages["meta/series/tmdb%3A70523.json"]!!.replace("\"videos\"", "\"cast\": [\"Louis\", \"Lisa\"], \"videos\"") }
+        withAddon(fake, nebula = false) {
+            press(text(R.string.nav_series))
+            wait("Dark")
+            press("Dark")
+            wait(context.getString(R.string.credits_cast, "Louis, Lisa"))
+            assertEquals(0, rule.onAllNodes(hasText("Louis", substring = true) and hasClickAction()).fetchSemanticsNodes().size)
+        }
     }
 
     /** B332, B333, B956 */

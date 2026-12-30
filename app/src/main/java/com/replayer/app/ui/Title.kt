@@ -112,6 +112,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.replayer.app.R
 import com.replayer.app.catalog.CatalogRepository
+import com.replayer.app.catalog.Credits
 import com.replayer.app.catalog.Episode
 import com.replayer.app.catalog.EpisodeInfo
 import com.replayer.app.catalog.MediaType
@@ -357,6 +358,7 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
             heroHead(Modifier)
             // Measured last on TV: it gets what the buttons leave, and is cut to whole lines (standard B331).
             if (d.overview.isNotBlank()) heroDescription(if (tv) Modifier.weight(1f, fill = false) else Modifier)
+            CreditsLine(card.type, d.credits, MaterialTheme.typography.bodyMedium.overArt())
             heroActions(Modifier.padding(top = Tokens.s2))
         }
     }
@@ -493,6 +495,7 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
     } else {
         PhoneTitle(
             overview = d.overview,
+            credits = { CreditsLine(card.type, d.credits, MaterialTheme.typography.bodyMedium.overArt()) },
             head = { heroHead(Modifier.fillMaxWidth()) },
             actions = {
                 playButton()
@@ -556,7 +559,7 @@ private const val PHONE_ITEMS_ABOVE = 4
  * On its side, two of them: the title and its actions at the left, the files at the right. Turning it keeps the place.
  */
 @Composable
-private fun PhoneTitle(overview: String, head: @Composable () -> Unit, actions: @Composable () -> Unit, seasons: @Composable (PaddingValues) -> Unit, rows: LazyListScope.() -> Unit) {
+private fun PhoneTitle(overview: String, credits: @Composable () -> Unit, head: @Composable () -> Unit, actions: @Composable () -> Unit, seasons: @Composable (PaddingValues) -> Unit, rows: LazyListScope.() -> Unit) {
     val sideways = isPhoneSideways()
     val safe = WindowInsets.safeDrawing.asPaddingValues()
     val dir = LocalLayoutDirection.current
@@ -576,7 +579,12 @@ private fun PhoneTitle(overview: String, head: @Composable () -> Unit, actions: 
         if (sideways) files.requestScrollToItem((page.firstVisibleItemIndex - PHONE_ITEMS_ABOVE + 1).coerceAtLeast(0))
         else if (files.canScrollBackward) page.requestScrollToItem(files.firstVisibleItemIndex + PHONE_ITEMS_ABOVE - 1)
     }
-    val more: @Composable () -> Unit = { Overview(overview, open) { open = !open } }
+    val more: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
+            Overview(overview, open) { open = !open }
+            credits()
+        }
+    }
     if (sideways) Row(Modifier.fillMaxSize().padding(start = left, end = right), horizontalArrangement = Arrangement.spacedBy(Tokens.s3)) {
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(details).padding(top = top, bottom = bottom), verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
             head(); actions(); more()
@@ -626,6 +634,15 @@ private fun Modifier.pastMargins(left: Dp, right: Dp) = layout { m, c ->
     val width = c.maxWidth + (left + right).roundToPx()
     val p = m.measure(c.copy(minWidth = width, maxWidth = width))
     layout(c.maxWidth, p.height) { p.place(-left.roundToPx(), 0) }
+}
+
+/** Who made it, in one line of text (standard B336): nothing when nobody says. */
+@Composable
+internal fun CreditsLine(type: MediaType, credits: Credits, style: TextStyle) {
+    val by = credits.by.ifEmpty { null }?.let { stringResource(if (type == MediaType.SERIES) R.string.credits_creator else R.string.credits_director, it.joinToString(", ")) }
+    val cast = credits.cast.ifEmpty { null }?.let { stringResource(R.string.credits_cast, it.joinToString(", ")) }
+    val text = listOfNotNull(by, cast).ifEmpty { return }.joinToString(" · ")
+    Text(text, style = style, color = Tokens.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /** A few lines of the overview and, if there are more, a button that opens the rest. */

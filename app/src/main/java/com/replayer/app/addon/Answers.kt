@@ -77,11 +77,13 @@ internal data class AddonTitle(
     val poster: String?, val backdrop: String?, val released: String?, val minutes: Int?, val videos: List<AddonVideo>,
     /** As the addon writes them: what is TMDB's among them is for whoever asks ([com.replayer.app.catalog.genreNamed]). */
     val genres: List<String> = emptyList(),
+    val directors: List<String> = emptyList(), val cast: List<String> = emptyList(),
 )
 
 /** As [titleOf] reads it, without what nothing is done with. */
 internal fun AddonTitle.toJson(): JSONObject = JSONObject().put("type", type.db).put("id", own).put("moviedb_id", id.tmdb).put("name", name).put("releaseInfo", year?.toString())
     .put("description", overview).put("imdbRating", rating).put("poster", poster?.let(::pictured)).put("background", backdrop?.let(::pictured)).put("released", released).put("runtime", minutes).put("genres", JSONArray(genres))
+    .put("director", JSONArray(directors)).put("cast", JSONArray(cast))
     .put("videos", JSONArray(videos.map { JSONObject().put("id", it.id).put("season", it.season).put("episode", it.episode).put("title", it.title).put("released", it.released) }))
 
 /** An episode that an addon lists. [id]: what its files are asked by. */
@@ -102,6 +104,8 @@ private const val TITLE = 300
 private const val LINKED = 200
 private const val GENRE = 60
 private const val GENRES = 30
+private const val NAME = 100
+private const val NAMES = 10
 
 private fun ratingOf(text: String) = text.trim().toDoubleOrNull()?.takeIf { it > 0 && it <= 10 }
 
@@ -120,6 +124,8 @@ internal fun titleOf(item: JSONObject, type: MediaType): AddonTitle? {
     fun said(field: String) = when (val v = item.opt(field)) { is String -> v; is Number -> v.toString(); else -> "" }
     // What they say alone: where they lead to is neither read nor opened.
     val links = item.optJSONArray("links")?.objects(LINKED).orEmpty().mapNotNull { l -> l.text("category")?.let { c -> l.text("name")?.let { c to it } } }
+    fun names(field: String, category: String) = (textsOf(item.opt(field)) + links.filter { it.first.equals(category, ignoreCase = true) }.map { it.second })
+        .map { it.shown(NAME) }.filter { it.isNotEmpty() }.distinct().take(NAMES)
     return AddonTitle(
         type, item.text("id")!!, id, name,
         Regex("(?<!\\d)\\d{4}(?!\\d)").find(said("releaseInfo"))?.value?.toInt()?.takeIf { it > 0 },
@@ -134,6 +140,7 @@ internal fun titleOf(item: JSONObject, type: MediaType): AddonTitle? {
             )
         }.distinctBy { it.season to it.episode },
         (textsOf(item.opt("genres") ?: item.opt("genre")) + links.filter { it.first == "Genres" }.map { it.second }).map { it.shown(GENRE) }.distinct().take(GENRES),
+        names("director", "Directors"), names("cast", "Cast"),
     )
 }
 

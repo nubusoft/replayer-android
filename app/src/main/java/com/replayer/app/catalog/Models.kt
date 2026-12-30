@@ -86,10 +86,16 @@ data class TitleDetail(
     val originalLanguage: String? = null,
     /** It has no files here, and its provider failed or didn't answer: there may be some. */
     val filesFailed: Boolean = false,
+    val credits: Credits = Credits(),
 )
 
+/** Who made a title, by name (standard B336). [by]: its directors, or a series' creators. */
+data class Credits(val by: List<String> = emptyList(), val cast: List<String> = emptyList()) {
+    companion object { const val BY = 2; const val CAST = 5 }
+}
+
 /** What a grid says of the title in focus ([CatalogRepository.glance]). [seasons]: 0 when unknown; [files]: a film's. */
-data class Glance(val card: TitleCard, val overview: String, val durationSec: Int?, val seasons: Int, val files: List<Source>)
+data class Glance(val card: TitleCard, val overview: String, val durationSec: Int?, val seasons: Int, val files: List<Source>, val credits: Credits = Credits())
 
 data class CollectionInfo(val name: String, val count: Int, val posterPath: String?) {
     /** The catalog appends " - Colección" to every name. */
