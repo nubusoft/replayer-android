@@ -13,6 +13,7 @@ import com.replayer.app.data.Secrets
 import com.replayer.app.data.imageLoader
 import com.replayer.app.data.askedLanguage
 import com.replayer.app.debrid.Debrid
+import com.replayer.app.net.USER_AGENT
 import com.replayer.app.network.NetworkExplorer
 import com.replayer.app.network.NetworkTitles
 import com.replayer.app.network.TitleSearch
@@ -102,15 +103,14 @@ class ReplayerApp : Application() {
         com.replayer.app.player.FileFactsStore.onRead = { uri, facts ->
             if (com.replayer.app.network.NetworkAddress.isOne(uri)) scope.launch(kotlinx.coroutines.Dispatchers.IO) { titles.correct(uri, facts) }
         }
-        val userAgent = "replayer-android/${packageManager.getPackageInfo(packageName, 0).versionName}"
-        val addons = AddonClient(userAgent)
+        val addons = AddonClient(USER_AGENT)
         Addons.shared = Addons({ Playback.secrets }, addons, { on ->
             AddonTitles(java.io.File(filesDir, "addons.sqlite"), addons, on, IdSources(
                 here = { type, ids -> catalog.current?.tmdbOf(type, ids).orEmpty() }, hereImdb = { type, id -> catalog.current?.imdbOf(type, id) },
                 hasKey = { Playback.secrets.tmdbKey() != null }, language = { com.replayer.app.data.askedLanguage(Playback.language()) }, tmdb = { path -> Playback.secrets.tmdbKey()?.let { com.replayer.app.data.TmdbLogos.ask(path, it) } },
             ))
         })
-        catalog = CatalogStore(filesDir, userAgent, scope, { isOnline() }, { userPrefs.catalogFailure = it }) {
+        catalog = CatalogStore(filesDir, USER_AGENT, scope, { isOnline() }, { userPrefs.catalogFailure = it }) {
             userPrefs.catalogTitles = (it.movies + it.series).toInt()
             userPrefs.catalogUpdated = System.currentTimeMillis()
             NetworkExplorer.shared?.catalogUpdated()

@@ -4,12 +4,28 @@ package com.replayer.app
 
 import android.app.Application
 import android.content.Context
+import android.net.Uri
+import androidx.media3.datasource.DataSpec
 import androidx.test.core.app.ApplicationProvider
+import com.replayer.app.data.Playback
+import com.replayer.app.data.Secrets
+import com.replayer.app.data.picturesHttp
+import com.replayer.app.net.USER_AGENT
+import com.replayer.app.net.httpRequest
+import com.replayer.app.net.userAgentOf
+import com.replayer.app.player.videoHttpFactory
+import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.util.Collections
+import kotlin.concurrent.thread
 
 /** F8: a development build is another app beside the released one. */
 @RunWith(RobolectricTestRunner::class)
@@ -19,6 +35,29 @@ class DevelopmentBuildTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("com.replayer.app.dev", context.packageName)
         assertEquals("Replayer dev", context.applicationInfo.loadLabel(context.packageManager).toString())
+    }
+
+    /** F173 */
+    @Test fun `it tells servers so, wherever it asks`() {
+        assertEquals("replayer-android/1.0.0", userAgentOf("com.replayer.app", "1.0.0"))
+        assertEquals("replayer-android-dev/1.0.0", userAgentOf("com.replayer.app.dev", "1.0.0"))
+        assertEquals("replayer-android-dev/${BuildConfig.VERSION_NAME}", USER_AGENT)
+        Playback.secrets = Secrets(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("agent", Context.MODE_PRIVATE))
+        assertEquals(USER_AGENT, Playback.resolverConfig().userAgent)
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { server ->
+            val said = Collections.synchronizedList(ArrayList<String>())
+            thread(isDaemon = true) {
+                while (true) (try { server.accept() } catch (_: IOException) { return@thread }).use { s ->
+                    s.getInputStream().bufferedReader().lineSequence().takeWhile { it.isNotEmpty() }.filter { it.startsWith("User-Agent", ignoreCase = true) }.forEach { said += it.substringAfter(": ") }
+                    s.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                }
+            }
+            val url = "http://127.0.0.1:${server.localPort}/"
+            httpRequest(url, ByteArrayOutputStream(), 10, allowHttp = true)
+            picturesHttp().newCall(Request.Builder().url(url).build()).execute().close()
+            videoHttpFactory().createDataSource().run { open(DataSpec(Uri.parse(url))); close() }
+            assertEquals(List(3) { USER_AGENT }, said.toList())
+        }
     }
 
     @Test fun `its icon and banner are marked`() {

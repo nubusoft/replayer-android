@@ -269,7 +269,7 @@ private const val LOGO_KEPT = 64 * 1024
 /** The picture at [address] as it is kept (F170): a small PNG in Base64. Null if it can't be had. Blocking. */
 private fun fetchLogo(address: String): String? = try {
     val out = ByteArrayOutputStream()
-    if (httpRequest(address, out, LOGO_BYTES, mapOf("User-Agent" to "replayer-android"), wholeMs = LOGO_MS) == 200) smallLogo(out.toByteArray()) else null
+    if (httpRequest(address, out, LOGO_BYTES, wholeMs = LOGO_MS) == 200) smallLogo(out.toByteArray()) else null
 } catch (e: InterruptedException) {
     throw e
 } catch (_: Exception) {

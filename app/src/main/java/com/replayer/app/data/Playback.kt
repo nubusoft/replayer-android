@@ -13,6 +13,7 @@ import com.replayer.app.nebula.ResolveError
 import com.replayer.app.nebula.ResolveException
 import com.replayer.app.nebula.ResolvedLink
 import com.replayer.app.nebula.ResolverConfig
+import com.replayer.app.net.USER_AGENT
 import com.replayer.app.player.AddonLink
 import com.replayer.app.player.DeviceAnswers
 import com.replayer.app.player.linkOpens
@@ -21,8 +22,6 @@ import java.net.URI
 /** Turning a catalog file (`nebula://…`) or a loose hoster link into something to play: resolver → debrid → URL. */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class) // [device] holds Media3 types.
 object Playback {
-    private val userAgent = "replayer-android/${BuildConfig.VERSION_NAME}"
-
     /**
      * The address and secret the Nebula provider brought, over the build's (local.properties in debug builds). The
      * identity is Replayer's own at its running version, never stored, so it can't go stale after an app update.
@@ -31,7 +30,7 @@ object Playback {
         fun pick(f: ProviderField, default: String) = secrets.provider(f) ?: default
         return ResolverConfig(
             baseUrl = pick(ProviderField.URL, BuildConfig.RESOLVER_URL),
-            userAgent = userAgent,
+            userAgent = USER_AGENT,
             client = "replayer",
             version = BuildConfig.VERSION_NAME,
             secret = pick(ProviderField.SECRET, BuildConfig.RESOLVER_SECRET),
@@ -43,7 +42,7 @@ object Playback {
     @Synchronized private fun resolver(): NebulaResolver {
         val config = resolverConfig()
         resolverFor?.takeIf { it.first == config }?.let { return it.second }
-        return NebulaResolver(config, userAgent, language = { askedLanguage(language()) }).also { resolverFor = config to it }
+        return NebulaResolver(config, USER_AGENT, language = { askedLanguage(language()) }).also { resolverFor = config to it }
     }
 
     /** Set by [com.replayer.app.ReplayerApp] at start. */
@@ -63,7 +62,7 @@ object Playback {
         else -> false
     }
 
-    internal var unlocker: (Debrid, key: String) -> com.replayer.app.debrid.Unlocker = { d, key -> d.client(key, userAgent) }
+    internal var unlocker: (Debrid, key: String) -> com.replayer.app.debrid.Unlocker = { d, key -> d.client(key, USER_AGENT) }
 
     /** Hosters that only stream through a debrid service. */
     private val debridHosts = setOf("1fichier.com")

@@ -13,8 +13,8 @@ import androidx.media3.datasource.DataSourceException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
-import com.replayer.app.BuildConfig
 import com.replayer.app.nebula.ResolvedLink
+import com.replayer.app.net.USER_AGENT
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.Collections
@@ -25,11 +25,10 @@ import java.util.Collections
  */
 @UnstableApi
 fun videoHttpFactory(): DefaultHttpDataSource.Factory = DefaultHttpDataSource.Factory()
-    .setUserAgent(VIDEO_USER_AGENT)
+    .setUserAgent(USER_AGENT)
     .setAllowCrossProtocolRedirects(true)
     .setConnectTimeoutMs(VIDEO_CONNECT_MS).setReadTimeoutMs(VIDEO_READ_MS)
 
-internal const val VIDEO_USER_AGENT = "replayer-android/${BuildConfig.VERSION_NAME}"
 internal const val VIDEO_CONNECT_MS = 15_000
 internal const val VIDEO_READ_MS = 30_000
 

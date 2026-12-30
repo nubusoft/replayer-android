@@ -2,7 +2,6 @@
 // Copyright the Replayer authors
 package com.replayer.app.data
 
-import com.replayer.app.BuildConfig
 import com.replayer.app.net.httpGet
 import java.io.IOException
 import java.net.URI
@@ -15,7 +14,6 @@ const val REPLAYER_REPO = "$PROJECT/replayer-android"
 /** Only for its last version (standard F150). */
 const val TRVL_REPO = "$PROJECT/trvl-android"
 
-internal val RELEASE_HEADERS = mapOf("User-Agent" to "replayer-android/${BuildConfig.VERSION_NAME}")
 
 /** The release has no `SHA256SUMS` that says what the file is. */
 class NoSums : IOException("no usable SHA256SUMS")
@@ -60,7 +58,7 @@ class Releases(private val repo: String, private val api: String = apiOf(repo)) 
     }
 
     private fun get(url: String, most: Long): String {
-        val answer = httpGet(url, most, RELEASE_HEADERS)
+        val answer = httpGet(url, most)
         if (answer.status != 200) throw IOException("HTTP ${answer.status}")
         return answer.body.decodeToString()
     }

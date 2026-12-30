@@ -34,6 +34,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.replayer.app.BuildConfig
 import com.replayer.app.data.Playback
+import com.replayer.app.net.USER_AGENT
 import dev.jdtech.mpv.MPVLib
 import java.io.File
 import java.security.KeyStore
@@ -138,7 +139,7 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
         if (session > 0) opt("audiotrack-session-id", "$session")
         // Network: TLS verified against Android's system CAs; Replayer's own User-Agent; a RAM cache, nothing on disk.
         opt("tls-verify", "yes"); opt("tls-ca-file", writeSystemCas(context).path)
-        opt("user-agent", "replayer-android/${BuildConfig.VERSION_NAME}")
+        opt("user-agent", USER_AGENT)
         opt("network-timeout", "30"); opt("cache", "yes"); opt("cache-on-disk", "no")
         val backBytes = bufferBytes?.div(3) ?: (32 * 1024 * 1024)
         opt("demuxer-max-bytes", (bufferBytes?.minus(backBytes) ?: (64 * 1024 * 1024)).toString())

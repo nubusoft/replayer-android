@@ -3,7 +3,7 @@
 package com.replayer.app.network
 
 import android.util.Xml
-import com.replayer.app.BuildConfig
+import com.replayer.app.net.USER_AGENT
 import com.replayer.app.net.redirected
 import okhttp3.Call
 import okhttp3.ConnectionSpec
@@ -142,7 +142,7 @@ private class WebDav(private val server: NetworkServer, authorities: KeyStore?) 
 
     /** Sends the user's login to the server alone (F6): a redirect goes on only within the same host. */
     private fun send(request: Request.Builder, connecting: Boolean = false, limit: Limit? = null): Pair<Response, Call> {
-        request.header("User-Agent", "replayer-android/${BuildConfig.VERSION_NAME}")
+        request.header("User-Agent", USER_AGENT)
         login?.let { request.header("Authorization", it) }
         repeat(MAX_REDIRECTS + 1) {
             val call = (if (limit == null) client else patient).newCall(request.build())

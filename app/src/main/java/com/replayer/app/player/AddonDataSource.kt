@@ -14,6 +14,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import com.replayer.app.nebula.ResolveError
 import com.replayer.app.nebula.ResolveException
+import com.replayer.app.net.USER_AGENT
 import java.io.IOException
 import java.io.InputStream
 import java.io.InterruptedIOException
@@ -167,6 +168,6 @@ fun videoHttp(
     parallel: Boolean = false, traffic: TransferListener? = null, connectMs: Int = VIDEO_CONNECT_MS, readMs: Int = VIDEO_READ_MS,
 ): (AddonLink?) -> DataSource.Factory = { addon ->
     val one = if (addon == null) videoHttpFactory().setConnectTimeoutMs(connectMs).setReadTimeoutMs(readMs).setTransferListener(traffic)
-        else DataSource.Factory { AddonDataSource(addon, VIDEO_USER_AGENT, connectMs, readMs).apply { traffic?.let(::addTransferListener) } }
+        else DataSource.Factory { AddonDataSource(addon, USER_AGENT, connectMs, readMs).apply { traffic?.let(::addTransferListener) } }
     if (parallel) ParallelHttpDataSource.Factory(one) else one
 }

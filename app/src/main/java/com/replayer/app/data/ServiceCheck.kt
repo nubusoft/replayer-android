@@ -8,6 +8,7 @@ import com.replayer.app.addon.Addons
 import com.replayer.app.addon.Refusal
 import com.replayer.app.debrid.Debrid
 import com.replayer.app.debrid.DebridException
+import com.replayer.app.net.USER_AGENT
 import com.replayer.app.origin.Origin
 import com.replayer.app.usenet.NntpClient
 import com.replayer.app.usenet.NntpLoginRefused
@@ -31,8 +32,6 @@ internal fun UsenetAccount.sameLogin(other: UsenetAccount) =
 
 /** Asks each service whether it takes the user's key. Each one is sent only to its own service. Blocking. */
 internal object ServiceChecks {
-    private const val USER_AGENT = "replayer-android/${com.replayer.app.BuildConfig.VERSION_NAME}"
-
     fun debrid(d: Debrid, key: String): ServiceCheck = of { if (d.client(cleanKey(key), USER_AGENT).account()) ServiceCheck.OK else ServiceCheck.NOT_PREMIUM }
     fun tmdb(key: String): ServiceCheck = of { ofStatus(TmdbLogos.status(cleanKey(key))) }
     fun origin(origin: Origin): ServiceCheck = of { ofStatus(origin.status()) }

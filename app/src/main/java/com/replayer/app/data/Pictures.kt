@@ -10,6 +10,7 @@ import coil3.network.NetworkRequest
 import coil3.network.NetworkResponse
 import coil3.network.NetworkResponseBody
 import coil3.network.okhttp.asNetworkClient
+import com.replayer.app.net.USER_AGENT
 import okhttp3.OkHttpClient
 import okio.Buffer
 import okio.buffer
@@ -34,7 +35,10 @@ class KeptPictures(private val store: () -> KeptStore, private val network: Netw
     }
 }
 
+/** OkHttp would say its own name (standard F173). */
+internal fun picturesHttp() = OkHttpClient.Builder().addInterceptor { it.proceed(it.request().newBuilder().header("User-Agent", USER_AGENT).build()) }.build()
+
 fun imageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
-    .components { add(NetworkFetcher.Factory(networkClient = { KeptPictures({ Kept.store }, OkHttpClient().asNetworkClient()) })) }
+    .components { add(NetworkFetcher.Factory(networkClient = { KeptPictures({ Kept.store }, picturesHttp().asNetworkClient()) })) }
     .diskCache(null)
     .build()

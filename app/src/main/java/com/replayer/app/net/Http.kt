@@ -2,6 +2,7 @@
 // Copyright the Replayer authors
 package com.replayer.app.net
 
+import com.replayer.app.BuildConfig
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -35,8 +36,12 @@ internal fun redirected(from: URL, location: String, keyed: Boolean): URL {
     return to
 }
 
+/** Who the app says it is, to every server (standard F173): a development build, the `.dev` application, so that it can be told apart. */
+internal fun userAgentOf(applicationId: String, version: String) = "replayer-android${if (applicationId.endsWith(".dev")) "-dev" else ""}/$version"
+internal val USER_AGENT = userAgentOf(BuildConfig.APPLICATION_ID, BuildConfig.VERSION_NAME)
+
 /**
- * Plain HTTP is refused unless [allowHttp].
+ * Says [USER_AGENT] unless [headers] have another. Plain HTTP is refused unless [allowHttp].
  * Header values with CR or LF are refused (header injection).
  */
 fun httpRequest(
@@ -89,6 +94,7 @@ private fun follow(
         c.readTimeout = 60_000
         // Followed here: the platform would take the headers along to any host.
         c.instanceFollowRedirects = false
+        c.setRequestProperty("User-Agent", USER_AGENT)
         headers.forEach(c::setRequestProperty)
         try {
             onConnection(c)

@@ -43,7 +43,7 @@ internal fun downloadExactly(url: String, size: Long, sha256: String, to: Output
             progress(done.toFloat() / size)
         }
     }
-    val status = try { httpRequest(url, out, size, RELEASE_HEADERS) } catch (_: TooLargeException) { throw DownloadDamaged() }
+    val status = try { httpRequest(url, out, size) } catch (_: TooLargeException) { throw DownloadDamaged() }
     if (status != 200) throw IOException("HTTP $status")
     if (done != size || hash.digest().hex() != sha256) throw DownloadDamaged()
 }
