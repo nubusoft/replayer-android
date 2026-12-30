@@ -1,0 +1,50 @@
+# The app's own update on an Android TV (docs/release.md, Before publishing): an older Replayer, signed as a release, finds the latest one by
+# itself, installs it, and is then the latest. English or Spanish. It leaves the new version installed.
+# Closed first: Android closes a running app whose permission changes, and Replayer would open saying so.
+stop com.replayer.app
+# As on a first time: Android's page for allowing it opens too.
+shell appops set com.replayer.app REQUEST_INSTALL_PACKAGES default
+shell dumpsys package com.replayer.app | grep -m1 versionName= > /data/local/tmp/replayer-check && test -s /data/local/tmp/replayer-check
+
+# Found on opening, with nothing pressed.
+launch com.replayer.app
+wait 60 ^(Replayer [0-9.]+ is available|Replayer [0-9.]+ está disponible)$
+expect ^(Android will ask you to let Replayer|Android te pedirá que permitas a Replayer)
+expect ^(Not now|Ahora no)$
+focus ^(Update|Actualizar)$
+key DPAD_CENTER
+
+# Android's page for allowing it. What is pressed in it must be Replayer's row.
+wait 300 (install unknown apps|instalar aplicaciones desconocidas)
+focus ^(Settings|Ajustes|Configuración)$
+key DPAD_CENTER
+sleep 2
+focus Replayer
+key DPAD_CENTER
+
+# Its question comes by itself: pressing Back would cancel it.
+wait 60 (want to update this app|quieres actualizar esta)
+focus ^(Update|Actualizar)$
+key DPAD_CENTER
+shell for i in $(seq 90); do v=$(dumpsys package com.replayer.app | grep -m1 versionName=); test -n "$v" && test "$v" != "$(cat /data/local/tmp/replayer-check)" && exit 0; sleep 2; done; echo still the older version; exit 1
+shell rm /data/local/tmp/replayer-check
+
+# The new version opens and has nothing newer to find.
+stop com.replayer.app
+launch com.replayer.app
+wait 60 ^(Settings|Ajustes)$
+sleep 5
+absent (is available|está disponible)$
+absent ^(Replayer closed by itself|Replayer se cerró solo)
+key DPAD_DOWN 7
+key DPAD_RIGHT
+key DPAD_RIGHT 8
+focus ^(About|Acerca de)$
+key DPAD_CENTER
+wait 10 ^(Look for new versions|Buscar versiones nuevas)$
+key DPAD_DOWN
+key DPAD_RIGHT
+focus ^(Check now|Buscar ahora)$
+key DPAD_CENTER
+wait 30 ^(You have the latest version\.|Tienes la última versión\.)$
+nolog Process: com\.(replayer|trvl)\.app,

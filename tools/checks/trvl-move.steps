@@ -1,0 +1,67 @@
+# The move from trvl on an Android TV (docs/release.md, Before publishing): an old trvl and a Replayer with nothing in it, to the last trvl
+# and Replayer with its data. It can't be run twice without installing both again. English or Spanish.
+shell pm list packages | grep -qx package:com.trvl.app
+stop com.trvl.app
+# Closed first: Android closes a running app whose permission changes, and Replayer would open saying so.
+stop com.replayer.app
+# As on a first time: Android's page for allowing it opens too.
+shell appops set com.replayer.app REQUEST_INSTALL_PACKAGES default
+
+# Its page stands before Home, on the main button.
+launch com.replayer.app
+wait 40 ^(Bring your data from trvl|Traer tus datos de trvl)$
+expect ^(Android will ask you to let Replayer|Android te pedirá que permitas a Replayer)
+focus ^(Update trvl and bring my data|Actualizar trvl y traer mis datos)$
+
+# Start from scratch goes on without it, and the next start offers it again.
+key DPAD_LEFT
+focus ^(Start from scratch|Empezar de cero)$
+key DPAD_CENTER
+gone 10 ^(Start from scratch|Empezar de cero)$
+stop com.replayer.app
+launch com.replayer.app
+wait 40 ^(Update trvl and bring my data|Actualizar trvl y traer mis datos)$
+focus ^(Update trvl and bring my data|Actualizar trvl y traer mis datos)$
+
+# The download, Android's page for allowing it, and its question, which comes by itself: no Back.
+key DPAD_CENTER
+wait 300 (install unknown apps|instalar aplicaciones desconocidas)
+focus ^(Settings|Ajustes|Configuración)$
+key DPAD_CENTER
+sleep 2
+focus Replayer
+key DPAD_CENTER
+wait 60 (want to update this app|quieres actualizar esta)
+focus ^(Update|Actualizar)$
+key DPAD_CENTER
+
+# What it brought, and the offer to uninstall trvl, which stays here to be looked at.
+wait 180 ^(Your trvl data is now in Replayer\.|Tus datos de trvl ya están en Replayer\.)$
+absent ^(Couldn't bring|No se pudo traer)
+focus ^(Uninstall trvl|Desinstalar trvl)$
+key DPAD_RIGHT
+focus ^(Close|Cerrar)$
+key DPAD_CENTER
+
+# trvl is its last page alone.
+launch com.trvl.app
+wait 40 ^(Everything of yours is now in Replayer|Todo lo tuyo ya está en Replayer)$
+expect ^(Open Replayer|Abrir Replayer)$
+absent ^(Settings|Ajustes|Home|Inicio)$
+
+# Replayer doesn't offer it again, at its start or in Settings.
+stop com.replayer.app
+launch com.replayer.app
+wait 60 ^(Settings|Ajustes)$
+absent (Bring your data from trvl|Traer tus datos de trvl|Update trvl|Actualizar trvl)
+key DPAD_DOWN 7
+key DPAD_RIGHT
+key DPAD_RIGHT 8
+focus ^(About|Acerca de)$
+key DPAD_CENTER
+wait 10 ^(Look for new versions|Buscar versiones nuevas)$
+absent trvl
+key DPAD_DOWN 3
+focus ^(See the first setup again|Volver a ver la configuración inicial)$
+absent trvl
+nolog Process: com\.(replayer|trvl)\.app,
