@@ -4,6 +4,7 @@ package com.replayer.app.data
 
 import androidx.compose.runtime.mutableStateOf
 import com.replayer.app.catalog.CatalogRepository
+import com.replayer.app.catalog.MediaType
 import com.replayer.app.nebula.Boot
 import com.replayer.app.nebula.CatalogCounts
 import com.replayer.app.nebula.HttpsTransport
@@ -64,6 +65,12 @@ class CatalogStore(
     private val sync = NebulaSync(HttpsTransport(userAgent), dataDir)
     val state = mutableStateOf<CatalogState>(CatalogState.Empty)
 
+    /** Open while there is no catalog to show and an addon gives files. Compose state. */
+    private val beside = mutableStateOf<CatalogRepository?>(null)
+
+    /** Where a title is searched for on TMDB and opened: [current], or without one what addons can be asked about (standard B358). */
+    val titles: CatalogRepository? get() = current ?: beside.value
+
     /** Non-null while any sync runs (first or background): the progress for the top-left indicator. */
     val syncing = mutableStateOf<SyncProgress?>(null)
 
@@ -99,9 +106,10 @@ class CatalogStore(
     /** Opens what's on disk (no network). */
     suspend fun open() {
         asking?.cancel()
-        val (repo, shows) = withContext(Dispatchers.IO) {
+        val (repo, shows, files) = withContext(Dispatchers.IO) {
             val repo = runCatching { CatalogRepository.combined(sync.dbFile) }.getOrNull()
-            repo to (repo != null && (repo.hasNebula || repo.hasNetwork || runCatching { repo.hasKept() }.getOrDefault(false)))
+            Triple(repo, repo != null && (repo.hasNebula || repo.hasNetwork || runCatching { repo.hasKept() }.getOrDefault(false)),
+                if (repo == null) runCatching { CatalogRepository.ofFiles(sync.dbFile) }.getOrNull() else null)
         }
         state.value = when {
             repo != null -> if (shows) CatalogState.Ready(repo) else CatalogState.Syncing(null)
@@ -109,6 +117,10 @@ class CatalogStore(
             Playback.secrets.originEnabled -> CatalogState.Failed(NebulaException(NebulaError.STORAGE, "Origin can't be read"), null)
             else -> CatalogState.Empty
         }
+        val before = beside.value
+        // One that waits for its provider's answer can already say what TMDB has.
+        beside.value = files ?: repo?.takeIf { !shows && MediaType.entries.any(it::canAsk) }
+        if (before !== current) before?.close()
         repo?.let(::learn)
         if (repo != null && !shows) asking = scope.launch(start = CoroutineStart.UNDISPATCHED) { ask(repo) }
     }
@@ -123,7 +135,7 @@ class CatalogStore(
                 else if (state.value is CatalogState.Syncing && job?.isActive != true) state.value = CatalogState.Failed(NebulaException(NebulaError.NETWORK, "Origin doesn't answer"), null)
             }
         } finally {
-            if (current !== repo) repo.close()
+            if (current !== repo && beside.value !== repo) repo.close()
         }
     }
 

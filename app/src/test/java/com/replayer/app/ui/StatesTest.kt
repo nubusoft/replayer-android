@@ -645,6 +645,43 @@ class StatesTest {
         }
     }
 
+    /** B358 with B152: nothing gives titles, yet TMDB can be searched and what it finds opens. */
+    @Test fun `with only an addon of files and a TMDB key, a search finds TMDB's titles`() {
+        com.replayer.app.data.TestKeyStore.install()
+        val manifest = """{"id": "org.example.files", "version": "1.0.0", "name": "Files", "description": "", "resources": ["stream"], "types": ["movie"], "idPrefixes": ["tmdb:"], "catalogs": []}"""
+        val fake = com.replayer.app.addon.FakeAddon(pages = arrayOf("stream/movie/tmdb%3A5.json" to file("Dark.City.1998.1080p.mkv")))
+        val addons = com.replayer.app.addon.Addons({ Playback.secrets }, fake.client(), { on ->
+            com.replayer.app.addon.AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on, com.replayer.app.addon.IdSources(hasKey = { false }, tmdb = { null }))
+        }, { _, _ -> null })
+        com.replayer.app.addon.Addons.shared = addons
+        val logos = com.replayer.app.data.TmdbLogos::class.java.getDeclaredField("memory").apply { isAccessible = true }.let {
+            @Suppress("UNCHECKED_CAST") (it.get(com.replayer.app.data.TmdbLogos) as MutableMap<String, Map<com.replayer.app.data.LogoKind, String>>)
+        }
+        logos["movie:5"] = emptyMap()
+        try {
+            open { Playback.secrets.setAddons(listOf(com.replayer.app.addon.FakeAddon.addon(manifest = manifest))); CatalogState.Empty }
+            kotlinx.coroutines.runBlocking { catalog.open() }
+            assertEquals(CatalogState.Empty, catalog.state.value)
+            catalog.titles!!.askTmdb = { path, _ -> if (path.startsWith("search/movie")) org.json.JSONObject("""{"results": [{"id": 5, "title": "Dark City", "release_date": "1998-02-27"}]}""") else null }
+            press(text(R.string.nav_search))
+            wait(text(R.string.catalog_none))
+            Playback.secrets.setTmdbKey("k")
+            settle()
+            rule.onNode(hasSetTextAction()).performTextReplacement("Dark")
+            wait("Dark City")
+            press("Dark City")
+            rule.waitUntil(5_000) { focused("Reproducir") }
+            assertTrue("${fake.asked}", "stream/movie/tmdb%3A5.json" in fake.asked)
+        } finally {
+            Playback.secrets.setTmdbKey(null)
+            logos.clear()
+            com.replayer.app.addon.Addons.shared = null
+            activity.close()
+            catalog.titles?.close()
+            addons.titles.close()
+        }
+    }
+
     /** B336 */
     @Test fun `a title says who made it, in a line that nothing focuses`() {
         val fake = dark().apply { pages["meta/series/tmdb%3A70523.json"] = pages["meta/series/tmdb%3A70523.json"]!!.replace("\"videos\"", "\"cast\": [\"Louis\", \"Lisa\"], \"director\": [\"Baran\"], \"videos\"") }

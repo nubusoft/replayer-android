@@ -100,6 +100,10 @@ class CatalogRepository internal constructor(
             return CatalogRepository(n, api, File(file.parentFile, "catalog.sqlite"), network, addons)
         }
 
+        /** For when no provider gives titles: what TMDB has can still be searched, and an addon asked for its files (standard B358). Null: none gives any. */
+        internal fun ofFiles(file: File): CatalogRepository? =
+            Addons.shared?.takeIf { it.givesFiles }?.let { CatalogRepository(null, null, File(file.parentFile, "catalog.sqlite"), null, it) }
+
         const val TOP_RATED_POOL = NebulaReader.TOP_RATED_POOL
         const val RECENT_LINKS = NebulaReader.RECENT_LINKS
         const val ROW_PAGE = 30
