@@ -235,7 +235,8 @@ class Addons(
             titles.videos(addon, of.tmdb).firstOrNull { it.season == of.season && it.episode == of.episode }?.let { return it.id }
         }
         val own = titles.ownId(addon, of.type, of.tmdb)
-        val id = (if (own != null) own.takeIf { stream.takes(of.type, it) } else stream.idFor(of.type, of.tmdb) { titles.imdbOf(addon, of.type, of.tmdb) }) ?: return null
+        val id = (if (own != null) own.takeIf { stream.takes(of.type, it) }
+            else stream.idFor(of.type, of.tmdb) { titles.imdbOf(addon, of.type, of.tmdb) } ?: titles.listedId(addon, of.type, of.tmdb)?.takeIf { stream.takes(of.type, it) }) ?: return null
         return if (of.season != null && of.episode != null) "$id:${of.season}:${of.episode}" else id
     }
 

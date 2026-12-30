@@ -301,6 +301,9 @@ class AddonTitles(
     /** The id of [addon]'s own that it has a title by, which only its name and year placed (F166). */
     internal fun ownId(addon: Addon, type: MediaType, tmdb: Long): String? = listed(addon, type, tmdb)?.takeIf { it.id.isOwn }?.own
 
+    /** The id that [addon] lists a title by, which its item's IMDb id told and not that one (F166). */
+    internal fun listedId(addon: Addon, type: MediaType, tmdb: Long): String? = listed(addon, type, tmdb)?.takeIf { it.id.imdb != null && it.own != it.id.imdb }?.own
+
     private class Found(val titles: List<Pair<Long, AddonTitle>>, val unknown: Int, val failed: Boolean)
 
     /** [titles] with their TMDB ids, by what tells them first (F166). [asks]: how many TMDB may still be asked about; the rest are unknown. */

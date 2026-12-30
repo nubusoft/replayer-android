@@ -97,6 +97,24 @@ class AddonsTest {
     }
 
     /** F166 */
+    @Test fun `files of a title known by its item's IMDb id are asked by it, or by the listed id where only that is taken`() {
+        fake.pages["catalog/movie/popular.json"] = """{"metas": [{"id": "tvdb:1", "type": "movie", "name": "The Kid", "imdb_id": "tt0000010", "_tmdbId": 10}]}"""
+        fun askedBy(prefixes: String): List<String> {
+            fake.pages["manifest.json"] = FakeAddon.MANIFEST.replace("\"idPrefixes\": [\"tmdb:\", \"tt\"]", "\"idPrefixes\": [$prefixes]")
+            addons.all.singleOrNull()?.let(addons::check) ?: addons.add("https://addon.test/k3y/manifest.json")
+            now += 25 * 60 * 60_000L
+            addons.titles.ask(MediaType.MOVIE, 1, again = true)
+            fake.asked.clear()
+            ask(FilesOf(MediaType.MOVIE, 10))
+            return fake.asked.filter { it.startsWith("stream/") }
+        }
+        assertEquals(listOf("stream/movie/tvdb%3A1.json"), askedBy("\"tvdb:\""))
+        assertEquals(listOf("stream/movie/tt0000010.json"), askedBy("\"tvdb:\", \"tt\""))
+        assertEquals(listOf("stream/movie/tmdb%3A10.json"), askedBy("\"tvdb:\", \"tt\", \"tmdb:\""))
+        assertEquals(emptyList<String>(), askedBy("\"other:\""))
+    }
+
+    /** F166 */
     @Test fun `files of a title placed by its name are asked by the addon's own id, and of the others by theirs`() {
         fake.pages["manifest.json"] = FakeAddon.MANIFEST.replace("\"idPrefixes\": [\"tmdb:\", \"tt\"]", "\"idPrefixes\": [\"tmdb:\", \"tt\", \"own:\"]")
         fake.pages["catalog/movie/popular.json"] = """{"metas": [{"id": "own:1", "type": "movie", "name": "The Kid", "releaseInfo": "2015"}]}"""
