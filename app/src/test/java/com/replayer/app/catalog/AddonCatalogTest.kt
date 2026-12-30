@@ -134,6 +134,29 @@ class AddonCatalogTest {
         assertEquals(4, asked.size)
     }
 
+    /** F167 */
+    @Test fun `without a TMDB key an addon's genres are those of TMDB's that it names, in the app's language`() = repo().use { r ->
+        fun link(name: String) = """{"category": "Genres", "name": "$name", "url": "https://elsewhere.test/x"}"""
+        fake.pages["catalog/movie/popular.json"] = metas(film(1, more = """, "genres": ["accion", "Of its own"], "links": [${link("Suspense")}]"""), film(2, more = """, "links": [${link("Sci-Fi & Fantasy")}, ${link("Action")}]"""), film(3))
+        val was = Playback.language
+        try {
+            Playback.language = { "es" }
+            val before = r.learned.intValue
+            r.browse(BrowseFilter(MediaType.MOVIE), 0, 30)
+            r.learn(); r.learn()
+            assertEquals("the screens are told once", before + 1, r.learned.intValue)
+            assertEquals(listOf("Acción", "Suspense", "Sci-Fi & Fantasy"), r.genres(MediaType.MOVIE))
+            assertEquals(listOf(1L, 2L), r.browse(BrowseFilter(MediaType.MOVIE, genre = "Acción"), 0, 30).map { it.tmdbId }.sorted())
+            assertEquals(listOf("Acción", "Suspense"), r.detail(r.card(MediaType.MOVIE, 1)!!.titleId)!!.genres)
+            Playback.language = { "en" }
+            assertEquals(listOf("Action", "Thriller", "Sci-Fi & Fantasy"), r.genres(MediaType.MOVIE))
+            Playback.secrets.setTmdbKey("k")
+            asking(r) { null }
+            assertEquals("with a key, TMDB's alone", emptyList<String>(), r.genres(MediaType.MOVIE))
+            assertEquals(emptyList<String>(), r.detail(r.card(MediaType.MOVIE, 1)!!.titleId)!!.genres)
+        } finally { Playback.language = was }
+    }
+
     /** B953 */
     @Test fun `a title that another provider has is one title, with the files of both`() = repo(nebula = true).use { r ->
         r.refreshRow(RowKind.POPULAR, MediaType.MOVIE)

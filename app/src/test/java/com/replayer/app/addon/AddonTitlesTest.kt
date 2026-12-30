@@ -28,7 +28,7 @@ class AddonTitlesTest {
     private var on = listOf(addon())
     private var now = 1_000_000_000L
     private var tmdb: ((String) -> JSONObject?)? = null
-    private val titles = AddonTitles(file, fake.client(), { on }, IdSources(hasKey = { tmdb != null }, tmdb = { tmdb!!(it) }), { now })
+    private val titles = AddonTitles(file, fake.client(), { on }, IdSources(hasKey = { tmdb != null }, language = { "es-ES" }, tmdb = { tmdb!!(it) }), { now })
 
     @After fun close() { titles.close(); file.delete() }
 
@@ -93,7 +93,7 @@ class AddonTitlesTest {
         assertEquals("with a key, at once", listOf(listOf(10331, 133701)), shown())
         now += 25L * 60 * 60_000
         titles.ask(MediaType.MOVIE, 10, again = true)
-        assertEquals("neither is asked again", setOf("find/tt2285752?external_source=imdb_id", "find/tt0000009?external_source=imdb_id"), asked.toSet())
+        assertEquals("neither is asked again", setOf("find/tt2285752?external_source=imdb_id&language=es-ES", "find/tt0000009?external_source=imdb_id&language=es-ES"), asked.toSet())
         assertEquals(2, asked.size)
         assertEquals("tt0063350", titles.imdbOf(on[0], MediaType.MOVIE, 10331))
         assertEquals("tt2285752", titles.imdbOf(on[0], MediaType.MOVIE, 133701))
@@ -117,6 +117,20 @@ class AddonTitlesTest {
         assertEquals("/p.jpg", titles.card(MediaType.MOVIE, 1)!!.posterPath)
         tmdb = null
         assertEquals("kept, also without the key", "/p.jpg", pictures()[0].first)
+    }
+
+    /** F167 */
+    @Test fun `a title without a picture has that of another addon`() {
+        val second = addon("00000000-0000-0000-0000-000000000002")
+        fake.pages["catalog/movie/popular.json"] = metas(film(1, more = """, "poster": "https://image.tmdb.org/t/p/w500/a.jpg""""))
+        on = listOf(second)
+        titles.ask(MediaType.MOVIE, 1, again = true)
+        fake.pages["catalog/movie/popular.json"] = metas(film(1))
+        on = listOf(addon())
+        titles.ask(MediaType.MOVIE, 1, again = true)
+        assertNull(titles.card(MediaType.MOVIE, 1)!!.posterPath)
+        on = listOf(addon(), second)
+        assertEquals("/a.jpg", titles.card(MediaType.MOVIE, 1)!!.posterPath)
     }
 
     @Test fun `while TMDB doesn't answer, what it would tell waits`() {

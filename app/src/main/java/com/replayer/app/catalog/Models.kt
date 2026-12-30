@@ -136,6 +136,10 @@ data class Source(
     val order: Int = 0,
     /** False: its link isn't https, and it is only listed to say so (standard F165). */
     val secure: Boolean = true,
+    /** What serves an addon's file, as it is written, when the addon says it (standard F168). */
+    val service: String? = null,
+    /** False: its addon says that the service has to fetch it first. */
+    val ready: Boolean = true,
 )
 
 /** One audio track: its ISO 639-1 language (null when the file doesn't say) and its name, "DD+ 5.1". */

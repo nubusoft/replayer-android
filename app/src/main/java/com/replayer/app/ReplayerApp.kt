@@ -107,7 +107,7 @@ class ReplayerApp : Application() {
         Addons.shared = Addons({ Playback.secrets }, addons, { on ->
             AddonTitles(java.io.File(filesDir, "addons.sqlite"), addons, on, IdSources(
                 here = { type, ids -> catalog.current?.tmdbOf(type, ids).orEmpty() }, hereImdb = { type, id -> catalog.current?.imdbOf(type, id) },
-                hasKey = { Playback.secrets.tmdbKey() != null }, tmdb = { path -> Playback.secrets.tmdbKey()?.let { com.replayer.app.data.TmdbLogos.ask(path, it) } },
+                hasKey = { Playback.secrets.tmdbKey() != null }, language = { com.replayer.app.data.askedLanguage(Playback.language()) }, tmdb = { path -> Playback.secrets.tmdbKey()?.let { com.replayer.app.data.TmdbLogos.ask(path, it) } },
             ))
         })
         catalog = CatalogStore(filesDir, userAgent, scope, { isOnline() }, { userPrefs.catalogFailure = it }) {

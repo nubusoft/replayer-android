@@ -805,6 +805,7 @@ private fun SourceLine(s: Source, best: Boolean, label: String?, scrolling: Bool
             if (best) Tokens.accentText else Tokens.textPrimary, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
         )
         if (!s.playable) Tag(stringResource(R.string.file_unplayable), textColor = Tokens.danger)
+        if (!s.ready) Tag(stringResource(R.string.file_not_ready), textColor = Tokens.textPrimary)
         if (s.cut) Tag(stringResource(R.string.file_incomplete), textColor = Tokens.danger)
         if (s.threeD) Tag("3D", textColor = Tokens.textPrimary)
         if (s.hdr) Tag(s.hdrFormat ?: "HDR", textColor = Tokens.textPrimary)
@@ -835,10 +836,14 @@ private fun SourceLine(s: Source, best: Boolean, label: String?, scrolling: Bool
         // The server's own name: there may be several (standard B916).
         val server = NetworkAddress.parse(s.uri)?.let { f -> Playback.secrets.networkServers.firstOrNull { it.id == f.server }?.name.orEmpty() }
         val addon = if (Addons.isOne(s.uri)) Addons.of(s.uri, Playback.secrets.addons)?.manifest?.name.orEmpty() else null
-        Text(
-            server ?: addon ?: if (s.uri.startsWith("origin:")) "Origin" else "Nebula", Modifier.widthIn(max = Specs.FileRow.providerMax),
-            color = Tokens.textMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
-        )
+        Row(Modifier.widthIn(max = Specs.FileRow.servedMax)) {
+            Text(
+                server ?: addon ?: if (s.uri.startsWith("origin:")) "Origin" else "Nebula", Modifier.weight(1f, fill = false).widthIn(max = Specs.FileRow.providerMax),
+                color = Tokens.textMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
+            )
+            // Whole: only the addon's name may be cut (B322).
+            s.service?.let { Text(" · $it", color = Tokens.textMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, softWrap = false) }
+        }
     }
     val size: @Composable () -> Unit = {
         Text(

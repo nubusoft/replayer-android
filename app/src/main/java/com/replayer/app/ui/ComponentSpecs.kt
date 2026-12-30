@@ -245,6 +245,8 @@ object Specs {
         val sizeWidth = 76.dp
         /** An addon says its own name, as long as it likes. */
         val providerMax = 160.dp
+        /** With the service that serves its file. */
+        val servedMax = 240.dp
         val status = 18.dp
         /** A file being read: a band of the accent crossing the row, this much of it. */
         const val READING_BAND = 0.5f

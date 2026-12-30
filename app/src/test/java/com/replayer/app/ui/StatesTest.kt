@@ -479,6 +479,24 @@ class StatesTest {
         }
     }
 
+    /** B321, F168 */
+    @Test fun `the row of an addon's file says the service, and that it isn't ready`() {
+        val fake = com.replayer.app.addon.FakeAddon(pages = arrayOf(
+            "catalog/movie/popular.json" to com.replayer.app.addon.FakeAddon.metas(com.replayer.app.addon.FakeAddon.film(10378, "Big Buck Bunny")),
+            "stream/movie/tmdb%3A10378.json" to """{"streams": [{"url": "https://a.test/1", "behaviorHints": {"filename": "Big.1080p.mkv", "service": "alldebrid", "cached": false}}]}""",
+        ))
+        withAddon(fake, nebula = false) {
+            press(text(R.string.nav_movies))
+            wait("Big Buck Bunny")
+            press("Big Buck Bunny")
+            wait(context.getString(R.string.files_n, 1))
+            press(context.getString(R.string.files_n, 1))
+            wait(text(R.string.file_not_ready))
+            wait(" · AllDebrid")
+            wait("Good test addon")
+        }
+    }
+
     /** B958 */
     @Test fun `a film that no addon has a file of says so`() {
         val fake = com.replayer.app.addon.FakeAddon(pages = arrayOf(

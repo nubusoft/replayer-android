@@ -13,6 +13,7 @@ import com.replayer.app.origin.THREE_D
 import java.net.URI
 import java.security.MessageDigest
 import java.time.LocalDate
+import java.util.Locale
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -74,11 +75,13 @@ internal data class AddonTitle(
     val type: MediaType, val own: String, val id: TitleId, val name: String, val year: Int?, val overview: String, val rating: Double?,
     /** TMDB's own paths: no other picture is asked for (F115). */
     val poster: String?, val backdrop: String?, val released: String?, val minutes: Int?, val videos: List<AddonVideo>,
+    /** As the addon writes them: what is TMDB's among them is for whoever asks ([com.replayer.app.catalog.genreNamed]). */
+    val genres: List<String> = emptyList(),
 )
 
 /** As [titleOf] reads it, without what nothing is done with. */
 internal fun AddonTitle.toJson(): JSONObject = JSONObject().put("type", type.db).put("id", own).put("moviedb_id", id.tmdb).put("name", name).put("releaseInfo", year?.toString())
-    .put("description", overview).put("imdbRating", rating).put("poster", poster?.let(::pictured)).put("background", backdrop?.let(::pictured)).put("released", released).put("runtime", minutes)
+    .put("description", overview).put("imdbRating", rating).put("poster", poster?.let(::pictured)).put("background", backdrop?.let(::pictured)).put("released", released).put("runtime", minutes).put("genres", JSONArray(genres))
     .put("videos", JSONArray(videos.map { JSONObject().put("id", it.id).put("season", it.season).put("episode", it.episode).put("title", it.title).put("released", it.released) }))
 
 /** An episode that an addon lists. [id]: what its files are asked by. */
@@ -96,6 +99,18 @@ internal const val PAGE_TITLES = 500
 private const val EPISODES = 5000
 private const val OVERVIEW = 4000
 private const val TITLE = 300
+private const val LINKED = 200
+private const val GENRE = 60
+private const val GENRES = 30
+
+private fun ratingOf(text: String) = text.trim().toDoubleOrNull()?.takeIf { it > 0 && it <= 10 }
+
+/** The texts of a list, or one alone. */
+private fun textsOf(value: Any?): List<String> = when (value) {
+    is String -> listOf(value)
+    is JSONArray -> (0 until minOf(value.length(), LINKED)).mapNotNull { value.opt(it) as? String }
+    else -> emptyList()
+}.filter { it.isNotBlank() }
 
 /** Null if [item] isn't a title of [type] that can be known here. */
 internal fun titleOf(item: JSONObject, type: MediaType): AddonTitle? {
@@ -103,10 +118,12 @@ internal fun titleOf(item: JSONObject, type: MediaType): AddonTitle? {
     val name = item.text("name")?.shown(TITLE)?.ifEmpty { null } ?: return null
     val id = idsOf(item) ?: return null
     fun said(field: String) = when (val v = item.opt(field)) { is String -> v; is Number -> v.toString(); else -> "" }
+    // What they say alone: where they lead to is neither read nor opened.
+    val links = item.optJSONArray("links")?.objects(LINKED).orEmpty().mapNotNull { l -> l.text("category")?.let { c -> l.text("name")?.let { c to it } } }
     return AddonTitle(
         type, item.text("id")!!, id, name,
         Regex("(?<!\\d)\\d{4}(?!\\d)").find(said("releaseInfo"))?.value?.toInt()?.takeIf { it > 0 },
-        item.text("description")?.shown(OVERVIEW).orEmpty(), said("imdbRating").toDoubleOrNull()?.takeIf { it > 0 && it <= 10 },
+        item.text("description")?.shown(OVERVIEW).orEmpty(), ratingOf(said("imdbRating")) ?: links.firstOrNull { it.first.equals("imdb", ignoreCase = true) }?.let { ratingOf(it.second.replace(',', '.')) },
         picture(item.text("poster")), picture(item.text("background")), day(item.text("released")),
         Regex("\\d+").find(said("runtime"))?.value?.toIntOrNull()?.takeIf { it in 1..6000 },
         item.optJSONArray("videos")?.objects(EPISODES).orEmpty().mapNotNull { v ->
@@ -116,6 +133,7 @@ internal fun titleOf(item: JSONObject, type: MediaType): AddonTitle? {
                 v.text("title")?.shown(TITLE).orEmpty(), day(v.text("released")),
             )
         }.distinctBy { it.season to it.episode },
+        (textsOf(item.opt("genres") ?: item.opt("genre")) + links.filter { it.first == "Genres" }.map { it.second }).map { it.shown(GENRE) }.distinct().take(GENRES),
     )
 }
 
@@ -149,11 +167,12 @@ private fun fileOf(entry: JSONObject, addon: String, season: Int?, episode: Int?
     val headers = if (hints?.has("proxyHeaders") == true) headersOf(hints.optJSONObject("proxyHeaders")) ?: return null else emptyMap()
     val filename = hints?.text("filename")
     val size = (hints?.opt("videoSize") as? Number)?.toDouble()?.takeIf { it >= 1 && it < 1e15 }?.toLong()
-    val texts = listOfNotNull(filename, entry.text("name"), entry.text("description") ?: entry.text("title"))
+    val texts = listOfNotNull(filename, entry.text("name"), (entry.text("description") ?: entry.text("title"))?.let(::withoutTitle))
     // The file's name first, and each of the others for what is still unknown.
     val facts = listOfNotNull(filename?.let(::namedFacts)) + texts.drop(if (filename == null) 0 else 1).map(::factsIn)
     val atmos = facts.any { it.atmos }
     val threeD = texts.any(THREE_D::containsMatchIn)
+    val name = entry.text("name").orEmpty()
     val uri = "addon:$addon/" + hash(if (filename != null && size != null) "$filename\n$size" else url)
     return AddonFile(
         Source(
@@ -162,9 +181,30 @@ private fun fileOf(entry: JSONObject, addon: String, season: Int?, episode: Int?
             facts.any { it.hdr }, facts.any { it.remux }, texts.flatMap(SourceInfo::namedLanguages).distinct(),
             SourceInfo.withAtmos(facts.firstOrNull { it.audio.isNotEmpty() }?.audio.orEmpty(), atmos), atmos, size ?: 0,
             season = season, episode = episode, playable = !threeD, threeD = threeD, secure = url.startsWith("https://", ignoreCase = true),
+            service = serviceOf(hints, name), ready = hints?.opt("cached") != false && !FETCHES_FIRST.containsMatchIn(name),
         ),
         filename?.shown(TITLE), url, headers,
     )
+}
+
+private val SERVICES = mapOf(
+    "realdebrid" to "Real-Debrid", "alldebrid" to "AllDebrid", "torbox" to "TorBox", "premiumize" to "Premiumize", "debridlink" to "Debrid-Link",
+    "offcloud" to "Offcloud", "easynews" to "Easynews", "putio" to "put.io",
+)
+private val CODES = mapOf("RD" to "realdebrid", "AD" to "alldebrid", "TB" to "torbox", "PM" to "premiumize", "DL" to "debridlink", "OC" to "offcloud", "EN" to "easynews")
+/** The line that some addons give the film's name in, whose words say nothing of the file: one called "Atmos" has none for that. */
+private fun withoutTitle(description: String) = description.lineSequence().filterNot { it.trimStart().startsWith("🎬") }.joinToString("\n")
+
+/** Each as a word, whatever spaces, `-` and `_` it is written with. */
+private val WRITTEN = SERVICES.keys.associateWith { Regex("(?<![\\p{L}\\p{N}])${it.toList().joinToString("[\\s_-]*")}(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE) }
+private val CODE = CODES.keys.joinToString("|").let { Regex("\\[($it)(?:\\+| download)?]|(?<![^\\s\\[])(?<!WEB )($it)(?![^\\s\\]])") }
+private val FETCHES_FIRST = Regex("⏳|\\[(?:${CODES.keys.joinToString("|")}) download]")
+
+/** The service that serves a file, in any of the ways that addons say it (F168). `WEB-DL` is none. */
+private fun serviceOf(hints: JSONObject?, name: String): String? {
+    SERVICES[hints?.text("service")?.lowercase(Locale.ROOT)?.replace(Regex("[\\s_-]"), "")]?.let { return it }
+    val id = WRITTEN.entries.firstOrNull { it.value.containsMatchIn(name) }?.key ?: CODE.find(name)?.let { CODES[it.groupValues[1] + it.groupValues[2]] }
+    return SERVICES[id]
 }
 
 private fun hash(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(32)

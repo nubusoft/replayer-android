@@ -35,6 +35,9 @@ object SourceInfo {
         "pl" to "pl", "pol" to "pl", "tr" to "tr", "tur" to "tr", "hi" to "hi", "hin" to "hi", "ar" to "ar", "ara" to "ar",
         "he" to "he", "heb" to "he", "th" to "th", "tha" to "th", "el" to "el", "ell" to "el", "gre" to "el",
         "cs" to "cs", "ces" to "cs", "cze" to "cs", "hu" to "hu", "hun" to "hu", "ro" to "ro", "ron" to "ro", "rum" to "ro",
+        // As labels in Spanish call them.
+        "inglés" to "en", "francés" to "fr", "italiano" to "it", "alemán" to "de", "portugués" to "pt", "japonés" to "ja", "coreano" to "ko",
+        "chino" to "zh", "catalán" to "ca", "gallego" to "gl", "euskera" to "eu",
     )
 
     /** What Settings offers for audio and subtitles; plain "es" is Spain's. */

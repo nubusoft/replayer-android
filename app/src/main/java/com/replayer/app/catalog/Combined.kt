@@ -279,10 +279,17 @@ class CatalogRepository internal constructor(
 
     /** The title and the genre of each genre that TMDB says, by the name it has here. */
     private fun genresTold(type: MediaType): List<Pair<Long, String>> {
+        val listed = listed
+        if (listed != null && !hasKey()) return listed.genres(type).flatMap { (id, names) -> addonGenres(names).map { id to it } }
         val told = told(type, "json_array(tmdb, json_extract(g.value,'$.id'), json_extract(g.value,'$.name'))", "metadata, json_each(metadata.data,'$.genres') g", "json_extract(g.value,'$.name') != ''").map(::JSONArray)
         if (told.isEmpty()) return emptyList()
         val named = genreNames(type)
         return told.map { it.getLong(0) to (named[it.optLong(1)] ?: it.getString(2)).let { name -> ownGenres[folded(name)] ?: it.getString(2) } }
+    }
+
+    /** Those of TMDB's among the [names] that an addon gives, by the name each has here (standard F167): only for want of a key. */
+    private fun addonGenres(names: List<String>): List<String> = names.mapNotNull(::genreNamed).distinct().map { (english, spanish) ->
+        ownGenres[folded(spanish)] ?: if (askedLanguage(Playback.language()) == NEBULA_LANGUAGE) spanish else english
     }
 
     /** Nebula's genres, which come by name alone. */
@@ -343,7 +350,7 @@ class CatalogRepository internal constructor(
 
     /** Asks TMDB about each of the [others] that nothing is kept of, one by one; those of Nebula have its own genres. Blocking. */
     internal fun learn() {
-        val key = Playback.secrets.tmdbKey() ?: return
+        val key = Playback.secrets.tmdbKey() ?: return learnWithoutKey()
         val language = askedLanguage(Playback.language())
         var more = false
         try {
@@ -363,6 +370,13 @@ class CatalogRepository internal constructor(
         } finally {
             if (more) learned.intValue++
         }
+    }
+
+    /** The genres that the addons said last, for the screens to know when there are others. */
+    private var addonsSaid = emptyList<String>()
+    private fun learnWithoutKey() {
+        val now = MediaType.entries.flatMap(::genresOf)
+        if (now != addonsSaid) { addonsSaid = now; learned.intValue++ }
     }
 
     fun browse(f: BrowseFilter, offset: Int, limit: Int): List<TitleCard> = listed(f, offset, limit).map(::best)
@@ -576,7 +590,7 @@ class CatalogRepository internal constructor(
             meta?.text("overview") ?: listOfNotNull(n?.overview, r?.text("overview"), own?.overview).maxByOrNull { it.length }.orEmpty().ifEmpty { told?.overview.orEmpty() },
             meta?.text("release_date") ?: meta?.text("first_air_date") ?: n?.releaseDate ?: r?.text("release_date") ?: own?.date ?: told?.released,
             meta?.optInt("runtime")?.takeIf { it > 0 }?.times(60) ?: n?.durationSec ?: told?.minutes?.times(60),
-            (0 until genres.length()).mapNotNull { genres.optJSONObject(it)?.text("name") }.ifEmpty { n?.genres.orEmpty() },
+            (0 until genres.length()).mapNotNull { genres.optJSONObject(it)?.text("name") }.ifEmpty { n?.genres.orEmpty() }.ifEmpty { said.flatMap { it.genres }.let { if (it.isEmpty() || hasKey()) emptyList() else addonGenres(it) } },
             n?.category.orEmpty(), if (n != null) n.collection else meta?.optJSONObject("belongs_to_collection")?.text("name"), n?.imdbId, seasons.values.sortedBy { it.number }, meta?.text("original_language"),
             filesFailed = answer.isFailure && if (c.type == MediaType.MOVIE) nebula?.movieSources(titleId).isNullOrEmpty() && releases.isEmpty() else seasons.isEmpty())
     }

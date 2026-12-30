@@ -439,6 +439,7 @@
     <string name="file_read_action">Leer el archivo para ver más detalles</string>
     <string name="file_unreadable">No se pudo leer el archivo</string>
     <string name="file_unplayable">No compatible</string>
+    <string name="file_not_ready">No inmediato</string>
     <string name="choose_video">Elige un vídeo</string>
     <string name="all_files">Archivos</string>
     <string name="closing_title">Replayer se cerró solo la última vez</string>

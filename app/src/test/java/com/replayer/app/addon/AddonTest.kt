@@ -131,6 +131,105 @@ class AddonTest {
         assertFalse("a.test" in all[0].toString())
     }
 
+    /** F168 */
+    @Test fun `the service of a file and whether it is ready are said by its hints, or in its name`() {
+        fun said(name: String, hints: String) = files(entry("https://a.test/1.mkv", name, "", hints)).single().source.let { it.service to it.ready }
+        assertEquals("AllDebrid" to true, said("", """"service": "alldebrid", "cached": true"""))
+        assertEquals("AllDebrid" to false, said("", """"service": "alldebrid", "cached": false"""))
+        for (cached in listOf("null", "0", "\"false\"")) assertEquals("only false says anything", "TorBox" to true, said("", """"service": "torbox", "cached": $cached"""))
+        for ((service, written) in listOf("Real-Debrid" to "Real-Debrid", "ALL_DEBRID" to "AllDebrid", "premiumize" to "Premiumize", "debrid link" to "Debrid-Link", "offcloud" to "Offcloud", "easynews" to "Easynews", "put-io" to "put.io"))
+            assertEquals(written, said("", """"service": "$service"""").first)
+        for ((code, written) in listOf("RD" to "Real-Debrid", "AD" to "AllDebrid", "TB" to "TorBox", "PM" to "Premiumize", "DL" to "Debrid-Link", "OC" to "Offcloud", "EN" to "Easynews")) {
+            assertEquals(written to true, said("[$code+] Films 4K", ""))
+            assertEquals(written to false, said("Films [$code download] 1080p", ""))
+            assertEquals(written to true, said("[$code] Films", ""))
+            assertEquals(written to false, said("$code ⏳ 4K", ""))
+        }
+        assertEquals("the hints go first", "AllDebrid" to true, said("[TB+] Films", """"service": "alldebrid""""))
+        for (name in listOf("RD+ Films", "[XX+] Films", "⚡ Films", "Films WEB-DL", "Films WEB DL 1080p", "ADDS", "[rd+] Films", "")) assertEquals(name, null to true, said(name, """"service": "another""""))
+        assertEquals(null to false, said("", """"service": "another", "cached": false"""))
+    }
+
+    /** F168: as three real addons write them. */
+    @Test fun `the ways that addons write a file are all read`() {
+        val nebula = files(entry("https://a.test/1", "👑 Nebula [4K DV]", "", """"service": "alldebrid", "cached": true, "filename": "la.venganza.2026.2160p.DV.HDR10.HEVC.Spanish.mkv"""")).single().source
+        assertEquals(listOf("AllDebrid", true, Quality.UHD, true, listOf("es")), listOf(nebula.service, nebula.ready, nebula.quality, nebula.hdr, nebula.languages))
+
+        fun hidden(name: String) = files(entry("https://a.test/1", name, "pkg-9f66-rdvijpiiqkc70.mkv\n💾 8.50 GB · ID #163409", """"filename": "pkg-9f66-rdvijpiiqkc70.mkv"""")).single().source
+        for (name in listOf("Nebula [AllDebrid]\\n1080p", "Nebula [AllDebrid]\\nNoche.infinita.(2015).(Spanish.English.Subs).WEBRip.m1080p.x264-AC3.AAC.(group).mkv"))
+            assertEquals(name, listOf("AllDebrid", true, Quality.FHD), hidden(name).let { listOf(it.service, it.ready, it.quality) })
+        assertEquals(listOf("DD", "AAC"), hidden("Nebula [AllDebrid]\\nNoche.WEBRip.m1080p.x264-AC3.AAC.(group).mkv").audioCodecs)
+
+        fun described(name: String, title: String = "The Film", filename: String = "Film.2026.1080p.Spanish.English.WEB.DL.4.51.GB.mkv") = files(entry("https://a.test/1", name,
+            "🎬 $title\n🔊 Español - Inglés\n💾 4.51 GB\n👤 49 fuentes\n🧲 Torrent · site\n📄 The.Film.2026.1080p.WEB-DL.DUAL.ESP.ENG.DDP5.1.AC3.x265.10bit-GRP.mkv", """"filename": "$filename"""")).single().source
+        assertEquals(listOf("AllDebrid", true), described("AD ⚡ 4K").let { listOf(it.service, it.ready) })
+        assertEquals(listOf("AllDebrid", false), described("AD ⏳ 1080p").let { listOf(it.service, it.ready) })
+        assertEquals(listOf("AllDebrid", true, true), described("AD ⚡ 4K Dolby Vision").let { listOf(it.service, it.ready, it.hdr) })
+        val plain = described("AD ⏳ 1080p")
+        assertEquals("the sound of the line with the file's name", listOf("DD+", "DD"), plain.audioCodecs)
+        assertEquals(setOf("es", "en"), plain.languages.toSet())
+        // The film's name says nothing of the file.
+        for (title in listOf("4K", "Atmos", "HDR Remux", "Opus in French")) {
+            val s = described("AD", title, "pkg.mkv")
+            assertEquals(title, listOf(Quality.FHD, false, false, false, listOf("DD+", "DD"), listOf("es", "en")), listOf(s.quality, s.atmos, s.hdr, s.remux, s.audioCodecs, s.languages))
+        }
+    }
+
+    /** F167 */
+    @Test fun `a rating and genres may come among the links, which are never kept`() {
+        fun title(more: String) = titleOf(JSONObject(FakeAddon.film(1, more = ", $more")), MediaType.MOVIE)!!
+        fun link(category: String, name: String) = """{"category": "$category", "name": "$name", "url": "https://elsewhere.test/x"}"""
+        assertEquals(6.0, title(""""links": [${link("Genres", "9")}, ${link("IMDb", "6,0")}, ${link("imdb", "7")}]""").rating)
+        assertEquals("its own goes first", 5.5, title(""""imdbRating": "5.5", "links": [${link("imdb", "6.0")}]""").rating)
+        for (bad in listOf("0", "11", "good", "-1", "NaN")) assertNull(bad, title(""""links": [${link("imdb", bad)}]""").rating)
+        val all = title(""""genres": ["Acción", 5, ""], "genre": ["Not read"], "links": [${link("Genres", "Suspense")}, ${link("Cast", "Somebody")}, ${link("Genres", "Acción")}]""")
+        assertEquals(listOf("Acción", "Suspense"), all.genres)
+        assertEquals(listOf("Drama"), title(""""genre": "Drama"""").genres)
+        assertFalse("elsewhere" in all.toJson().toString())
+        assertEquals(all, titleOf(JSONObject(all.toJson().toString()), MediaType.MOVIE))
+    }
+
+    /** B449 */
+    @Test fun `an addon that refuses has that said until it answers, is switched off or has another address`() {
+        com.replayer.app.data.TestKeyStore.install()
+        val fake = FakeAddon("https://refusing.test/k3y", "meta/movie/tmdb%3A1.json" to "{}")
+        val a = FakeAddon.addon(address = fake.address)
+        val client = fake.client()
+        val refused = { com.replayer.app.data.Refusals.has(a.address) }
+        fun ask(status: Int) { fake.status = status; runCatching { client.meta(a, MediaType.MOVIE, "tmdb:1") } }
+        ask(403); assertTrue(refused())
+        ask(500); assertTrue("that says nothing of the key", refused())
+        ask(200); assertFalse(refused())
+        ask(401); assertTrue(refused())
+        val secrets = com.replayer.app.data.Secrets(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getSharedPreferences("refusing", 0))
+        secrets.setAddons(listOf(a))
+        assertTrue(refused())
+        secrets.setAddons(listOf(a.copy(enabled = false)))
+        assertFalse(refused())
+        secrets.setAddons(listOf(a)); ask(401)
+        secrets.setAddons(listOf(a.copy(address = "https://refusing.test/other")))
+        assertFalse(refused())
+    }
+
+    /** B449 */
+    @Test fun `an Origin that refuses its key has that said until it answers, or is switched off`() {
+        com.replayer.app.data.TestKeyStore.install()
+        var status = 401
+        fun origin(key: String) = com.replayer.app.origin.Origin("https://refusing.test", key, { _, _ -> com.replayer.app.net.HttpResult(status, """{"items": []}""".toByteArray()) })
+        val o = origin("k")
+        fun ask() = runCatching { o.page("popular", MediaType.MOVIE, 0, 1) }
+        ask()
+        assertEquals("another key is another", listOf(true, false), listOf(o.refused, origin("k2").refused))
+        status = 503; ask(); assertTrue(o.refused)
+        status = 200; ask(); assertFalse(o.refused)
+        status = 403; ask()
+        val secrets = com.replayer.app.data.Secrets(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getSharedPreferences("refusing-origin", 0))
+        secrets.setCatalogs("https://refusing.test", "k", true, false)
+        assertTrue(secrets.origin()!!.refused)
+        secrets.setCatalogs("https://refusing.test", "", false, false)
+        assertFalse(secrets.savedOrigin()!!.refused)
+    }
+
     private fun sha(text: String) = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
 
     /** F172 */

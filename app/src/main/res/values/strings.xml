@@ -441,6 +441,7 @@
     <string name="file_read_action">Read the file for more details</string>
     <string name="file_unreadable">The file could not be read</string>
     <string name="file_unplayable">Not playable here</string>
+    <string name="file_not_ready">Not instant</string>
     <string name="choose_video">Choose a video</string>
     <string name="all_files">Files</string>
     <string name="closing_title">Replayer closed by itself last time</string>

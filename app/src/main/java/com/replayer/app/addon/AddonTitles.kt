@@ -20,6 +20,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** What TMDB and the catalog on the device say of the ids of a title (standard F166). */
@@ -29,6 +30,8 @@ class IdSources(
     val hereImdb: (type: MediaType, tmdb: Long) -> String? = { _, _ -> null },
     /** Whether TMDB can be asked. */
     val hasKey: () -> Boolean = { false },
+    /** The one that TMDB is asked in. */
+    val language: () -> String = { "en-US" },
     /** A path of TMDB's API. Null: there is no such thing. Throws if it doesn't answer. */
     val tmdb: (path: String) -> JSONObject? = { null },
 )
@@ -221,7 +224,7 @@ class AddonTitles(
     /** As the first of the addons that has it says, with the best of what any of them had (B953, B961). */
     fun card(type: MediaType, tmdb: Long): TitleCard? {
         val all = on().flatMap { cards(it, type, " AND t.tmdb=?", tmdb) }
-        return all.firstOrNull()?.copy(best = all.maxOf { it.best }, hasHdr = all.any { it.hasHdr })
+        return all.firstOrNull()?.withPictures(all.firstNotNullOfOrNull { it.posterPath }, all.firstNotNullOfOrNull { it.backdropPath })?.copy(best = all.maxOf { it.best }, hasHdr = all.any { it.hasHdr })
     }
 
     /** The best of its files, once they were asked for, whoever the title came from. */
@@ -240,6 +243,16 @@ class AddonTitles(
     fun ids(): Map<MediaType, Set<Long>> = MediaType.entries.associateWith { type ->
         on().flatMapTo(HashSet()) { a -> query("SELECT tmdb FROM titles WHERE addon=? AND kind=?", a.id, type.db) { it.getLong(0) } }
     }
+
+    /** The genres of each title of [type] that the addons give any of, as they write them. */
+    fun genres(type: MediaType): Map<Long, List<String>> = on().flatMap { a ->
+        listOf("titles", "metas").flatMap { from ->
+            query("SELECT tmdb, json_extract(data,'$.genres') FROM $from WHERE addon=? AND kind=? AND json_array_length(data,'$.genres')>0", a.id, type.db) { st ->
+                val names = JSONArray(st.getText(1))
+                st.getLong(0) to List(names.length(), names::getString)
+            }
+        }
+    }.groupBy({ it.first }, { it.second }).mapValues { it.value.flatten().distinct() }
 
     /** What the addons say of a title, the first of them that has it first: its details if they give any, else what their lists said. [ask]: them too, if what is kept isn't good any longer. */
     internal fun said(type: MediaType, tmdb: Long, ask: Boolean): List<AddonTitle> = allOf(on().map { a -> { details(a, type, tmdb, ask) } }).filterNotNull()
@@ -289,7 +302,7 @@ class AddonTitles(
         query("SELECT tmdb, at FROM ids WHERE who='' AND kind=? AND imdb=? ORDER BY tmdb DESC", type.db, imdb) { it.getLong(0) to it.getLong(1) }.firstOrNull { (id, at) -> id > 0 || clock() - at in 0 until MISS_MS }?.first
 
     private fun findTmdb(type: MediaType, imdb: String): Long {
-        val all = ids.tmdb("find/$imdb?external_source=imdb_id")?.optJSONArray(if (type == MediaType.SERIES) "tv_results" else "movie_results")
+        val all = ids.tmdb("find/$imdb?external_source=imdb_id&language=${ids.language()}")?.optJSONArray(if (type == MediaType.SERIES) "tv_results" else "movie_results")
         val first = all?.optJSONObject(0)
         val id = first?.optLong("id")?.takeIf { it in 1..Int.MAX_VALUE.toLong() } ?: 0
         if (id > 0) keepPictures(type, id, first)
