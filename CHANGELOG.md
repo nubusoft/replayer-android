@@ -2,7 +2,7 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.0.0] - 2026-12-30
+## [1.0.0] - not published yet
 
 The first public release, for TVs, tablets and phones with Android 7.0 or later. What it does is in the [README](README.md#features).
 
@@ -17,9 +17,10 @@ The first public release, for TVs, tablets and phones with Android 7.0 or later.
 - Ten themes, among them Smoke, nearly grey, and your own from a design token file.
 - Updates from the releases page, installed only when you ask. Another repository can take its place.
 - Moving everything from trvl, the app Replayer replaces: its settings, accounts, servers, list, watched marks and themes. Replayer updates trvl one last time to
-  do it, once you and Android say yes.
+  do it, once you and Android say yes. It offers it each time it opens while it has nothing of yours, and never replaces what you have here.
 
 ### Security
 - Keys, passwords, addons' addresses and kept links are sealed with the Android Keystore, and never logged.
 - What an addon answers is checked and limited in size, and its links can't lead into your home network unless the addon itself is in it.
 - What a file played on MPV names is never opened.
+- The app's libraries carry no path of the computer that built them.

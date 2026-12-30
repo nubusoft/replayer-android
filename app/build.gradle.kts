@@ -28,7 +28,7 @@ android {
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         targetSdk = 37
-        versionCode = 24
+        versionCode = 25
         versionName = "1.0.0"
         // libmpv ships four ABIs (~25 MB each). Release: ARM only (every TV and phone); debug adds x86_64 below.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
