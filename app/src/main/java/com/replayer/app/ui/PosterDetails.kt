@@ -195,7 +195,7 @@ private fun DetailsPanel(card: TitleCard, g: Glance?, modifier: Modifier) {
         },
         // As many whole lines as its height holds.
         text = { Text(g?.overview.orEmpty(), style = small, color = Tokens.textPrimary, overflow = TextOverflow.Ellipsis) },
-        credits = { if (g != null) CreditsLine(card.type, g.credits, small) },
+        credits = { if (g != null) CreditsLine(g.credits, small) },
     )
 }
 

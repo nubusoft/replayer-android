@@ -205,7 +205,7 @@ class AddonCatalogTest {
             {"name": "Two", "category": "Cast", "url": "https://a.test/never"}, {"name": "Three", "category": "Writers"}]}}"""
         MediaType.entries.forEach { r.refreshRow(RowKind.POPULAR, it) }
         val (film, series) = r.card(MediaType.MOVIE, 10378)!! to r.card(MediaType.SERIES, 70523)!!
-        assertEquals(Credits(listOf("One"), listOf("Two")), r.detail(series.titleId)!!.credits)
+        assertEquals(Credits(listOf("One"), listOf("Two"), created = false), r.detail(series.titleId)!!.credits)
         assertEquals("nobody says", Credits(), r.detail(film.titleId)!!.credits)
         Playback.secrets.setTmdbKey("k")
         val asked = asking(r) { path ->
@@ -213,7 +213,7 @@ class AddonCatalogTest {
             else if (path.startsWith("tv/")) JSONObject("""{"name": "Dark", "created_by": [{"name": "Baran"}, {"name": "Jantje"}, {"name": "Third"}], "credits": {"cast": [${people("a", "b", "c", "d", "e", "f")}]}}""")
             else JSONObject("""{"title": "Bunny", "credits": {"cast": [], "crew": [{"name": "Not", "job": "Writer"}, ${people("Sacha")}]}}""")
         }
-        assertEquals("no more than fit, and the addon's no longer", Credits(listOf("Baran", "Jantje"), listOf("a", "b", "c", "d", "e")), r.detail(series.titleId)!!.credits)
+        assertEquals("no more than fit, and the addon's no longer", Credits(listOf("Baran", "Jantje"), listOf("a", "b", "c", "d", "e"), created = true), r.detail(series.titleId)!!.credits)
         r.learn() // Of everything there is, without who made it.
         assertEquals(Credits(listOf("Sacha")), r.detail(film.titleId)!!.credits)
         assertEquals(Credits(listOf("Sacha")), r.glance(film).credits)

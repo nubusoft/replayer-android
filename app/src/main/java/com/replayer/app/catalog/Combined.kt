@@ -611,10 +611,10 @@ class CatalogRepository internal constructor(
     }
 
     /** TMDB's with a key, the addon's without one. */
-    private fun creditsOf(meta: JSONObject?, told: com.replayer.app.addon.AddonTitle?): Credits {
+    private fun creditsOf(type: MediaType, meta: JSONObject?, told: com.replayer.app.addon.AddonTitle?): Credits {
         val kept = meta?.optJSONObject(CREDITS)
         fun names(field: String) = kept?.optJSONArray(field)?.let { a -> (0 until a.length()).map(a::getString) }.orEmpty()
-        return if (kept != null) Credits(names("by"), names("cast")) else if (told == null || hasKey()) Credits() else Credits(told.directors.take(Credits.BY), told.cast.take(Credits.CAST))
+        return if (kept != null) Credits(names("by"), names("cast"), created = type == MediaType.SERIES) else if (told == null || hasKey()) Credits() else Credits(told.directors.take(Credits.BY), told.cast.take(Credits.CAST))
     }
 
     /** ISO 639-1, from TMDB: null without the user's key. Blocking. */
@@ -653,7 +653,7 @@ class CatalogRepository internal constructor(
             meta?.optInt("runtime")?.takeIf { it > 0 }?.times(60) ?: n?.durationSec ?: told?.minutes?.times(60),
             (0 until genres.length()).mapNotNull { genres.optJSONObject(it)?.text("name") }.ifEmpty { n?.genres.orEmpty() }.ifEmpty { said.flatMap { it.genres }.let { if (it.isEmpty() || hasKey()) emptyList() else addonGenres(it) } },
             n?.category.orEmpty(), if (n != null) n.collection else meta?.optJSONObject("belongs_to_collection")?.text("name"), n?.imdbId, seasons.values.sortedBy { it.number }, meta?.text("original_language"),
-            filesFailed = answer.isFailure && if (c.type == MediaType.MOVIE) nebula?.movieSources(titleId).isNullOrEmpty() && releases.isEmpty() else seasons.isEmpty() && releases.isEmpty(), credits = creditsOf(meta, told))
+            filesFailed = answer.isFailure && if (c.type == MediaType.MOVIE) nebula?.movieSources(titleId).isNullOrEmpty() && releases.isEmpty() else seasons.isEmpty() && releases.isEmpty(), credits = creditsOf(c.type, meta, told))
     }
 
     /** What TMDB said of the pictures of addons' titles while this is open. */
@@ -695,7 +695,7 @@ class CatalogRepository internal constructor(
             meta?.optInt("runtime")?.takeIf { it > 0 }?.times(60) ?: n?.durationSec,
             n?.seasons?.count { it.number > 0 }?.takeIf { it > 0 } ?: meta?.optInt("number_of_seasons") ?: 0,
             if (c.type == MediaType.MOVIE) movieSources(c.titleId) else emptyList(),
-            creditsOf(meta, listed?.said(c.type, c.tmdbId, ask = false)?.firstOrNull()),
+            creditsOf(c.type, meta, listed?.said(c.type, c.tmdbId, ask = false)?.firstOrNull()),
         )
     }
 

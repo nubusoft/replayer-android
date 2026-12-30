@@ -89,8 +89,8 @@ data class TitleDetail(
     val credits: Credits = Credits(),
 )
 
-/** Who made a title, by name (standard B336). [by]: its directors, or a series' creators. */
-data class Credits(val by: List<String> = emptyList(), val cast: List<String> = emptyList()) {
+/** Who made a title, by name (standard B336). [by]: its directors, or, [created], those that TMDB says created a series. */
+data class Credits(val by: List<String> = emptyList(), val cast: List<String> = emptyList(), val created: Boolean = false) {
     companion object { const val BY = 2; const val CAST = 5 }
 }
 
