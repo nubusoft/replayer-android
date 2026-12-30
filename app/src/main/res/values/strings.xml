@@ -661,6 +661,7 @@
     <string name="import_why_newer">Update Replayer first.</string>
     <string name="import_why_unreadable">trvl\'s data couldn\'t be read.</string>
     <string name="import_why_space">The device is out of space.</string>
+    <string name="import_why_silent">trvl doesn\'t answer. Open trvl once, come back and try again.</string>
     <string name="import_needs_update">trvl is on this device. To bring your data, trvl has to be updated one last time.</string>
     <string name="import_offer">trvl is on this device. Replayer can bring everything you have in it.</string>
     <string name="import_update">Update trvl and bring my data</string>
