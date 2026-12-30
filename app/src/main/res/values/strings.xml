@@ -481,6 +481,7 @@
     <string name="update_source">Releases repository</string>
     <string name="update_source_help">The https address of a Forgejo, Gitea or GitHub repository that holds Replayer\'s releases. Empty: the official one.</string>
     <string name="update_source_warning">Whoever controls that repository decides what gets installed.</string>
+    <string name="update_why_declined">The installation wasn\'t accepted, or the system doesn\'t allow it.</string>
     <string name="update_source_invalid">That isn\'t the address of a repository. It looks like https://host/owner/repository.</string>
     <string name="update_no_sums">The download couldn\'t be checked: the release has no SHA256SUMS for it.</string>
     <string name="info_decoded">Decoded</string>
