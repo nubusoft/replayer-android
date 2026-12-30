@@ -70,11 +70,9 @@ class HandoverTest {
 
     @After fun end() { importedThemes.value = emptyList() }
 
-    /** Replayer with some of everything of its own. */
+    /** Replayer with what isn't the person's data: settings, a theme and what was downloaded. */
     private fun filled() {
         prefs().volumeBoost = 125
-        Playback.secrets.setKey(Debrid.TORBOX, "own-key")
-        stored("library").edit(commit = true) { putString("json", """{"watched": {"m:1": "2026-12-01T20:00:00Z"}}""") }
         File(context.filesDir, "themes").mkdirs()
         File(context.filesDir, "themes/imported-own.tokens.json").writeText("own")
         listOf("nebula.sqlite", "nebula.sqlite-wal", "network.sqlite").forEach { File(context.filesDir, it).writeText("old") }
@@ -85,8 +83,8 @@ class HandoverTest {
         filled()
         val handed = take()
         assertEquals(emptySet<Part>() to emptySet<Part>(), handed.missing to handover.result())
-        assertEquals(Holding(providers = 4, list = 1, watched = 2, resume = 2, tmdb = true), handed.holds)
-        assertEquals("the same said of it once it is Replayer's", handed.holds, handover.own())
+        assertTrue(handover.holds())
+        assertEquals("list, watched marks and resume points", Triple(1, 2, 2), library().counts())
         prefs().run {
             assertEquals(listOf(InterfaceMode.TV, false, 150, Quality.FHD, true, 130), listOf(interfaceMode, updateCheck, volumeBoost, maxQuality, catalogNotice, subtitleStyle.size))
             assertEquals(TrackCombo.defaults("en"), trackCombos)
@@ -118,7 +116,7 @@ class HandoverTest {
 
     @Test fun `the later trvl's data is here as it was`() {
         trvl.later().install()
-        assertEquals(Holding(providers = 5, list = 1, watched = 2, resume = 2, tmdb = true), take().holds)
+        assertEquals(emptySet<Part>(), take().missing)
         prefs().run {
             assertEquals(listOf(InterfaceMode.TV, Opening.of("cinema"), false, false), listOf(interfaceMode, opening, updateCheck, networkTitles))
             assertEquals(listOf(FakeTrvl.NAS), networkFavourites.map { it.server })
@@ -138,7 +136,7 @@ class HandoverTest {
         assertTrue(handover.installed())
         assertEquals("another's", Why.ABSENT to 0, refused() to trvl.asked)
         trvl.install()
-        assertEquals(4, handover.read().holds.providers)
+        assertEquals(emptySet<Part>(), handover.read().missing)
     }
 
     @Test fun `a format of a later trvl is refused`() {
@@ -220,6 +218,9 @@ class HandoverTest {
         val locales = context.getSystemService(LocaleManager::class.java)
         for ((tag, own) in listOf("es" to "es", "en-GB" to "en", null to "", "es-ES" to "es", "fr" to "", "not one" to "", 5 to "")) {
             trvl.files["settings.json"] = JSONObject().put("x_language", tag).toString()
+            stored("library").edit(commit = true) { clear() }
+            stored("secrets").edit(commit = true) { clear() }
+            Playback.secrets = Secrets(stored("secrets"))
             take()
             assertEquals("$tag", own, locales.applicationLocales.toLanguageTags())
             assertFalse("x_language" in stored("settings").all)
@@ -261,7 +262,7 @@ class HandoverTest {
             listOf("settings", "secrets", "library").forEach { stored(it).edit(commit = true) { clear() } }
             Playback.secrets = Secrets(stored("secrets"))
             change()
-            return handover.own().any
+            return handover.holds()
         }
         assertFalse(any { prefs().run { volumeBoost = 150; catalogNotice = true } })
         fun library(json: String) = stored("library").edit(commit = true) { putString("json", json) }
@@ -275,6 +276,33 @@ class HandoverTest {
         assertTrue(any { Playback.secrets.setCatalogs("https://origin.example.org", "k", enabled = false, nebula = false) })
     }
 
+    /** F148, whoever asks for it */
+    @Test fun `with anything of the person's here nothing is read or taken, and nothing changes`() {
+        trvl.released().install()
+        val handed = handover.read()
+        Playback.secrets.setKey(Debrid.TORBOX, "own-key")
+        val (before, asked) = everything() to trvl.asked
+        assertThrows(HoldsData::class.java) { handover.read() }
+        assertThrows("something came after it was read", HoldsData::class.java) { handover.stage(handed) }
+        handover.apply()
+        assertEquals(before to asked, everything() to trvl.asked)
+        assertFalse(handover.offers())
+    }
+
+    /** F150: until the person brings the data. */
+    @Test fun `it is offered while nothing is here, and once brought no more, even if trvl had nothing`() {
+        assertFalse("no trvl", handover.offers())
+        trvl.install(FakeTrvl.THEIRS)
+        assertFalse("another's", handover.offers())
+        trvl.install(provides = false)
+        assertTrue("one to be updated first", handover.offers())
+        trvl.install()
+        assertTrue(handover.offers())
+        take()
+        handover.told()
+        assertEquals("nothing came", false to false, handover.holds() to handover.offers())
+    }
+
     @Test fun `no secret is in a log, an error or a file`() {
         fun clean(where: String, text: String) = assertEquals(where, emptyList<String>(), FakeTrvl.SECRETS.filter { it in text })
         trvl.later().install()
@@ -284,7 +312,7 @@ class HandoverTest {
         val e = assertThrows(HandoverRefused::class.java) { handover.read() }
         clean("the error", e.stackTraceToString())
         trvl.files["secrets.json"] = JSONObject(good).put("usenet", "[\"news-password\"]").put("network", "nas-password").put("alldebrid.key", JSONArray(listOf("ad-key-made-up"))).toString()
-        clean("what is left out", handover.read().run { "$this $missing $holds" })
+        clean("what is left out", handover.read().run { "$this $missing" })
         trvl.files["secrets.json"] = good
         val handed = handover.read()
         handover.stage(handed)

@@ -77,7 +77,7 @@ class ImportActivityTest {
     private fun text(id: Int, vararg args: Any) = context.getString(id, *args)
     private fun shown(text: String) = rule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
     /** Of what isn't on screen: looking at it is what lets the main thread go on. */
-    private fun until(done: () -> Boolean) = rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes(); done() }
+    private fun until(done: () -> Boolean) = rule.waitUntil(5_000) { rule.onAllNodes(isFocused()).fetchSemanticsNodes(atLeastOneRootRequired = false); done() }
     private fun wait(text: String) = rule.waitUntil(5_000) { shown(text) }
     private fun press(id: Int) = rule.onNode(hasText(text(id)) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
     private fun focused(id: Int) = rule.waitUntil(5_000) { rule.onAllNodes(hasText(text(id)) and isFocused()).fetchSemanticsNodes().isNotEmpty() }
@@ -92,41 +92,28 @@ class ImportActivityTest {
         assertEquals("not in place yet", emptyList<String>(), trvl.calls)
     }
 
-    @Test fun `with data in Replayer it asks, saying what each holds, and Keep changes nothing but offers to uninstall trvl`() {
+    private fun closed(): Boolean { var closing = true; runCatching { activity.onActivity { closing = it.isFinishing } }; return closing }
+    private fun leads() = until { started()?.component?.className == MainActivity::class.java.name }
+
+    /** F148 */
+    @Test fun `with data in Replayer nothing is asked or taken, and it goes on to the app`() {
         trvl.install()
         Playback.secrets.setKey(Debrid.TORBOX, "own")
         open()
-        wait(text(R.string.import_question))
-        assertEquals(true, shown(text(R.string.import_counts, "trvl", 4, 1, 2, 2)) && shown(text(R.string.import_counts, "Replayer", 1, 0, 0, 0)))
-        focused(R.string.import_keep)
-        started()
-        press(R.string.import_keep)
-        focused(R.string.close)
-        assertEquals(true, shown(text(R.string.import_kept)))
-        press(R.string.import_uninstall)
-        val asked = started()
-        assertEquals(Intent.ACTION_DELETE to "package:${trvl.name}", asked?.action to asked?.dataString)
-        activity.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
-        activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        focused(R.string.close)
-        assertEquals("not uninstalled", true, shown(text(R.string.import_uninstall)))
-        activity.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
-        trvl.uninstall()
-        activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        until { started()?.component?.className == MainActivity::class.java.name }
-        assertEquals(0 to false, restarted to staged)
+        leads()
+        assertEquals(Triple(0, false, 0), Triple(restarted, staged, trvl.asked))
         assertEquals("own", Playback.secrets.key(Debrid.TORBOX))
         assertEquals("nothing was taken", emptyList<String>(), trvl.calls)
     }
 
-    @Test fun `trvl's data chosen is taken`() {
-        trvl.install()
+    @Test fun `with data in Replayer trvl isn't updated either`() {
+        trvl.install(provides = false)
         Playback.secrets.setKey(Debrid.TORBOX, "own")
-        open()
-        wait(text(R.string.import_question))
-        press(R.string.import_use_trvl)
-        until { restarted == 1 }
-        assertEquals(true, staged)
+        var updated = 0
+        ImportActivity.lastTrvl = { StubTrvl(it) { updated++ } }
+        openFromSetup()
+        until { closed() }
+        assertEquals(0 to false, updated to staged)
     }
 
     @Test fun `an app that isn't trvl gives nothing, and it can be tried again`() {
@@ -187,19 +174,15 @@ class ImportActivityTest {
         assertEquals(1, trvl.calls.size)
     }
 
-    /** From Settings or on the first start, and not from trvl. */
+    /** Neither from the setup nor from trvl. */
     private fun openHere() { activity = ActivityScenario.launch(ImportActivity::class.java) }
 
-    @Test fun `a trvl that hands nothing over is updated first, at the person's word, and then taken`() {
+    @Test fun `a trvl that hands nothing over is updated first, and then taken`() {
         trvl.install(provides = false)
         val asked = CompletableDeferred<(Float) -> Unit>()
         val done = CompletableDeferred<Unit>()
         ImportActivity.lastTrvl = { StubTrvl(it) { p -> asked.complete(p); done.await() } }
-        openHere()
-        wait(text(R.string.import_needs_update))
-        assertEquals(false, asked.isCompleted)
-        focused(R.string.import_update)
-        press(R.string.import_update)
+        openFromSetup()
         wait(text(R.string.update_downloading))
         focused(R.string.cancel)
         until { asked.isCompleted }
@@ -211,13 +194,11 @@ class ImportActivityTest {
         assertEquals(true, staged)
     }
 
-    @Test fun `an update refused says why, and cancelling it goes back to the offer`() {
+    @Test fun `an update refused says why, and cancelling it goes back to the setup`() {
         trvl.install(provides = false)
         var why = Why.DECLINED
         ImportActivity.lastTrvl = { StubTrvl(it) { throw HandoverRefused(why, "test") } }
-        openHere()
-        wait(text(R.string.import_needs_update))
-        press(R.string.import_update)
+        openFromSetup()
         wait(text(R.string.import_failed, text(R.string.import_why_declined)))
         why = Why.DOWNLOAD
         press(R.string.retry)
@@ -229,43 +210,16 @@ class ImportActivityTest {
         press(R.string.retry)
         wait(text(R.string.update_downloading))
         press(R.string.cancel)
-        wait(text(R.string.import_needs_update))
+        activity.onActivity { assertEquals(true, it.isFinishing) }
         assertEquals(0 to false, restarted to staged)
     }
 
-    /** F150: Android opens its own page the first time, and doesn't come back from it by itself. */
-    @Test fun `where Replayer may not install yet, the offer to update trvl says how to come back`() {
-        val hint = text(R.string.install_permission_hint)
-        val system = shadowOf(context.packageManager)
-        ImportActivity.lastTrvl = { StubTrvl(it) { CompletableDeferred<Unit>().await() } }
-        system.setCanRequestPackageInstalls(false)
-        trvl.install(provides = false)
-        openHere()
-        wait(text(R.string.import_needs_update))
-        assertEquals(true, shown(hint))
-        press(R.string.import_update)
-        wait(text(R.string.update_downloading))
-        assertEquals("only before", false, shown(hint))
-        system.setCanRequestPackageInstalls(true)
-        press(R.string.cancel)
-        wait(text(R.string.import_needs_update))
-        assertEquals("allowed meanwhile", false, shown(hint))
-        activity.close()
-        system.setCanRequestPackageInstalls(false)
+    /** B982: nothing but the setup offers it. */
+    @Test fun `opened by anything else it takes nothing and leads to the app`() {
         trvl.install()
         openHere()
-        wait(text(R.string.import_offer))
-        assertEquals("nothing to install", false, shown(hint))
-    }
-
-    @Test fun `opened from Replayer it takes nothing until the person says so`() {
-        trvl.install()
-        openHere()
-        focused(R.string.import_title)
-        assertEquals(true, shown(text(R.string.import_offer)))
+        leads()
         assertEquals(0 to 0, restarted to trvl.asked)
-        press(R.string.import_title)
-        until { restarted == 1 }
     }
 
     /** B982: the question was asked in the setup, and closing goes back to it. */
@@ -280,9 +234,11 @@ class ImportActivityTest {
         openFromSetup()
         until { restarted == 1 }
         activity.close()
+        handover.apply()
+        handover.told()
         openHere()
-        focused(R.string.import_title)
-        assertEquals("another opening asks", 1, restarted)
+        leads()
+        assertEquals("another opening isn't a yes", 1, restarted)
     }
 
     @Test fun `from the first setup, what fails or is left goes back to it`() {

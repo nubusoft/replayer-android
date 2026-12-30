@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
         val handover = Handover(this)
         // What came from trvl, if the app closed before saying it.
         if (handover.result() != null) startActivity(Intent(this, ImportActivity::class.java))
-        val setup = setupDue(userPrefs) { handover.own().any }
+        val setup = setupDue(userPrefs, handover)
         setContent {
             val light = appTheme.value.light
             SideEffect { WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light } }

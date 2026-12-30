@@ -92,7 +92,7 @@ class SetupTest {
         chosenTheme.value = themeOf(null)
     }
 
-    private fun due() = setupDue(prefs) { Handover(context).own().any }
+    private fun due() = setupDue(prefs, Handover(context))
 
     /** As MainActivity opens it. */
     private fun open(device: String = TV, opening: Boolean = false, touched: Boolean = device != TV) {
@@ -142,26 +142,35 @@ class SetupTest {
     private fun at(page: SetupPage, step: Int, of: Int) = wait("$page isn't shown as $step of $of") { shown(page.title) && shown(R.string.setup_step, step, of) }
     private val over get() = !shown(R.string.setup_skip_all)
 
+    private fun library(json: String) = stored("library").edit().putString("json", json).commit()
+
+    /** What F148 counts as the person's, one of each. */
+    private val anything = mapOf<String, () -> Unit>(
+        "a catalog" to { stored("settings").edit().putString("catalog_boot", """{"f": "0123456789abcdef", "m": ["https://mirror.example.org/"], "ku": ["https://key.example.org/k"]}""").commit() },
+        "a provider" to { Playback.secrets.setCatalogs("https://origin.example.org", "k", enabled = true, nebula = true) },
+        "an addon" to { Playback.secrets.setAddons(listOf(FakeAddon.addon())) },
+        "an account" to { Playback.secrets.setKey(Debrid.TORBOX, "k") },
+        "a TMDB key" to { Playback.secrets.setTmdbKey("k") },
+        "a Usenet server" to { Playback.secrets.setUsenetAccounts(com.replayer.app.usenet.parseAccounts(org.json.JSONArray("""[{"id": "7d444840-9dc0-41d1-b245-5ffdce74fad2", "name": "News", "host": "news.example.org", "port": 563, "user": "someone", "connections": 20, "role": "parallel", "enabled": true, "password": "p"}]"""))) },
+        "a server" to { Playback.secrets.setNetworkServers(listOf(NetworkServer(Protocol.SMB, "nas.test"))) },
+        "a list entry" to { library("""{"myList": [{"card": {"tmdbId": 1, "type": "movie", "title": "t"}, "added": "2026-12-01T20:00:00Z"}]}""") },
+        "a watched mark" to { library("""{"watched": {"m:1": "2026-12-01T20:00:00Z"}}""") },
+        "a resume point" to { library("""{"resume": {"m:1": {"position": 60000, "duration": 1, "updated": "2026-12-01T20:00:00Z"}}}""") },
+    )
+
     /** B980, F174 */
     @Test fun `it is due only while nothing of the person's is here and it was never over`() {
         assertEquals("a new install", true to false, due() to prefs.setupDone)
         assertEquals("left half-way", true, due())
         prefs.volumeBoost = 150
         assertEquals("settings alone aren't data", true, due())
-        val data = mapOf<String, () -> Unit>(
-            "a provider" to { Playback.secrets.setCatalogs("https://origin.example.org", "k", enabled = true, nebula = true) },
-            "an addon" to { Playback.secrets.setAddons(listOf(FakeAddon.addon())) },
-            "an account" to { Playback.secrets.setKey(Debrid.TORBOX, "k") },
-            "a TMDB key" to { Playback.secrets.setTmdbKey("k") },
-            "a server" to { Playback.secrets.setNetworkServers(listOf(NetworkServer(Protocol.SMB, "nas.test"))) },
-            "a watched mark" to { stored("library").edit().putString("json", """{"watched": {"m:1": "2026-12-01T20:00:00Z"}}""").commit() },
-        )
-        for ((what, store) in data) {
+        for ((what, store) in anything) {
             fresh()
             store()
             assertEquals(what, false to true, due() to prefs.setupDone)
             // And for good: also once that is gone.
             listOf("secrets", "library").forEach { stored(it).edit().clear().commit() }
+            stored("settings").edit().remove("catalog_boot").commit()
             Playback.secrets = Secrets(stored("secrets"))
             assertEquals("$what, removed since", false, due())
         }
@@ -355,14 +364,14 @@ class SetupTest {
         open()
         at(SetupPage.TRVL, 1, 5)
         assertEquals(true, shown(R.string.import_offer))
-        wait("the focus isn't on bringing it") { focused(R.string.import_use_trvl) }
+        wait("the focus isn't on bringing it") { focused(R.string.import_title) }
         press(R.string.setup_fresh)
         at(SetupPage.LOOK, 2, 5)
         assertEquals(false, prefs.setupDone)
         back()
         at(SetupPage.TRVL, 1, 5)
         shadowOf(context).clearNextStartedActivities()
-        press(R.string.import_use_trvl)
+        press(R.string.import_title)
         assertEquals(ImportActivity::class.java.name, shadowOf(context).nextStartedActivity?.component?.className)
         assertEquals("not brought yet", false, prefs.setupDone)
     }
@@ -377,11 +386,96 @@ class SetupTest {
         at(SetupPage.LOOK, 1, 4)
     }
 
+    /** F150, B982 */
+    @Test fun `trvl's page comes back alone at every start while nothing is set up, and goes to Home`() {
+        FakeTrvl(context).install()
+        for (device in DEVICES) {
+            fresh()
+            open(device)
+            press(R.string.setup_fresh)
+            press(R.string.setup_skip_all)
+            wait("Home isn't shown") { shown(R.string.addon_add) }
+            repeat(2) {
+                open(device)
+                wait("$device: it isn't offered again") { shown(R.string.import_offer) }
+                assertEquals("no setup to count or skip", false, shown(R.string.setup_step, 1, 1) || shown(R.string.setup_skip_all))
+                if (device == TV) wait("the focus isn't on bringing it") { focused(R.string.import_title) }
+                if (it == 0) press(R.string.setup_fresh) else back()
+                wait("$device: Home isn't shown") { !shown(R.string.import_offer) && shown(R.string.addon_add) }
+            }
+        }
+    }
+
+    @Test fun `trvl's page alone goes when trvl does`() {
+        val trvl = FakeTrvl(context).install()
+        prefs.setupDone = true
+        open()
+        wait("it isn't offered") { shown(R.string.import_offer) }
+        activity!!.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        trvl.uninstall()
+        activity!!.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        wait("Home isn't shown") { !shown(R.string.import_offer) && shown(R.string.addon_add) }
+    }
+
+    /** F148 */
+    @Test fun `with anything of the person's here trvl is never offered, whether the setup was over or not`() {
+        FakeTrvl(context).install()
+        prefs.setupDone = true
+        prefs.volumeBoost = 150
+        assertEquals("settings alone aren't data", true, due())
+        for ((what, store) in anything) for (done in listOf(false, true)) {
+            fresh()
+            prefs.setupDone = done
+            store()
+            assertEquals(what, false, due())
+        }
+    }
+
+    @Test fun `what arrives during the setup takes trvl's page away`() {
+        FakeTrvl(context).install()
+        open()
+        press(R.string.setup_fresh)
+        at(SetupPage.LOOK, 2, 5)
+        activity!!.onActivity { Playback.secrets.setKey(Debrid.TORBOX, "k") }
+        at(SetupPage.LOOK, 1, 4)
+    }
+
+    /** F150 */
+    @Test fun `Settings has no way to bring trvl's data`() {
+        FakeTrvl(context).install()
+        prefs.setupDone = true
+        for (device in DEVICES) {
+            open(device)
+            press(R.string.setup_fresh)
+            press(R.string.nav_settings)
+            val sections = listOf(R.string.addons, R.string.content_providers, R.string.tmdb, R.string.interface_title, R.string.playback, R.string.subtitles, R.string.storage, R.string.settings_about)
+            for (section in sections) {
+                press(section)
+                assertEquals("${text(section)} on $device", false, shown(R.string.import_title) || shown(R.string.import_update))
+                if (device == PHONE) press(R.string.back)
+            }
+        }
+    }
+
+    /** F150: Android opens its own page the first time, and doesn't come back from it by itself. */
+    @Test fun `where Replayer may not install yet, the offer to update trvl says how to come back`() {
+        val trvl = FakeTrvl(context).install(provides = false)
+        val system = shadowOf(context.packageManager)
+        for ((allowed, provides) in listOf(false to false, true to false, false to true)) {
+            system.setCanRequestPackageInstalls(allowed)
+            trvl.install(provides = provides)
+            open()
+            at(SetupPage.TRVL, 1, 5)
+            assertEquals("allowed: $allowed, nothing to update: $provides", !allowed && !provides, shown(R.string.install_permission_hint))
+        }
+    }
+
     /** B980 */
     @Test fun `Settings opens it again, from the page after trvl's and changing nothing`() {
         FakeTrvl(context).install()
         prefs.setupDone = true
         prefs.prepare = false
+        Playback.secrets.setTmdbKey("k")
         open()
         assertEquals("not by itself", true, over)
         press(R.string.nav_settings)

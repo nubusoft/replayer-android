@@ -75,11 +75,13 @@ internal enum class SetupPage(@StringRes val title: Int) {
 /** The same on every kind of device; [trvl]: it is there to bring its data. */
 internal fun setupPages(trvl: Boolean) = SetupPage.entries.filter { it != SetupPage.TRVL || trvl }
 
-/** Whether the app starts with the first setup: only while it was never over and nothing of the person's is here (standard B980, F174). */
-internal fun setupDue(prefs: UserPrefs, holds: () -> Boolean): Boolean {
-    if (prefs.setupDone) return false
-    if (holds()) prefs.setupDone = true
-    return !prefs.setupDone
+/**
+ * Whether the app starts on [SetupScreen]: with the first setup, only while it was never over and nothing of the person's is here (standard B980,
+ * F174), and after it with trvl's page alone, at every start for as long as it can be offered (B982, F150).
+ */
+internal fun setupDue(prefs: UserPrefs, handover: Handover): Boolean {
+    if (!prefs.setupDone && handover.holds()) prefs.setupDone = true
+    return !prefs.setupDone || handover.offers()
 }
 
 /** Ends the first setup for good as soon as something of the person's is stored, whoever stores it (F174). One that is on screen stays. */
@@ -92,7 +94,7 @@ internal fun SetupOver(library: Library, prefs: UserPrefs) {
         // What says that something may have been stored. Whether it was is asked outside: it reads the files again.
         snapshotFlow {
             listOf(prefs.revision.intValue, library.revision.intValue, secrets.originUrl, secrets.addons, secrets.usenetAccounts, secrets.networkServers, secrets.hasTmdbKey(), Debrid.entries.map(secrets::has))
-        }.first { withContext(Dispatchers.IO) { Handover(context).own().any } }
+        }.first { withContext(Dispatchers.IO) { Handover(context).holds() } }
         prefs.setupDone = true
     }
 }
@@ -118,21 +120,28 @@ private fun Source.arrived(): Boolean {
 
 /**
  * The first setup (standard B980 to B986): a few pages before Home, each skippable, whose controls are Settings' own, in force and
- * saved at once. [again]: asked for in Settings, without trvl's page. [onEnd]: finished or skipped.
+ * saved at once. [again]: asked for in Settings, without trvl's page. Once it was over,
+ * trvl's page is all there is. [onEnd]: finished or skipped.
  */
 @Composable
 internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Unit) {
     val context = LocalContext.current
+    val prefs = LocalPrefs.current
     val handover = remember { Handover(context) }
-    var trvl by remember { mutableStateOf(!again && handover.genuine()) }
+    val alone = remember { !again && prefs.setupDone }
+    var offered by remember { mutableStateOf(!again && handover.offers()) }
     var update by remember { mutableStateOf(!handover.provides()) }
     // It may have been updated or uninstalled meanwhile.
     LifecycleResumeEffect(Unit) {
-        trvl = !again && handover.genuine()
+        offered = !again && handover.offers()
         update = !handover.provides()
         onPauseOrDispose { }
     }
-    val pages = setupPages(trvl)
+    @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
+    // Something stored meanwhile ends the setup ([SetupOver]), and trvl is offered no more (F148).
+    val trvl = offered && (alone || !prefs.setupDone)
+    if (alone && !trvl) return LaunchedEffect(Unit) { onEnd() }
+    val pages = if (alone) listOf(SetupPage.TRVL) else setupPages(trvl)
     var at by rememberSaveable { mutableStateOf(pages.first()) }
     val page = at.takeIf { it in pages } ?: pages.first()
     val index = pages.indexOf(page)
@@ -162,7 +171,7 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                 verticalArrangement = Arrangement.spacedBy(Tokens.s2),
             ) {
                 Column {
-                    Text(stringResource(R.string.setup_step, index + 1, pages.size), color = Tokens.textMuted)
+                    if (!alone) Text(stringResource(R.string.setup_step, index + 1, pages.size), color = Tokens.textMuted)
                     Text(stringResource(page.title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
                 Column(
@@ -190,11 +199,11 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                     }
                 }
                 SetupButtons {
-                    TvOutlinedButton(onEnd) { Text(stringResource(R.string.setup_skip_all)) }
+                    if (!alone) TvOutlinedButton(onEnd) { Text(stringResource(R.string.setup_skip_all)) }
                     if (page == SetupPage.TRVL) {
                         val activity = LocalActivity.current
                         TvOutlinedButton(next) { Text(stringResource(R.string.setup_fresh)) }
-                        TvButton({ activity?.let(ImportActivity::bring) }, Modifier.focusRequester(main)) { Text(stringResource(if (update) R.string.import_update else R.string.import_use_trvl)) }
+                        TvButton({ activity?.let(ImportActivity::bring) }, Modifier.focusRequester(main)) { Text(stringResource(if (update) R.string.import_update else R.string.import_title)) }
                     } else TvButton(next, Modifier.focusRequester(main)) { Text(stringResource(if (page == pages.last()) R.string.setup_start else R.string.setup_next)) }
                 }
             }

@@ -650,11 +650,6 @@
     <string name="catalog_unreadable">No se ha podido leer el catálogo.</string>
     <string name="provider_no_link">El proveedor no ha dado un enlace. Inténtalo otra vez.</string>
     <string name="import_title">Traer tus datos de trvl</string>
-    <string name="import_question">Replayer ya tiene datos. ¿Cuáles quieres conservar?</string>
-    <string name="import_use_trvl">Usar los de trvl</string>
-    <string name="import_keep">Conservar los de Replayer</string>
-    <string name="import_counts">%1$s: proveedores %2$d · lista %3$d · vistos %4$d · a medias %5$d</string>
-    <string name="import_kept">Replayer conserva sus datos. trvl sigue como estaba y puedes desinstalarlo.</string>
     <string name="import_done">Tus datos de trvl ya están en Replayer.</string>
     <string name="import_missing">No se pudo traer: %1$s. Tendrás que ponerlo otra vez.</string>
     <string name="import_failed">No se pudieron traer tus datos. %1$s</string>

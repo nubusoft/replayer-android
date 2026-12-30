@@ -25,14 +25,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import com.replayer.app.R
 import com.replayer.app.debrid.Debrid
-import com.replayer.app.trvl.Holding
 import com.replayer.app.trvl.ImportStep
 import com.replayer.app.trvl.Part
 import com.replayer.app.trvl.Why
 
-/** Moving from trvl (standard F144 to F150): updating trvl, reading it, the question if Replayer has data too, and what came of it. */
+/** Moving from trvl (standard F144 to F150): updating trvl, reading it and what came of it. The offer is the setup's (Setup.kt). */
 @Composable
-fun ImportScreen(step: ImportStep, onBring: () -> Unit, onCancel: () -> Unit, onTake: () -> Unit, onRetry: () -> Unit, onKeep: () -> Unit, onUninstall: () -> Unit, onClose: () -> Unit) {
+fun ImportScreen(step: ImportStep, onCancel: () -> Unit, onRetry: () -> Unit, onUninstall: () -> Unit, onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = Tokens.background, contentColor = Tokens.textPrimary) {
         if (step == ImportStep.Working) return@Surface LoadingView(stringResource(R.string.import_title))
         Box(Modifier.fillMaxSize().safeDrawingPadding().tvOverscan().padding(Tokens.s2), contentAlignment = Alignment.Center) {
@@ -44,41 +43,15 @@ fun ImportScreen(step: ImportStep, onBring: () -> Unit, onCancel: () -> Unit, on
                 val first = remember(page) { FocusRequester() }
                 when (step) {
                     ImportStep.Working -> Unit
-                    is ImportStep.Offer -> {
-                        Text(stringResource(if (step.update) R.string.import_needs_update else R.string.import_offer))
-                        if (step.update) InstallHint()
-                        Buttons {
-                            TvButton(onBring, Modifier.focusRequester(first)) { Text(stringResource(if (step.update) R.string.import_update else R.string.import_title)) }
-                            TvOutlinedButton(onClose) { Text(stringResource(R.string.update_later)) }
-                        }
-                    }
                     is ImportStep.Updating -> {
                         InstallProgress(step.progress)
                         Buttons { TvOutlinedButton(onCancel, Modifier.focusRequester(first)) { Text(stringResource(R.string.cancel)) } }
-                    }
-                    is ImportStep.Asking -> {
-                        Text(stringResource(R.string.import_question))
-                        Text(counts("trvl", step.trvl), color = Tokens.textSecondary)
-                        Text(counts(APP_NAME, step.own), color = Tokens.textSecondary)
-                        // The focus on what loses nothing.
-                        Buttons {
-                            TvButton(onTake) { Text(stringResource(R.string.import_use_trvl)) }
-                            TvOutlinedButton(onKeep, Modifier.focusRequester(first)) { Text(stringResource(R.string.import_keep)) }
-                        }
                     }
                     is ImportStep.Failed -> {
                         Text(stringResource(R.string.import_failed, stringResource(step.why.text)))
                         Buttons {
                             TvButton(onRetry, Modifier.focusRequester(first)) { Text(stringResource(R.string.retry)) }
                             TvOutlinedButton(onClose) { Text(stringResource(R.string.close)) }
-                        }
-                    }
-                    // Its data goes with it, and Replayer didn't take it: the focus isn't on that.
-                    ImportStep.Kept -> {
-                        Text(stringResource(R.string.import_kept))
-                        Buttons {
-                            TvOutlinedButton(onUninstall) { Text(stringResource(R.string.import_uninstall)) }
-                            TvButton(onClose, Modifier.focusRequester(first)) { Text(stringResource(R.string.close)) }
                         }
                     }
                     is ImportStep.Done -> {
@@ -99,9 +72,6 @@ fun ImportScreen(step: ImportStep, onBring: () -> Unit, onCancel: () -> Unit, on
 @Composable
 private fun Buttons(content: @Composable () -> Unit) =
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s1), verticalArrangement = Arrangement.spacedBy(Tokens.s1)) { content() }
-
-@Composable
-private fun counts(app: String, of: Holding) = stringResource(R.string.import_counts, app, of.providers, of.list, of.watched, of.resume)
 
 private val Why.text: Int get() = when (this) {
     Why.ABSENT -> R.string.import_why_absent

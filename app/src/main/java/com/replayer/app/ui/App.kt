@@ -159,7 +159,9 @@ val LocalPrefs = staticCompositionLocalOf<com.replayer.app.data.UserPrefs> { err
  */
 @Composable
 fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: CatalogStore, updates: com.replayer.app.data.AppUpdates, requested: MutableState<TitleRef?>, opening: Boolean = false, setup: Boolean = false) {
-    val stack = remember { mutableStateListOf<Route>(Route.Home).apply { if (setup) add(Route.Setup()) } }
+    // Kept when Android makes the activity again, which is no start of the app: trvl's page isn't offered twice in one.
+    var setupLeft by rememberSaveable { mutableStateOf(false) }
+    val stack = remember { mutableStateListOf<Route>(Route.Home).apply { if (setup && !setupLeft) add(Route.Setup()) } }
     val nav = Navigator { stack += it }
     val intro = remember { Intro(opening) }
     val tab = rememberSaveable { mutableStateOf(Tab.HOME) }
@@ -212,7 +214,7 @@ fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: Catal
             when (route) {
                 Route.Home -> Unit
                 is Route.Setup -> Box(if (intro.covers) Modifier.clearAndSetSemantics { } else Modifier) {
-                    SetupScreen(catalog, route.again) { prefs.setupDone = true; tab.value = Tab.HOME; back() }
+                    SetupScreen(catalog, route.again) { prefs.setupDone = true; setupLeft = true; tab.value = Tab.HOME; back() }
                 }
                 is Route.Title -> Box(Modifier.fillMaxSize()) {
                     // Another title asked for from the TV's home screen starts afresh, not on this one's season.

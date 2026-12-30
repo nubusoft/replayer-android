@@ -103,7 +103,7 @@ fun SettingsScreen(onScreen: Boolean, nav: Navigator, catalog: com.replayer.app.
     val pages = buildList {
         // On TV, typing the other fields with a remote is painful: offer the phone shortcut before anything else.
         if (tv) add(SettingsPage(stringResource(R.string.remote_configure)) { RemoteConfigSection() })
-        add(SettingsPage(stringResource(R.string.addons)) { TrvlSection(); AddonsSection(catalog, addAddon) })
+        add(SettingsPage(stringResource(R.string.addons)) { AddonsSection(catalog, addAddon) })
         add(SettingsPage(stringResource(R.string.content_providers)) {
             Debrid.entries.forEach { DebridSection(it) }
             UsenetSection()
@@ -460,18 +460,6 @@ private fun RemoteConfigSection() {
         if (phone.denied) Text(stringResource(R.string.remote_permission), color = MaterialTheme.colorScheme.error)
         TvButton(phone.open) { Text(stringResource(R.string.remote_configure)) }
     }
-}
-
-/** For as long as trvl is installed (standard F150): asked again on coming back, as it may have been uninstalled meanwhile. */
-@Composable
-internal fun TrvlSection() {
-    val context = LocalContext.current
-    var there by remember { mutableStateOf(false) }
-    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-        there = com.replayer.app.trvl.Handover(context).genuine()
-        onPauseOrDispose { }
-    }
-    if (there) TvButton({ context.startActivity(android.content.Intent(context, com.replayer.app.trvl.ImportActivity::class.java)) }) { Text(stringResource(R.string.import_title)) }
 }
 
 /** [open] shows the QR code, asking first for what Android needs; [denied]: the user refused it. */

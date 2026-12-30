@@ -32,22 +32,19 @@ import kotlinx.coroutines.withContext
 /** Where moving from trvl is. */
 sealed interface ImportStep {
     data object Working : ImportStep
-    /** Nothing is taken until the person says so. [update]: trvl has to be updated first. */
-    class Offer(val update: Boolean) : ImportStep
     /** The last trvl is on its way. [progress] of the download; 1 while Android installs it. */
     data class Updating(val progress: Float) : ImportStep
-    class Asking(val trvl: Holding, val own: Holding) : ImportStep
     class Failed(val why: Why) : ImportStep
-    /** Replayer's own data stays, and trvl isn't needed for it (F148). */
-    data object Kept : ImportStep
     class Done(val missing: Set<Part>, val trvlInstalled: Boolean) : ImportStep
 }
 
-/** Moves a person's data here from trvl (standard F144 to F150). Of the intent only the action counts: trvl's own means that the person has already said yes there. */
+/**
+ * Moves a person's data here from trvl (standard F144 to F150), once they have said yes: in the setup, the only place that offers it, or in trvl, whose
+ * action is all that counts of the intent. Opened in any other way, or with something of the person's here, it only leads to the app.
+ */
 class ImportActivity : ComponentActivity() {
     private val handover by lazy { Handover(this) }
     private var step by mutableStateOf<ImportStep>(ImportStep.Working)
-    private var handed: Handed? = null
     private var updating: Job? = null
     /** Opened by the first setup, where the person said yes, and to which closing goes back. */
     private var fromSetup = false
@@ -58,12 +55,13 @@ class ImportActivity : ComponentActivity() {
         setContent {
             val light = appTheme.value.light
             SideEffect { WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light } }
-            ReplayerTheme { ImportScreen(step, onBring = ::bring, onCancel = ::cancel, onTake = { handed?.let(::take) }, onRetry = ::bring, onKeep = { step = ImportStep.Kept }, onUninstall = ::uninstall, onClose = ::close) }
+            ReplayerTheme { ImportScreen(step, onCancel = ::cancel, onRetry = ::bring, onUninstall = ::uninstall, onClose = ::close) }
         }
         fromSetup = agreed || savedInstanceState?.getBoolean(FROM_SETUP) == true
         val yes = agreed
         agreed = false
-        if (handover.result() == null) { if (yes) bring() else if (intent.action == ASKED && handover.provides()) read() else offer() }
+        if (handover.result() != null) return
+        if (yes) bring() else if (intent.action == ASKED && (handover.provides() || !handover.genuine())) read() else close()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -71,59 +69,44 @@ class ImportActivity : ComponentActivity() {
         outState.putBoolean(FROM_SETUP, fromSetup)
     }
 
-    private fun offer() {
-        step = if (handover.genuine()) ImportStep.Offer(update = !handover.provides()) else ImportStep.Failed(Why.ABSENT)
-    }
-
     private fun bring() {
         if (handover.provides() || !handover.genuine()) return read()
         step = ImportStep.Updating(0f)
-        updating = lifecycleScope.launch {
-            try {
-                lastTrvl(this@ImportActivity).install { p -> runOnUiThread { if (step is ImportStep.Updating) step = ImportStep.Updating(p) } }
-                read()
-            } catch (e: HandoverRefused) {
-                failed(e)
-            }
+        updating = going {
+            withContext(Dispatchers.IO) { handover.mustBeEmpty() }
+            lastTrvl(this).install { p -> runOnUiThread { if (step is ImportStep.Updating) step = ImportStep.Updating(p) } }
+            take()
         }
     }
 
     private fun cancel() {
         updating?.cancel()
-        offer()
+        close()
     }
 
     /** Also on coming back from Android's own question, answered or not. */
     override fun onResume() {
         super.onResume()
-        if (step == ImportStep.Kept && !handover.installed()) return close()
         val missing = handover.result() ?: return
         step = ImportStep.Done(missing, handover.installed())
         lifecycleScope.launch(Dispatchers.IO) { handover.tell() }
     }
 
-    private fun read() {
+    private fun read() { going { take() } }
+
+    private suspend fun take() {
         step = ImportStep.Working
-        lifecycleScope.launch {
-            try {
-                val (theirs, own) = withContext(Dispatchers.IO) { handover.read() to handover.own() }
-                handed = theirs
-                if (own.any) step = ImportStep.Asking(theirs.holds, own) else take(theirs)
-            } catch (e: HandoverRefused) {
-                failed(e)
-            }
-        }
+        withContext(Dispatchers.IO) { handover.stage(handover.read()) }
+        restart(this)
     }
 
-    private fun take(theirs: Handed) {
-        step = ImportStep.Working
-        lifecycleScope.launch {
-            try {
-                withContext(Dispatchers.IO) { handover.stage(theirs) }
-                restart(this@ImportActivity)
-            } catch (e: HandoverRefused) {
-                failed(e)
-            }
+    private fun going(work: suspend () -> Unit) = lifecycleScope.launch {
+        try {
+            work()
+        } catch (e: HandoverRefused) {
+            failed(e)
+        } catch (_: HoldsData) {
+            close()
         }
     }
 
