@@ -268,20 +268,30 @@ class ImportActivityTest {
         until { restarted == 1 }
     }
 
-    @Test fun `the first start offers it once, if trvl is there and Replayer has nothing`() {
-        openHere() // for the end
-        assertEquals("no trvl", false, handover.offers())
-        trvl.install(provides = false)
-        assertEquals("not the first start any more", false, handover.offers())
-        fun again() = context.getSharedPreferences("handover_offer", Context.MODE_PRIVATE).edit().clear().commit()
-        again()
-        assertEquals(true to false, handover.offers() to handover.offers())
-        again()
-        trvl.install(FakeTrvl.THEIRS)
-        assertEquals("another app", false, handover.offers())
-        again()
+    /** B982: the question was asked in the setup, and closing goes back to it. */
+    private fun openFromSetup() {
+        ActivityScenario.launch(androidx.activity.ComponentActivity::class.java).use { a -> a.onActivity(ImportActivity::bring) }
+        assertEquals(ImportActivity::class.java.name, started()?.component?.className)
+        openHere()
+    }
+
+    @Test fun `opened from the first setup it goes straight on, once`() {
         trvl.install()
-        Playback.secrets.setKey(Debrid.TORBOX, "own")
-        assertEquals("with data of its own", false, handover.offers())
+        openFromSetup()
+        until { restarted == 1 }
+        activity.close()
+        openHere()
+        focused(R.string.import_title)
+        assertEquals("another opening asks", 1, restarted)
+    }
+
+    @Test fun `from the first setup, what fails or is left goes back to it`() {
+        trvl.install(provides = false)
+        ImportActivity.lastTrvl = { StubTrvl(it) { throw HandoverRefused(Why.DOWNLOAD, "test") } }
+        openFromSetup()
+        wait(text(R.string.import_failed, text(R.string.import_why_download)))
+        press(R.string.close)
+        activity.onActivity { assertEquals(true, it.isFinishing) }
+        assertNull("no second Replayer over it", started())
     }
 }

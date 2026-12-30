@@ -99,6 +99,7 @@ fun SettingsScreen(onScreen: Boolean, nav: Navigator, catalog: com.replayer.app.
     val tv = isTv()
     val phone = isPhone()
     val bottom = if (phone) (if (isPhoneSideways()) 0.dp else Specs.NavBar.bottomHeight) + Tokens.s1 + LocalNavInset.current else Tokens.s1
+    val shown = remember { mutableStateOf<Int?>(null) }
     val pages = buildList {
         // On TV, typing the other fields with a remote is painful: offer the phone shortcut before anything else.
         if (tv) add(SettingsPage(stringResource(R.string.remote_configure)) { RemoteConfigSection() })
@@ -116,9 +117,9 @@ fun SettingsScreen(onScreen: Boolean, nav: Navigator, catalog: com.replayer.app.
         add(SettingsPage(stringResource(R.string.playback)) { PlaybackSection() })
         add(SettingsPage(stringResource(R.string.subtitles)) { SubtitleSection() })
         add(SettingsPage(stringResource(R.string.storage)) { StorageSection() })
-        add(SettingsPage(stringResource(R.string.settings_about)) { AboutSection() })
+        // It ends on Home: a phone's section left open here would take the first Back there.
+        add(SettingsPage(stringResource(R.string.settings_about)) { AboutSection { if (phone) shown.value = null; nav.open(Route.Setup(again = true)) } })
     }
-    val shown = remember { mutableStateOf<Int?>(null) }
     if (addAddon.value || showCatalog.value) LaunchedEffect(Unit) { shown.value = if (tv) 1 else 0; showCatalog.value = false } // the addons' place in the list above
     if (addServer.value || editServer.value != null) LaunchedEffect(Unit) { shown.value = if (tv) 2 else 1 } // the content providers', after it
     if (phone) PagedSettings(pages, bottom, shown, onScreen) else TabbedSettings(pages, bottom, shown, tabs)
@@ -169,15 +170,16 @@ private fun PagedSettings(pages: List<SettingsPage>, bottom: androidx.compose.ui
     }
 }
 
-/** One row of the phone's section list: label, chevron, tappable. */
+/** One row of the phone's section list: label, chevron, tappable. [mark] goes before the chevron. */
 @Composable
-private fun SettingsNavRow(title: String, onClick: () -> Unit) {
+internal fun SettingsNavRow(title: String, modifier: Modifier = Modifier, mark: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(Tokens.shapePanel).background(Tokens.surface)
+        modifier.fillMaxWidth().clip(Tokens.shapePanel).background(Tokens.surface)
             .clickable(onClick = onClick).padding(Tokens.s2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        mark?.invoke()
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Tokens.textSecondary)
     }
 }
@@ -319,25 +321,9 @@ private fun PlaybackSection() {
                 SelectChip("Remux", prefs.preferRemux, { prefs.preferRemux = !prefs.preferRemux })
             }
         }
-        SettingRow(stringResource(R.string.prepare), stringResource(R.string.prepare_help)) {
-            Chips {
-                SelectChip(stringResource(R.string.prepare_on), prefs.prepare, {
-                    prefs.prepare = !prefs.prepare
-                    if (!prefs.prepare) Ahead.stop()
-                })
-            }
-        }
-        if (isTv()) SettingRow(stringResource(R.string.preview), stringResource(R.string.preview_help)) {
-            Chips { SelectChip(stringResource(R.string.preview_on), prefs.preview, { prefs.preview = !prefs.preview }) }
-        }
-        SettingRow(stringResource(R.string.addon_ahead), stringResource(R.string.addon_ahead_help)) {
-            Chips {
-                SelectChip(stringResource(R.string.addon_ahead_on), prefs.addonAhead, {
-                    prefs.addonAhead = !prefs.addonAhead
-                    if (!prefs.addonAhead) Ahead.stop()
-                })
-            }
-        }
+        PrepareRow()
+        if (isTv()) PreviewRow()
+        AddonAheadRow()
         if (com.replayer.app.player.mpvAvailable) SettingRow(stringResource(R.string.player_engine), stringResource(R.string.player_engine_help)) {
             Chips {
                 SelectChip("ExoPlayer", prefs.playerEngine == EngineKind.EXO, { prefs.playerEngine = EngineKind.EXO })
@@ -372,6 +358,44 @@ private fun PlaybackSection() {
             Chips {
                 SelectChip(stringResource(R.string.match_frame_rate_on), prefs.matchResolution, { prefs.matchResolution = !prefs.matchResolution })
             }
+        }
+    }
+}
+
+/** Also in the first setup, as [PreviewRow] and [AddonAheadRow]. */
+@Composable
+internal fun PrepareRow() {
+    val prefs = LocalPrefs.current
+    @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
+    SettingRow(stringResource(R.string.prepare), stringResource(R.string.prepare_help)) {
+        Chips {
+            SelectChip(stringResource(R.string.prepare_on), prefs.prepare, {
+                prefs.prepare = !prefs.prepare
+                if (!prefs.prepare) Ahead.stop()
+            })
+        }
+    }
+}
+
+@Composable
+internal fun PreviewRow() {
+    val prefs = LocalPrefs.current
+    @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
+    SettingRow(stringResource(R.string.preview), stringResource(R.string.preview_help)) {
+        Chips { SelectChip(stringResource(R.string.preview_on), prefs.preview, { prefs.preview = !prefs.preview }) }
+    }
+}
+
+@Composable
+internal fun AddonAheadRow() {
+    val prefs = LocalPrefs.current
+    @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
+    SettingRow(stringResource(R.string.addon_ahead), stringResource(R.string.addon_ahead_help)) {
+        Chips {
+            SelectChip(stringResource(R.string.addon_ahead_on), prefs.addonAhead, {
+                prefs.addonAhead = !prefs.addonAhead
+                if (!prefs.addonAhead) Ahead.stop()
+            })
         }
     }
 }
@@ -485,27 +509,10 @@ fun rememberLocalNetwork(): ((granted: Boolean) -> Unit) -> Unit {
 private fun InterfaceSection() {
     val prefs = LocalPrefs.current
     @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
-    val context = LocalContext.current
     SettingsSection(stringResource(R.string.interface_title)) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) LanguageRow()
-        SettingRow(stringResource(R.string.text_size), stringResource(R.string.text_size_help)) {
-            Chips {
-                TEXT_SIZES.forEach { n ->
-                    SelectChip("$n %", prefs.textSize == n, {
-                        prefs.textSize = n
-                        textSize.intValue = n
-                    })
-                }
-            }
-        }
-        // Choosing one plays it.
-        if (isTv()) SettingRow(stringResource(R.string.opening), stringResource(R.string.opening_help)) {
-            Chips {
-                Opening.entries.forEach { o ->
-                    SelectChip(stringResource(o.label), prefs.opening == o, { prefs.opening = o; Chime.play(context, o) })
-                }
-            }
-        }
+        TextSizeRow()
+        if (isTv()) OpeningRow()
         SettingRow(stringResource(R.string.interface_mode), stringResource(R.string.interface_help)) {
             Chips {
                 listOf(InterfaceMode.AUTO to R.string.interface_auto, InterfaceMode.TV to R.string.interface_tv, InterfaceMode.TOUCH to R.string.interface_touch).forEach { (m, label) ->
@@ -519,13 +526,45 @@ private fun InterfaceSection() {
     }
 }
 
+/** Also in the first setup, as [OpeningRow] and [LanguageRow]. */
+@Composable
+internal fun TextSizeRow() {
+    val prefs = LocalPrefs.current
+    @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
+    SettingRow(stringResource(R.string.text_size), stringResource(R.string.text_size_help)) {
+        Chips {
+            TEXT_SIZES.forEach { n ->
+                SelectChip("$n %", prefs.textSize == n, {
+                    prefs.textSize = n
+                    textSize.intValue = n
+                })
+            }
+        }
+    }
+}
+
+/** Choosing one plays it. */
+@Composable
+internal fun OpeningRow() {
+    val prefs = LocalPrefs.current
+    @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
+    val context = LocalContext.current
+    SettingRow(stringResource(R.string.opening), stringResource(R.string.opening_help)) {
+        Chips {
+            Opening.entries.forEach { o ->
+                SelectChip(stringResource(o.label), prefs.opening == o, { prefs.opening = o; Chime.play(context, o) })
+            }
+        }
+    }
+}
+
 /**
  * The app's language: automatic (the device's) or a fixed one, through Android's per-app language
  * (13+), the same setting the system shows under Apps. The screen changes in place (the manifest's configChanges).
  */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
-private fun LanguageRow() {
+internal fun LanguageRow() {
     val locales = LocalContext.current.getSystemService(LocaleManager::class.java)
     // Read again when it changes elsewhere: from the phone page, or in Android's settings.
     var tag by remember(LocalConfiguration.current) { mutableStateOf(locales.applicationLocales.toLanguageTags()) }
@@ -558,7 +597,7 @@ internal fun TmdbSection() {
 
 /** One debrid account. */
 @Composable
-private fun DebridSection(d: Debrid) {
+internal fun DebridSection(d: Debrid) {
     val secrets = Playback.secrets
     KeySection(
         d.label, stringResource(R.string.debrid_help, d.keyPage), stringResource(R.string.debrid_key),
@@ -659,14 +698,15 @@ internal fun rememberServiceCheck(name: String): ServiceCheckState {
     return remember(name) { ServiceCheckState(name, scope) }
 }
 
-/** The version line. */
+/** The version line, the updates, the first setup again ([onSetup]) and the licences. */
 @Composable
-internal fun AboutSection() {
+internal fun AboutSection(onSetup: () -> Unit = {}) {
     Text(
         stringResource(R.string.version_line, com.replayer.app.BuildConfig.VERSION_NAME),
         style = MaterialTheme.typography.bodySmall, color = Tokens.textSecondary, modifier = Modifier.padding(horizontal = Tokens.s1),
     )
     if (AppUpdates.enabled) UpdateSection()
+    TvOutlinedButton(onSetup) { Text(stringResource(R.string.setup_again)) }
     // Plain text, the licences too, so a TV remote never needs to open a link.
     var reading by remember { mutableStateOf<Notice?>(null) }
     reading?.let { LicenceDialog(it) { reading = null } }

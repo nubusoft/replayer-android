@@ -92,6 +92,7 @@ class HandoverTest {
             assertEquals(TrackCombo.defaults("en"), trackCombos)
             assertEquals("0123456789abcdef", catalogBoot?.fingerprint)
             assertNull("trvl's own versions", updateFound ?: updateDeclined)
+            assertTrue("nothing left to set up (F174)", setupDone)
         }
         assertFalse(stored("settings").all.keys.any { "update_found" in it || "update_declined" in it || "audio_language" == it })
         Playback.secrets.run {
@@ -270,6 +271,7 @@ class HandoverTest {
         assertTrue(any { library("""{"myList": [{"card": {"tmdbId": 1, "type": "movie", "title": "t"}, "added": "2026-12-01T20:00:00Z"}]}""") })
         assertTrue(any { Playback.secrets.setKey(Debrid.TORBOX, "k") })
         assertTrue(any { Playback.secrets.setTmdbKey("k") })
+        assertTrue(any { Playback.secrets.setAddons(listOf(com.replayer.app.addon.FakeAddon.addon())) })
         assertTrue(any { Playback.secrets.setCatalogs("https://origin.example.org", "k", enabled = false, nebula = false) })
     }
 

@@ -57,15 +57,21 @@ import kotlinx.coroutines.withContext
 internal fun ThemeSection() {
     val context = LocalContext.current
     val store = remember { (context.applicationContext as? com.replayer.app.ReplayerApp)?.themes }
-    val prefs = LocalPrefs.current
     val first = remember { FocusRequester() }
     SettingsSection(stringResource(R.string.theme), stringResource(R.string.theme_help)) {
-        Chips {
-            (Themes + importedThemes.value).forEachIndexed { i, t ->
-                ThemeSample(t, chosenTheme.value.id == t.id, if (i == 0) Modifier.focusRequester(first) else Modifier) { prefs.theme = t.id; chosenTheme.value = t }
-            }
-        }
+        ThemeChoices(first)
         if (store != null) ThemeFiles(store) { first.requestFocus() }
+    }
+}
+
+/** The samples; [first] gets the first one. Also in the first setup. */
+@Composable
+internal fun ThemeChoices(first: FocusRequester = remember { FocusRequester() }) {
+    val prefs = LocalPrefs.current
+    Chips {
+        (Themes + importedThemes.value).forEachIndexed { i, t ->
+            ThemeSample(t, chosenTheme.value.id == t.id, if (i == 0) Modifier.focusRequester(first) else Modifier) { prefs.theme = t.id; chosenTheme.value = t }
+        }
     }
 }
 
