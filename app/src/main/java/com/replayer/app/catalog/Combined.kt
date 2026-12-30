@@ -5,6 +5,7 @@ package com.replayer.app.catalog
 import com.replayer.app.addon.Addons
 import com.replayer.app.addon.Asked
 import com.replayer.app.addon.FilesOf
+import com.replayer.app.addon.withPictures
 import com.replayer.app.network.wordsOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
@@ -182,8 +183,9 @@ class CatalogRepository internal constructor(
 
     /** One of [network]'s or of an addon's as the catalog shows it: a title has one card, with the best of its files. */
     private fun joined(c: TitleCard): TitleCard {
-        val other = nebula?.card(c.type, c.tmdbId) ?: saved(c.type, c.tmdbId)?.let { remoteCard(c.type, it) } ?: return c
-        return other.copy(posterPath = other.posterPath ?: c.posterPath, best = maxOf(other.best, c.best), hasHdr = other.hasHdr || c.hasHdr)
+        val other = nebula?.card(c.type, c.tmdbId) ?: saved(c.type, c.tmdbId)?.let { remoteCard(c.type, it) }
+            ?: return if (c.posterPath != null) c else network?.card(c.type, c.tmdbId)?.let { c.withPictures(it.posterPath, it.backdropPath) } ?: c
+        return other.withPictures(c.posterPath, c.backdropPath).copy(best = maxOf(other.best, c.best), hasHdr = other.hasHdr || c.hasHdr)
     }
 
     /** Asks Origin for part of a list and keeps it. Null if it didn't answer. */
@@ -577,6 +579,32 @@ class CatalogRepository internal constructor(
             (0 until genres.length()).mapNotNull { genres.optJSONObject(it)?.text("name") }.ifEmpty { n?.genres.orEmpty() },
             n?.category.orEmpty(), if (n != null) n.collection else meta?.optJSONObject("belongs_to_collection")?.text("name"), n?.imdbId, seasons.values.sortedBy { it.number }, meta?.text("original_language"),
             filesFailed = answer.isFailure && if (c.type == MediaType.MOVIE) nebula?.movieSources(titleId).isNullOrEmpty() && releases.isEmpty() else seasons.isEmpty())
+    }
+
+    /** What TMDB said of the pictures of addons' titles while this is open. */
+    private val pictures = java.util.concurrent.ConcurrentHashMap<Pair<MediaType, Long>, TitleCard>()
+
+    /** [card] with its pictures as far as [pictured] found them, at once. */
+    fun withKnownPictures(card: TitleCard): TitleCard = pictures[card.type to card.tmdbId]?.let { card.withPictures(it.posterPath, it.backdropPath) } ?: card
+
+    /**
+     * [card] with TMDB's pictures if it is an addon's title without any (standard F167): those of the catalogs here, else TMDB is asked
+     * with the user's key, once. Never any other host. Blocking.
+     */
+    fun pictured(card: TitleCard): TitleCard {
+        if (card.posterPath != null || card.tmdbId <= 0) return card
+        val titles = listed ?: return card
+        fun here() = titles.card(card.type, card.tmdbId)?.let(::joined)
+        val found = here() ?: return card
+        if (found.posterPath == null && !titles.knowsPictures(card.type, card.tmdbId)) {
+            val language = askedLanguage(Playback.language())
+            val told = keptMetadata(card, language) ?: Playback.secrets.tmdbKey()?.let { key ->
+                try { askAbout(card.type, card.tmdbId, language, -1, key) } catch (_: IOException) { return card }
+            } ?: if (hasKey()) null else return card
+            titles.keepPictures(card.type, card.tmdbId, told)
+        }
+        here()?.takeIf { it.posterPath != null }?.let { pictures[card.type to card.tmdbId] = it }
+        return withKnownPictures(card)
     }
 
     /** What is known here of a title, asking nobody: for a grid, where the focus passes over many ([detail] asks Origin and TMDB). Blocking. */

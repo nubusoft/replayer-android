@@ -8,6 +8,7 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.replayer.app.catalog.MediaType
 import com.replayer.app.catalog.Quality
 import com.replayer.app.catalog.TitleCard
+import com.replayer.app.catalog.TmdbImages
 import com.replayer.app.nebula.ResolveException
 import com.replayer.app.net.HttpResult
 import com.replayer.app.network.titleIdOf
@@ -52,6 +53,8 @@ class AddonTitles(
         run("CREATE TABLE IF NOT EXISTS ids(who TEXT, kind TEXT, imdb TEXT, tmdb INTEGER, at INTEGER, PRIMARY KEY(who,kind,imdb,tmdb))")
         run("CREATE INDEX IF NOT EXISTS ids_tmdb ON ids(kind, tmdb)")
         run("CREATE TABLE IF NOT EXISTS metas(addon TEXT, kind TEXT, tmdb INTEGER, data TEXT, until INTEGER, PRIMARY KEY(addon,kind,tmdb))")
+        // TMDB's own of a title whose addon gives none that is taken (F167); without a poster: TMDB has none.
+        run("CREATE TABLE IF NOT EXISTS pictures(kind TEXT, tmdb INTEGER, poster TEXT, backdrop TEXT, at INTEGER, PRIMARY KEY(kind,tmdb))")
         // The best of the files it had when it was asked (B953).
         run("CREATE TABLE IF NOT EXISTS best(addon TEXT, kind TEXT, tmdb INTEGER, quality INTEGER, hdr INTEGER, PRIMARY KEY(addon,kind,tmdb))")
     }
@@ -198,11 +201,22 @@ class AddonTitles(
     // Titles
 
     private fun cards(addon: Addon, type: MediaType, where: String, vararg args: Any): List<TitleCard> =
-        query("SELECT t.tmdb, t.data, COALESCE(b.quality,0), COALESCE(b.hdr,0) FROM titles t LEFT JOIN best b USING(addon,kind,tmdb) WHERE t.addon=? AND t.kind=?$where", addon.id, type.db, *args) { st ->
-            titleOf(JSONObject(st.getText(1)), type)?.let { card(st.getLong(0), it).copy(best = Quality.ofRank(st.getLong(2).toInt()), hasHdr = st.getLong(3) != 0L) }
+        query("SELECT t.tmdb, t.data, COALESCE(b.quality,0), COALESCE(b.hdr,0), p.poster, p.backdrop FROM titles t LEFT JOIN best b USING(addon,kind,tmdb) LEFT JOIN pictures p USING(kind,tmdb) WHERE t.addon=? AND t.kind=?$where", addon.id, type.db, *args) { st ->
+            titleOf(JSONObject(st.getText(1)), type)?.let { card(st.getLong(0), it).copy(best = Quality.ofRank(st.getLong(2).toInt()), hasHdr = st.getLong(3) != 0L)
+                .withPictures(if (st.isNull(4)) null else st.getText(4), if (st.isNull(5)) null else st.getText(5)) }
         }.filterNotNull()
 
     private fun card(id: Long, t: AddonTitle) = TitleCard(titleIdOf(t.type, id), id, t.type, t.name, t.year, t.poster, t.backdrop, t.rating, Quality.UNKNOWN, false)
+
+    /** Keeps what [told] of TMDB says are the pictures of a title. Null: it doesn't know the title. */
+    internal fun keepPictures(type: MediaType, tmdb: Long, told: JSONObject?) {
+        fun path(field: String) = told?.text(field)?.takeIf { TmdbImages.poster(it) != null }
+        run("INSERT OR REPLACE INTO pictures VALUES(?,?,?,?,?)", type.db, tmdb, path("poster_path"), path("backdrop_path"), clock())
+    }
+
+    /** Whether TMDB said what the pictures of a title are: for good, and that it has none, for a while. */
+    internal fun knowsPictures(type: MediaType, tmdb: Long): Boolean =
+        query("SELECT poster IS NOT NULL, at FROM pictures WHERE kind=? AND tmdb=?", type.db, tmdb) { it.getLong(0) != 0L || clock() - it.getLong(1) in 0 until MISS_MS }.any { it }
 
     /** As the first of the addons that has it says, with the best of what any of them had (B953, B961). */
     fun card(type: MediaType, tmdb: Long): TitleCard? {
@@ -276,7 +290,9 @@ class AddonTitles(
 
     private fun findTmdb(type: MediaType, imdb: String): Long {
         val all = ids.tmdb("find/$imdb?external_source=imdb_id")?.optJSONArray(if (type == MediaType.SERIES) "tv_results" else "movie_results")
-        val id = all?.optJSONObject(0)?.optLong("id")?.takeIf { it in 1..Int.MAX_VALUE.toLong() } ?: 0
+        val first = all?.optJSONObject(0)
+        val id = first?.optLong("id")?.takeIf { it in 1..Int.MAX_VALUE.toLong() } ?: 0
+        if (id > 0) keepPictures(type, id, first)
         run("INSERT OR REPLACE INTO ids VALUES('',?,?,?,?)", type.db, imdb, id, clock())
         return id
     }
@@ -312,6 +328,9 @@ class AddonTitles(
         private fun hash(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 }
+
+/** [poster] and [backdrop] where it has none of its own. */
+internal fun TitleCard.withPictures(poster: String?, backdrop: String?) = copy(posterPath = posterPath ?: poster, backdropPath = backdropPath ?: backdrop)
 
 /** [titles], and the [round] at which a list that goes on has nothing more yet. */
 internal class Mix(val titles: List<Long>, val round: Int)

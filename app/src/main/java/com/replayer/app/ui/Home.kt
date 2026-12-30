@@ -292,7 +292,7 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
                     val start = "${row.id}:${row.cards.first().titleId}"
                     HomeRow(row.title, row.cards.size, row.more, { readOn(row) }, { focusMemory[0] = start; targetKey = start; target }) { onAt ->
                         items(row.cards.size, key = { row.cards[it].titleId }) { i ->
-                            val card = row.cards[i]
+                            val card = pictured(row.cards[i], repo)
                             val k = "${row.id}:${card.titleId}"
                             PosterCard(
                                 card.title, card.year?.toString(), TmdbImages.poster(card.posterPath),
@@ -324,7 +324,7 @@ private fun WatchingCard(w: Watching, looks: FileTitle?, repo: CatalogRepository
     val file = remember(p.uri, loose) { if (loose) NetworkAddress.parse(p.uri) else null }
     val server = file?.let { f -> Playback.secrets.networkServers.firstOrNull { it.id == f.server }?.name }
     // A file that is of a title looks like it, and is a file in everything else (standard B909).
-    val face = looks?.card ?: p.card
+    val face = pictured(looks?.card ?: p.card, repo)
     // Known while Home was already showing it.
     LaunchedEffect(face) { if (HomeFocus.value == p.card) HomeFocus.value = face }
     PosterCard(

@@ -306,7 +306,8 @@ fun TitleGrid(
             // The next rows are made while nothing moves, not in the frame that shows it.
             cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) },
         ) {
-            itemsIndexed(items, key = { _, it -> gridKey(it) }) { i, card ->
+            itemsIndexed(items, key = { _, it -> gridKey(it) }) { i, item ->
+                val card = pictured(item, repo)
                 val place = restore.placeOf(i, grid)
                 val poster = @Composable { captionHidden: Boolean ->
                     PosterCard(

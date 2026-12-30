@@ -102,6 +102,23 @@ class AddonTitlesTest {
         assertNull(titles.imdbOf(addon("00000000-0000-0000-0000-000000000002"), MediaType.MOVIE, 10331))
     }
 
+    /** F115, F167 */
+    @Test fun `the answer that turns an id brings TMDB's pictures, for a title without its own`() {
+        fake.pages["catalog/movie/popular.json"] = metas(
+            """{"id": "tt2285752", "type": "movie", "name": "Tears", "poster": "https://pictures.addon.test/a.jpg"}""",
+            """{"id": "tt0000002", "type": "movie", "name": "Its own", "poster": "https://image.tmdb.org/t/p/w500/own.jpg"}""",
+            """{"id": "tt0000003", "type": "movie", "name": "Wrong"}""")
+        val answers = mapOf("tt2285752" to """"id": 1, "poster_path": "/p.jpg", "backdrop_path": "/b.jpg"""", "tt0000002" to """"id": 2, "poster_path": "/other.jpg", "backdrop_path": null""",
+            "tt0000003" to """"id": 3, "poster_path": "https://elsewhere.test/x.jpg", "backdrop_path": "/../x.jpg"""")
+        tmdb = { path -> JSONObject("""{"movie_results": [{${answers[path.substringAfter('/').substringBefore('?')]}}]}""") }
+        titles.ask(MediaType.MOVIE, 10, again = true)
+        fun pictures() = titles.lists(MediaType.MOVIE, 10).single().map { it.posterPath to it.backdropPath }
+        assertEquals(listOf("/p.jpg" to "/b.jpg", "/own.jpg" to null, null to null), pictures())
+        assertEquals("/p.jpg", titles.card(MediaType.MOVIE, 1)!!.posterPath)
+        tmdb = null
+        assertEquals("kept, also without the key", "/p.jpg", pictures()[0].first)
+    }
+
     @Test fun `while TMDB doesn't answer, what it would tell waits`() {
         fake.pages["catalog/movie/popular.json"] = metas(film(1), """{"id": "tt2285752", "type": "movie", "name": "Tears"}""")
         tmdb = { throw IOException() }

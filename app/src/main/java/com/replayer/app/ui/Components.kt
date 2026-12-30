@@ -93,6 +93,9 @@ import coil3.request.allowHardware
 import coil3.request.crossfade
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withPermit
+import com.replayer.app.catalog.CatalogRepository
+import com.replayer.app.catalog.TitleCard
 import coil3.toBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.nativeCanvas
@@ -129,6 +132,20 @@ fun Modifier.focusCard(onClick: () -> Unit, focusRequester: FocusRequester? = nu
         .then(if (focused) Modifier.border(Tokens.focusRingWidth, Tokens.focus, shape) else if (Tokens.cardLine > 0.dp) Modifier.border(Tokens.cardLine, Tokens.outline, shape) else Modifier)
         // Long press on touch; the remote's long OK comes from HeldKeys.
         .combinedClickable(interactionSource = source, indication = null, onLongClick = onLongClick, onClick = onClick)
+}
+
+/** How many titles TMDB is asked at a time for the pictures of the cards in view (standard F167). */
+private val picturesAtOnce = kotlinx.coroutines.sync.Semaphore(4)
+
+/** [card] with its pictures: an addon's title may have none until TMDB says them, which is asked while its card is there. */
+@Composable
+internal fun pictured(card: TitleCard, repo: CatalogRepository?): TitleCard {
+    var shown by remember(card, repo) { mutableStateOf(repo?.withKnownPictures(card) ?: card) }
+    if (repo != null && shown.posterPath == null) LaunchedEffect(card, repo) {
+        shown = picturesAtOnce.withPermit { kotlinx.coroutines.runInterruptible(Dispatchers.IO) { repo.pictured(card) } }
+    }
+    LaunchedEffect(shown) { if (shown != card && HomeFocus.value == card) HomeFocus.value = shown }
+    return shown
 }
 
 @Composable

@@ -568,6 +568,8 @@ showing as a box.
 - **Files are asked for one title at a time**: a film's and those of the episode that Play takes as the page opens, each other episode's from its own row ("Look for
   files": OK, or resting on it 500 ms), which the files take the place of. `Addons.revision` goes up as each answers. A late Play takes the focus only where the page itself had put it.
 - **Nothing of theirs is opened before Play** (B811): no header, no link got ready, no preview. A row says what the file's name says.
+- **Pictures** are TMDB's only (standard F167): `cards` joins those kept in `pictures`, and a card without any asks `CatalogRepository.pictured` while it is
+  composed (`pictured` in `ui/Components.kt`), 4 at a time. Without a TMDB key it stays with its name.
 - **Their links are played as given**, never through a debrid service (`Playback.resolve`), by `AddonDataSource` on both engines: https all the way, 5 redirects,
   and the file's own headers only to the host and port of its link.
 - **A file goes by** `addon:<addon's id>/<hash>` everywhere. Its link is asked for again by the title it was left as (`Addons.note`). An episode after this one that nobody was asked

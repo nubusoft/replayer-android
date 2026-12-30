@@ -31,6 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import org.json.JSONObject
 
 /** An addon as one more provider of the catalog (B950 to B957). */
 @RunWith(RobolectricTestRunner::class)
@@ -87,6 +88,50 @@ class AddonCatalogTest {
         for (i in 3..40) fake.pages["catalog/movie/paged/skip=${i}00.json"] = page(1000 + i * 100, 2008)
         assertEquals(emptyList<Long>(), r.browse(BrowseFilter(MediaType.MOVIE, maxYear = 1950), 0, 30).map { it.tmdbId })
         assertTrue("${fake.asked}", fake.asked.size < 10)
+    }
+
+    private fun asking(r: CatalogRepository, answer: (String) -> JSONObject?): List<String> {
+        val asked = java.util.Collections.synchronizedList(ArrayList<String>())
+        r.askTmdb = { path, _ -> asked += path; answer(path) }
+        return asked
+    }
+
+    /** F167 */
+    @Test fun `a title without pictures has those of another catalog here`() {
+        val origin = object : com.replayer.app.origin.Origin("https://127.0.0.1:1", "key") {
+            override fun page(list: String, type: MediaType, offset: Int, limit: Int) =
+                if (offset > 0 || type == MediaType.SERIES) emptyList() else listOf(JSONObject("""{"tmdbid": 10378, "title": "Big Buck Bunny", "poster": "/o.jpg", "type": "movie"}"""))
+        }
+        CatalogRepository(null, origin, File(tmp.root, "catalog.sqlite"), null, addons).use { r ->
+            Playback.secrets.setTmdbKey("k")
+            val asked = asking(r) { null }
+            r.refreshRow(RowKind.POPULAR, MediaType.MOVIE)
+            val card = addons.titles.card(MediaType.MOVIE, 10378)!!
+            assertEquals(null to "/o.jpg", card.posterPath to r.pictured(card).posterPath)
+            assertEquals(emptyList<String>(), asked)
+        }
+    }
+
+    /** F167 */
+    @Test fun `else TMDB is asked for them once, and never without a key`() = repo().use { r ->
+        var fails = true
+        val asked = asking(r) { path ->
+            if (fails) throw java.io.IOException()
+            if ("901" in path) null else JSONObject("""{"poster_path": "/p.jpg", "backdrop_path": "/b.jpg"}""")
+        }
+        fun cards() = r.browse(BrowseFilter(MediaType.MOVIE), 0, 30)
+        assertEquals(listOf(null, null), cards().map { r.pictured(it).posterPath })
+        assertEquals("without a key it stays so", emptyList<String>(), asked)
+        Playback.secrets.setTmdbKey("k")
+        assertEquals(listOf(null, null), cards().map { r.pictured(it).posterPath })
+        assertEquals("no answer: it is asked again", 2, asked.size)
+        fails = false
+        repeat(2) { assertEquals(listOf(null, "/p.jpg" to "/b.jpg"), cards().map { c -> r.pictured(c).let { p -> p.posterPath?.let { it to p.backdropPath } } }) }
+        assertEquals("then once each, also of what it doesn't know", 4, asked.size)
+        assertTrue(asked.all { it.startsWith("movie/") })
+        assertEquals("kept with the title", "/p.jpg", cards().last().posterPath)
+        assertEquals("what an addon doesn't list isn't asked about", null, r.pictured(cards().first().copy(tmdbId = 5)).posterPath)
+        assertEquals(4, asked.size)
     }
 
     /** B953 */

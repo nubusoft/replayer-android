@@ -253,13 +253,13 @@ fun CollectionScreen(repo: CatalogRepository, name: String, nav: Navigator) {
     if (isTv()) Column(Modifier.fillMaxSize()) {
         title(Modifier.padding(horizontal = Tokens.s1))
         val grid = rememberLazyGridState()
-        items?.let { TitleGrid(it, done = true, grid = grid, nav = nav, modifier = Modifier.fadeCut(grid), autofocus = true) } ?: LoadingView()
+        items?.let { TitleGrid(it, done = true, grid = grid, nav = nav, modifier = Modifier.fadeCut(grid), autofocus = true, repo = repo) } ?: LoadingView()
     } else {
         // As the other grids: under a bar that fades and, on a phone, under the system's own bars.
         val bars = if (isPhone()) WindowInsets.systemBars.asPaddingValues() else androidx.compose.foundation.layout.PaddingValues()
         CompositionLocalProvider(LocalBottomInset provides bars.calculateBottomPadding()) {
             Box(Modifier.fillMaxSize()) {
-                items?.let { TitleGrid(it, done = true, grid = rememberLazyGridState(), nav = nav, topInset = bars.calculateTopPadding() + Specs.Toolbar.rowHeight()) } ?: LoadingView()
+                items?.let { TitleGrid(it, done = true, grid = rememberLazyGridState(), nav = nav, topInset = bars.calculateTopPadding() + Specs.Toolbar.rowHeight(), repo = repo) } ?: LoadingView()
                 Box(Modifier.fillMaxWidth().fadeBar().padding(top = bars.calculateTopPadding()).height(Specs.Toolbar.rowHeight() + Tokens.s4).padding(start = Tokens.s2, end = Tokens.s2, bottom = Tokens.s4), contentAlignment = Alignment.CenterStart) { title(Modifier) }
             }
         }
