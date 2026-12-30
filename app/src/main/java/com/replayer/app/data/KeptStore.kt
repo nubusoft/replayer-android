@@ -2,6 +2,7 @@
 // Copyright the Replayer authors
 package com.replayer.app.data
 
+import com.replayer.app.addon.Addons
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -132,10 +133,13 @@ object Kept {
     /** Reads the folder the first time it is used: never from the main thread. */
     val store: KeptStore get() = opening.value
 
-    /** One of [KeptStore.KINDS]. The links go with the parts of films (standard F143). */
+    /** One of [KeptStore.KINDS]. The links go with the parts of films, and so do the addons' lists of them (standard F143, F171). */
     fun empty(kind: String) {
         store.empty(kind)
-        if (kind == KeptStore.PARTS) Playback.links?.empty()
+        if (kind == KeptStore.PARTS) {
+            Playback.links?.empty()
+            Addons.shared?.emptyLists()
+        }
     }
 
     fun init(cacheDir: File, limit: (Long) -> Long) {

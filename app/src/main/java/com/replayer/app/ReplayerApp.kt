@@ -110,7 +110,7 @@ class ReplayerApp : Application() {
                 here = { type, ids -> catalog.current?.tmdbOf(type, ids).orEmpty() }, hereImdb = { type, id -> catalog.current?.imdbOf(type, id) },
                 hasKey = { Playback.secrets.tmdbKey() != null }, language = { com.replayer.app.data.askedLanguage(Playback.language()) }, tmdb = { path -> Playback.secrets.tmdbKey()?.let { com.replayer.app.data.TmdbLogos.ask(path, it) } },
             ))
-        })
+        }, lists = com.replayer.app.addon.KeptLists(java.io.File(noBackupFilesDir, "addon_files"), { Playback.secrets }))
         catalog = CatalogStore(filesDir, USER_AGENT, scope, { isOnline() }, { userPrefs.catalogFailure = it }) {
             userPrefs.catalogTitles = (it.movies + it.series).toInt()
             userPrefs.catalogUpdated = System.currentTimeMillis()

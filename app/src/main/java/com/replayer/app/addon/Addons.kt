@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 /** A film, or one episode of a series, that addons are asked about: by TMDB's id. */
 data class FilesOf(val type: MediaType, val tmdb: Long, val season: Int? = null, val episode: Int? = null)
@@ -32,11 +33,12 @@ enum class Asked { NOT, WAITING, FAILED, DONE }
 
 /**
  * The addons of Stremio's kind in use: adding them, keeping them up to date, and their files (standard B942 to B961). What they list is
- * [titles]'. The files are kept in memory only, as their links can be keys (F171).
+ * [titles]'. The files are kept in memory, and what was answered about them in [lists] for a day, as their links can be keys (F171).
  */
 class Addons(
     private val secrets: () -> Secrets, private val client: AddonClient, titles: (on: () -> List<Addon>) -> AddonTitles,
     private val logo: (address: String) -> String? = ::fetchLogo, private val clock: () -> Long = System::currentTimeMillis,
+    private val lists: KeptLists? = null,
 ) {
     val titles = titles { with(Part.TITLES) }
     /** Goes up as answers about files come. Compose state. */
@@ -81,6 +83,7 @@ class Addons(
         secrets().setAddons(addons)
         val gone = before.filter { b -> addons.none { it.id == b.id && it.address == b.address } }.map { it.id }.toSet()
         answers.keys.removeAll { it.first in gone }
+        lists?.let { kept -> before.filter { b -> b.id in gone || b.on(Part.FILES) && addons.none { it.id == b.id && it.on(Part.FILES) } }.forEach { kept.forgetFrom(it.id) } }
         // Not in the way of whoever saves, who may be the main thread.
         if (gone.isNotEmpty()) Thread { titles.keepOnly(addons.map { it.id } - gone) }.start()
         revision.intValue++
@@ -100,6 +103,7 @@ class Addons(
 
     /** Those whose manifest was read more than a day ago (F164). Whether any changed what it gives. Blocking. */
     fun refresh(): Boolean {
+        lists?.prune()
         val before = all.map { it.manifest }
         AddonTitles.allOf(all.filter { it.enabled && clock() - it.readAt !in 0 until DAY_MS }.map { a -> { try { check(a) } catch (_: AddonRefused) { } } })
         return before != all.map { it.manifest }
@@ -147,6 +151,7 @@ class Addons(
         waiting += of
         revision.intValue++
         try {
+            if (lists != null && withContext(Dispatchers.IO) { addons.map { recall(it, of) }.any { it } }) revision.intValue++
             coroutineScope {
                 val turns = Semaphore(AT_ONCE)
                 for (a in addons) launch {
@@ -160,6 +165,21 @@ class Addons(
         }
     }
 
+    /** Shows what [addon] said of [of] another day until it is asked, which anything that opens one of these files waits for too. Whether there is any. Blocking. */
+    private fun recall(addon: Addon, of: FilesOf): Boolean {
+        val key = addon.id to of
+        if (answers.containsKey(key)) return false
+        val files = lists?.get(addon.id, of)?.let { filesOf(it, addon.id, of.season, of.episode) }?.ifEmpty { null } ?: return false
+        if (!isThere(addon)) return false
+        for (f in files) about[f.source.uri] = of
+        return answers.putIfAbsent(key, Answer(files, 0, null)) == null
+    }
+
+    private fun isThere(addon: Addon) = all.any { it.id == addon.id && it.address == addon.address && it.on(Part.FILES) }
+
+    /** The empty storage (B807) has none of what was kept. Blocking. */
+    fun emptyLists() { lists?.empty() }
+
     /** The answer of [addon] about [of], asked for unless there is one that is still good. Blocking. */
     private fun ask(addon: Addon, of: FilesOf, again: Boolean): Answer {
         val lock = locks.getOrPut(addon.id to of) { ReentrantLock() }
@@ -169,6 +189,7 @@ class Addons(
 
     private fun askNow(addon: Addon, of: FilesOf, again: Boolean): Answer {
         val key = addon.id to of
+        var body: ByteArray? = null
         answers[key]?.takeIf { it.until > clock() && !(again && it.failure != null) }?.let { return it }
         val answer = try {
             val id = idOf(addon, of)
@@ -176,6 +197,7 @@ class Addons(
             if (id == null) Answer(emptyList(), clock() + AddonClient.FILES_SILENT, null) else {
                 val told = client.files(addon, of.type, id)
                 val files = filesOf(told.body, addon.id, of.season, of.episode)
+                if (!files.isNullOrEmpty()) body = told.body
                 if (files == null) failure(ResolveError.BAD_RESPONSE)
                 else Answer(files, clock() + AddonClient.lasts(told.cacheControl, AddonClient.FILES, AddonClient.FILES_SILENT), null)
             }
@@ -184,13 +206,16 @@ class Addons(
         } catch (_: IOException) {
             failure(ResolveError.NETWORK)
         }
-        if (all.none { it.id == addon.id && it.address == addon.address && it.on(Part.FILES) }) return answer
+        if (!isThere(addon)) return answer
         // As long as nothing better came: a failure doesn't take away what is on screen.
         val kept = answers[key]
         val shown = if (answer.failure != null && kept?.files?.isNotEmpty() == true) Answer(kept.files, answer.until, answer.failure) else answer
         if (answers.size >= MOST) answers.entries.sortedBy { it.value.until }.take(MOST / 4).forEach { answers.remove(it.key) }
         answers[key] = shown
         for (f in answer.files) about[f.source.uri] = of
+        // Shown before it is kept, which takes a moment.
+        revision.intValue++
+        if (body != null) lists?.put(addon.id, of, body) { isThere(addon) } else if (answer.failure == null) lists?.forget(addon.id, of)
         answer.files.filter { it.source.playable }.ifEmpty { null }?.let { playable ->
             titles.noteBest(addon, of.type, of.tmdb, playable.maxOf { it.source.quality }, playable.any { it.source.hdr })
         }

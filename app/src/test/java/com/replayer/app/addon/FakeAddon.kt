@@ -12,11 +12,13 @@ class FakeAddon(val address: String = "https://addon.test/k3y", vararg pages: Pa
     val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
     val headers: MutableList<Map<String, String>> = Collections.synchronizedList(ArrayList())
     var status = 200
+    var onAsked: (path: String) -> Unit = {}
     var cacheControl: String? = null
 
     fun get(url: String, sent: Map<String, String>): HttpResult {
         val path = url.removePrefix("$address/")
         asked += path
+        onAsked(path)
         headers += sent
         if (status != 200) return HttpResult(status, ByteArray(0))
         if (path !in pages) return HttpResult(404, ByteArray(0))

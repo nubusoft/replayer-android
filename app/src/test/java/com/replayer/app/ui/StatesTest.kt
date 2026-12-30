@@ -495,11 +495,11 @@ class StatesTest {
     }
 
     /** The app's catalog with one addon beside it, that answers with [fake]'s pages. */
-    private fun withAddon(fake: com.replayer.app.addon.FakeAddon, nebula: Boolean, test: (com.replayer.app.addon.Addons) -> Unit) {
+    private fun withAddon(fake: com.replayer.app.addon.FakeAddon, nebula: Boolean, lists: com.replayer.app.addon.KeptLists? = null, test: (com.replayer.app.addon.Addons) -> Unit) {
         com.replayer.app.data.TestKeyStore.install()
         val addons = com.replayer.app.addon.Addons({ Playback.secrets }, fake.client(), { on ->
             com.replayer.app.addon.AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on, com.replayer.app.addon.IdSources(hasKey = { false }, tmdb = { null }))
-        }, { null })
+        }, { null }, lists = lists)
         com.replayer.app.addon.Addons.shared = addons
         try {
             open {
@@ -531,6 +531,33 @@ class StatesTest {
             key(KeyEvent.KEYCODE_DPAD_CENTER)
             rule.waitUntil(5_000) { focused("Reproducir") }
             assertEquals(0, rule.onAllNodes(hasText(text(R.string.files_failed))).fetchSemanticsNodes().size)
+        }
+    }
+
+    /** F171 */
+    @Test fun `files that were kept show while their addon is asked, and one that goes gives the focus to the first`() {
+        val path = "stream/movie/tmdb%3A10378.json"
+        fun files(vararg names: String) = """{"streams": [${names.joinToString { """{"url": "https://a.test/$it", "behaviorHints": {"filename": "$it.mkv", "videoSize": 5}}""" }}]}"""
+        val fake = com.replayer.app.addon.FakeAddon(pages = arrayOf("catalog/movie/popular.json" to com.replayer.app.addon.FakeAddon.metas(com.replayer.app.addon.FakeAddon.film(10378, "Big Buck Bunny")), path to files("One.1080p")))
+        val lists = com.replayer.app.addon.KeptLists(File(tmp.root, "lists"), { Playback.secrets })
+        val answers = java.util.concurrent.CountDownLatch(1)
+        fake.onAsked = { if (it == path) answers.await(20, java.util.concurrent.TimeUnit.SECONDS) }
+        withAddon(fake, nebula = false, lists) {
+            lists.put(com.replayer.app.addon.FakeAddon.addon().id, com.replayer.app.addon.FilesOf(com.replayer.app.catalog.MediaType.MOVIE, 10378), files("One.1080p", "Two.720p").toByteArray()) { true }
+            press(text(R.string.nav_movies))
+            wait("Big Buck Bunny")
+            press("Big Buck Bunny")
+            rule.waitUntil(5_000) { focused("Reproducir") }
+            press(context.getString(R.string.files_n, 2))
+            wait(text(R.string.addon_looking))
+            val window = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+            rule.runOnUiThread { for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) window.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_DPAD_DOWN)) }
+            rule.waitForIdle()
+            assertTrue(focused("720p"))
+            answers.countDown()
+            rule.waitUntil(5_000) { rule.onAllNodes(hasText(text(R.string.addon_looking))).fetchSemanticsNodes().isEmpty() }
+            assertEquals(0, rule.onAllNodes(hasText("720p", substring = true)).fetchSemanticsNodes().size)
+            rule.waitUntil(5_000) { focused("1080p") }
         }
     }
 

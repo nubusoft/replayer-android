@@ -143,6 +143,81 @@ class AddonsTest {
         } finally { Playback.unlocker = asks }
     }
 
+    /** F171, B957 */
+    @Test fun `a title opened before shows its files at once, and none is opened that its addon doesn't list any longer`() {
+        val dir = File(file.path + ".d")
+        val a = addons.add("https://addon.test/k3y/manifest.json")
+        fun starts() = Addons({ secrets }, fake.client(), { on -> AddonTitles(file, fake.client(), on, IdSources(hasKey = { false }, tmdb = { null }), { now }) }, { null }, { now }, KeptLists(dir, { secrets }) { now })
+        fun seen(run: Addons, of: FilesOf = film): List<String> {
+            // What there is on the screen by the time that the addon is asked.
+            var names = emptyList<String>()
+            fake.onAsked = { if (it.startsWith("stream")) names = run.files(of).map { f -> f.uri } }
+            runBlocking { run.ask(of) }
+            fake.onAsked = {}
+            return names
+        }
+        val runs = ArrayList<Addons>()
+        fun run() = starts().also(runs::add)
+        try {
+            fake.pages[path] = streams(stream("https://a.test/k1", "One.mkv"), stream("https://a.test/k2", "Two.mkv"))
+            val first = run()
+            assertEquals(emptyList<String>(), seen(first))
+            val (one, two) = first.files(film).map { it.uri }
+            val kept = dir.listFiles()!!.single()
+            assertFalse("a.test" in kept.readText() || a.id in kept.name || "10378" in kept.name)
+
+            fake.pages[path] = streams(stream("https://a.test/k3", "One.mkv"))
+            val second = run()
+            assertEquals(listOf(one, two), seen(second))
+            assertEquals("the new list takes its place", listOf(one), second.files(film).map { it.uri })
+
+            fake.status = 500
+            val third = run()
+            assertEquals(listOf(one), seen(third))
+            assertEquals("without an answer they stay", listOf(one) to Asked.DONE, third.files(film).map { it.uri } to third.state(film))
+            assertThrows("but none is opened", ResolveException::class.java) { third.file(one) }
+            fake.status = 200
+            fake.pages[path] = streams()
+            assertThrows(ResolveException::class.java) { third.file(one) }
+            assertEquals("an empty list is kept as none", 0, dir.listFiles()!!.size)
+
+            fake.pages[path] = streams(stream("https://a.test/k1", "One.mkv"))
+            runBlocking { run().ask(film) }
+            now += KeptLists.LASTS_MS
+            assertEquals("a day", emptyList<String>(), seen(run()))
+            val last = run()
+            last.change(a.id) { it.copy(off = setOf(Part.FILES)) }
+            assertEquals("switched off", 0, dir.listFiles()!!.size)
+            last.change(a.id) { it.copy(off = emptySet()) }
+            runBlocking { last.ask(film) }
+            last.save(listOf(last.all.single().copy(address = "https://addon.test/other")))
+            assertEquals("another address", 0, dir.listFiles()!!.size)
+            last.save(listOf(last.all.single().copy(address = "https://addon.test/k3y")))
+            runBlocking { last.ask(film) }
+            assertEquals(1, dir.listFiles()!!.size)
+            last.emptyLists()
+            assertEquals(0, dir.listFiles()!!.size)
+        } finally { runs.forEach { it.titles.close() }; dir.deleteRecursively() }
+    }
+
+    /** F171 */
+    @Test fun `the lists of 500 titles are kept, those last asked about`() {
+        val dir = File(file.path + ".d")
+        try {
+            val lists = KeptLists(dir, { secrets }) { now }
+            for (i in 0..KeptLists.MOST) {
+                now += 1000
+                lists.put("a", FilesOf(MediaType.MOVIE, i.toLong()), "$i".toByteArray()) { true }
+                if (i == 1) lists.put("b", FilesOf(MediaType.MOVIE, 1), "b".toByteArray()) { true }
+            }
+            assertEquals(KeptLists.MOST + 1, dir.listFiles()!!.size)
+            assertNull(lists.get("a", FilesOf(MediaType.MOVIE, 0)))
+            assertEquals("1" to "b", String(lists.get("a", FilesOf(MediaType.MOVIE, 1))!!) to String(lists.get("b", FilesOf(MediaType.MOVIE, 1))!!))
+            lists.put("a", film, "x".toByteArray()) { false }
+            assertNull("its addon went meanwhile", lists.get("a", film))
+        } finally { dir.deleteRecursively() }
+    }
+
     /** B811, B812 */
     @Test fun `a file is opened before Play only if the setting is on and its addon says it is ready`() {
         addons.add("https://addon.test/k3y/manifest.json")
