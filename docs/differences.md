@@ -1,6 +1,7 @@
 # Where Android differs from the standard
 
-Against the shared standard, version 67.64.0 (`STANDARD`; the rules are in `../replayer-standard`). Nothing in it is owed: only what Android or a
+Against the shared standard, version 67.66.0 (`STANDARD`; the rules are in `../replayer-standard`). Only the first setup (B980 to B986) is owed, built on
+a branch of its own. The rest is what Android or a
 player doesn't allow, and what is built and not yet proven on such a device. A line goes away with the change that makes it untrue.
 What only this app has is in the standard's "Not in the standard".
 

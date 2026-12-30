@@ -576,6 +576,9 @@ showing as a box.
   and the file's own headers only to the host and port of its link.
 - **A link may open something else**, such as a service's notice: what isn't as long as the addon says, give or take 1 %, plays, but leaves nothing (F168): no facts, parts
   on disk, link, resume point or watched mark, and nothing follows it. `AddonDataSource` looks at the length (`AddonLink.isAnother`); facts kept before that count no longer (`FileFacts.measured`).
+- **What they answered about a title's files** is kept for a day (`KeptLists`, F171, sealed as keys are): `Addons.ask` shows it first, with "Looking" under it, and the new
+  list takes its place. Nothing is opened from it: `Addons.file` waits for the addon's answer. A series shows it as each episode is asked about.
+- **Where a link led** is kept with it (`KeptLinks.led`, F143) and tried before it, with none of the addon's headers; `Playback.forget` drops the one last given alone.
 - **A file goes by** `addon:<addon's id>/<hash>` everywhere. Its link is asked for again by the title it was left as (`Addons.note`). An episode after this one that nobody was asked
   about yet is `addon:` alone (`Addons.UNASKED`) until the last 2 minutes, when its list is asked for (B663).
 - **A request made for them** says who the app is (`USER_AGENT` in `net/Http.kt`, F173), as all of the app's do; only a file's own headers can say something else.

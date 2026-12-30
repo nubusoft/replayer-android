@@ -213,7 +213,7 @@ stored or editable. Never hardcode another client's identity, or a secret.
 - Images: Coil with OkHttp, kept on disk by `KeptStore` (`data/Pictures.kt`, `docs/preloading.md`), only for TMDB CDN URLs built by `TmdbImages`; WebDAV uses OkHttp too (`network/WebDav.kt`: the platform's client has no PROPFIND); everything else uses `net/Http.kt`.
 
 ## Security (same as Replayer for LG)
-- Secrets (debrid keys, TMDB key, resolver address and secret, Origin key, addons' addresses, Usenet and network servers with their passwords, kept file links) sealed with an Android Keystore AES-GCM key; never logged.
+- Secrets (debrid keys, TMDB key, resolver address and secret, Origin key, addons' addresses, Usenet and network servers with their passwords, kept file links and addons' lists of files) sealed with an Android Keystore AES-GCM key; never logged.
 - Test values in `local.properties` (`trvl.*`) reach debug and perf builds, all of them, and a release none (`testValues` in `app/build.gradle.kts`), through BuildConfig. Each is sealed
   into the Keystore once on first launch, the same path as a key typed in Settings, so Settings shows what is used and
   Remove sticks. Never a read-time fallback. Those APKs carry the keys in plain text: never share them.
