@@ -56,6 +56,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
 import coil3.compose.AsyncImage
 import com.replayer.app.catalog.TmdbImages
 import androidx.compose.foundation.layout.Box
@@ -72,19 +74,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.automirrored.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import com.replayer.app.data.decimal
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -364,23 +368,30 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
     }
     val showOthers = others.isNotEmpty() && (inOthers || d.seasons.isEmpty())
     // The chosen season is always in sight: a long series can open on its 19th.
-    val seasonsAt = rememberLazyListState()
+    val seasonsAt = rememberScrollState()
     val seasons: @Composable (PaddingValues) -> Unit = { edges ->
         if (card.type == MediaType.SERIES && (d.seasons.isNotEmpty() || others.isNotEmpty())) {
-            LazyRow(state = seasonsAt, contentPadding = edges, horizontalArrangement = Arrangement.spacedBy(Tokens.s1), modifier = Modifier.padding(bottom = if (phone) 0.dp else Tokens.s2)) {
-                items(d.seasons, key = { it.number }) { s ->
-                    SelectChip(stringResource(R.string.season_n, s.number), !showOthers && s.number == season, { season = s.number; inOthers = false }, overArt = !tv)
+            var chosenAt by remember { mutableStateOf(0..0) }
+            fun Modifier.marked(chosen: Boolean) = if (chosen) onPlaced { val x = it.positionInParent().x.toInt(); chosenAt = x..x + it.size.width } else this
+            Choices { landing ->
+                // Not lazy: the chosen season has to be there for the focus, however far the row was scrolled.
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = if (phone) 0.dp else Tokens.s2).then(landing).horizontalScroll(seasonsAt).padding(edges),
+                    horizontalArrangement = Arrangement.spacedBy(Tokens.s1),
+                ) {
+                    d.seasons.forEach { s ->
+                        val chosen = !showOthers && s.number == season
+                        SelectChip(stringResource(R.string.season_n, s.number), chosen, { season = s.number; inOthers = false }, Modifier.marked(chosen), overArt = !tv)
+                    }
+                    if (others.isNotEmpty()) SelectChip(stringResource(R.string.season_other), showOthers, { inOthers = true }, Modifier.marked(showOthers), overArt = !tv)
                 }
-                if (others.isNotEmpty()) item(key = "others") { SelectChip(stringResource(R.string.season_other), showOthers, { inOthers = true }, overArt = !tv) }
             }
             val config = LocalConfiguration.current
+            val margins = with(LocalDensity.current) { (edges.calculateLeftPadding(LayoutDirection.Ltr) + edges.calculateRightPadding(LayoutDirection.Ltr)).roundToPx() }
             LaunchedEffect(season, showOthers, config.orientation) {
-                val at = if (showOthers) d.seasons.size else d.seasons.indexOfFirst { it.number == season }
-                if (at < 0) return@LaunchedEffect
                 withFrameNanos { }
-                val view = seasonsAt.layoutInfo
-                val chip = view.visibleItemsInfo.firstOrNull { it.index == at }
-                if (chip == null || chip.offset < 0 || chip.offset + chip.size > view.viewportEndOffset - view.afterContentPadding) seasonsAt.scrollToItem(at)
+                // Only the row: bringing the chip into view would scroll the page too.
+                if (chosenAt.first < seasonsAt.value || chosenAt.last + margins > seasonsAt.value + seasonsAt.viewportSize) seasonsAt.scrollTo(chosenAt.first)
             }
         }
     }
@@ -405,8 +416,10 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
             // Those chosen for another episode may not exist in this one.
             val chosen = filters.intersect(useful.toSet())
             if ((tv || card.type == MediaType.SERIES) && useful.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s1), modifier = Modifier.padding(bottom = Tokens.s2)) {
-                    items(useful, key = { it.name }) { f -> SelectChip(filterLabel(f), f in chosen, { filters = SourceFilter.toggle(chosen, f) }, overArt = !tv) }
+                Choices { landing ->
+                    Row(Modifier.fillMaxWidth().padding(bottom = Tokens.s2).then(landing).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Tokens.s1)) {
+                        useful.forEach { f -> SelectChip(filterLabel(f), f in chosen, { filters = SourceFilter.toggle(chosen, f) }, overArt = !tv) }
+                    }
                 }
             }
             if (chosen.isNotEmpty() && listed.filteredBy(chosen).isEmpty()) {

@@ -829,6 +829,75 @@ class StatesTest {
         assertTrue("Play is as it was", shows(context.getString(R.string.play_episode, 1, 1)))
     }
 
+    /** The usual catalog, with [more] in it. */
+    private fun fuller(more: (com.replayer.app.nebula.CatalogDb) -> Unit): CatalogRepository {
+        val file = smallCatalog(File(tmp.root, "nebula.sqlite"))
+        com.replayer.app.nebula.CatalogDb.open(file).use(more)
+        return checkNotNull(CatalogRepository.open(file))
+    }
+
+    /** The chip with the focus: the page under the window keeps its own. */
+    private fun chip() = focusedText().substringAfterLast(", ")
+
+    /** B416 */
+    @Test fun `Up from the episodes goes to the season that is chosen, however far the row was scrolled`() {
+        val repo = fuller { db ->
+            for (s in 2..14) for (e in s..s + 1) db.exec("INSERT INTO rb_episode_links VALUES (${s * 1000 + e}, 2, '', 'nebula://$s$e', '', 1, 'Fichero.$s.$e.mkv', '4K', '2160p', 1, 1, 'spa, eng', '', '{}', '', '2026-12-01 10:00:00', $s, $e)")
+        }
+        open { CatalogState.Ready(repo) }
+        press(text(R.string.nav_series))
+        wait("Padre de familia 2")
+        press("Padre de familia 2")
+        rule.waitUntil(5_000) { focused("Reproducir") }
+        press(text(R.string.episodes))
+        rule.waitUntil(5_000) { focused("E01") }
+        fun name(n: Int) = context.getString(R.string.season_n, n)
+        fun onChip(n: Int) = chip() == name(n)
+        fun enter(n: Int) {
+            menuKey(KeyEvent.KEYCODE_DPAD_UP)
+            assertTrue("season $n: ${chip()}", onChip(n))
+        }
+        enter(1)
+        for (n in listOf(5, 14)) {
+            repeat(20) { if (!onChip(n)) menuKey(KeyEvent.KEYCODE_DPAD_RIGHT) }
+            menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
+            val first = "E%02d".format(n)
+            wait(first)
+            menuKey(KeyEvent.KEYCODE_DPAD_DOWN)
+            assertTrue(focusedText(), focused(first))
+            enter(n)
+        }
+        // Looked along the row to its other end, with nothing chosen there.
+        repeat(20) { if (!onChip(1)) menuKey(KeyEvent.KEYCODE_DPAD_LEFT) }
+        assertTrue(onChip(1))
+        menuKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        enter(14)
+    }
+
+    /** B416 */
+    @Test fun `Up from a film's files goes to the filter that is chosen, or to the first`() {
+        val repo = fuller { db ->
+            for ((i, told) in listOf("'1080p', '1080p', 0, 0, 'eng', 'DTS:X'", "'720p', '720p', 0, 0, 'eng', ''", "'1080p', '1080p', 1, 0, 'eng', 'DD+ Atmos'").withIndex())
+                db.exec("INSERT INTO rb_movie_links VALUES (${100 + i}, 1, '', 'nebula://10$i', '', 1, 'Fichero.$i.mkv', $told, '{}', '', '2026-12-01 10:00:00')")
+        }
+        open { CatalogState.Ready(repo) }
+        press(text(R.string.nav_movies))
+        wait("Avatar 1")
+        press("Avatar 1")
+        rule.waitUntil(5_000) { focused("Reproducir") }
+        press(context.getString(R.string.files_n, 4))
+        rule.waitUntil(5_000) { focusedText().contains("GB") }
+        menuKey(KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals("none is chosen", "4K", chip())
+        menuKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals("1080p", chip())
+        menuKey(KeyEvent.KEYCODE_DPAD_RIGHT)
+        menuKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        menuKey(KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals("the chosen one", "1080p", chip())
+    }
+
     /** B252, B13. */
     @Test fun `a filter's menu opens on the current choice, and gives the focus back to its chip`() {
         open { CatalogState.Ready(repo()) }
