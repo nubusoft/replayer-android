@@ -105,6 +105,23 @@ class AddonTest {
         assertNull(pageOf("""{"metas": [{"id": "tmdb:1", "na""".toByteArray(), MediaType.MOVIE))
     }
 
+    /** F166 */
+    @Test fun `the ids that an item carries are read, and what isn't one is ignored`() {
+        fun ids(id: String, more: String) = titleOf(JSONObject("""{"id": "$id", "type": "movie", "name": "A", $more}"""), MediaType.MOVIE)!!
+            .also { assertEquals("kept whole", it, titleOf(JSONObject(it.toJson().toString()), MediaType.MOVIE)) }.id
+        for (field in listOf("moviedb_id", "_tmdbId")) {
+            for (good in listOf("7", "\"7\"")) assertEquals(TitleId(7, "tt5"), ids("tt5", "\"$field\": $good"))
+            for (bad in listOf("-7", "0", "7.5", "99999999999", "1e300", "true", "null", "[7]", "\"-7\"", "\"0\"", "\"\"", "\" 7\"", "\"seven\"", "\"9999999999\"", "\"${"9".repeat(400)}\""))
+                assertEquals(bad, TitleId(null, "tt5"), ids("tt5", "\"$field\": $bad"))
+        }
+        assertEquals("the one that is wrong gives way", TitleId(8, "tt5"), ids("tt5", """"moviedb_id": "x", "_tmdbId": 8"""))
+        assertEquals(TitleId(7, "tt5"), ids("tvdb:1", """"imdb_id": "tt5", "_tmdbId": "7""""))
+        assertEquals(TitleId(null, "tt5"), ids("tvdb:1", """"imdb_id": "tt5""""))
+        assertEquals("its own says it", TitleId(9, null), ids("tmdb:9", """"imdb_id": "tt5", "_tmdbId": 7"""))
+        for (bad in listOf("5", "\"5\"", "\"ttx\"", "\"tt\"", "\"tt12345678901\"", "\"tt5/../x\"", "null")) assertTrue(bad, ids("tvdb:1", "\"imdb_id\": $bad, \"_tmdbId\": 7").isOwn)
+        for (anime in listOf("mal", "kitsu", "anilist", "anidb")) assertTrue(anime, ids("$anime:1", """"imdb_id": "tt5", "moviedb_id": 7, "_tmdbId": 7""").isOwn)
+    }
+
     private fun entry(url: String, name: String = "", description: String = "", hints: String = "") =
         """{"name": "$name", "description": ${JSONObject.quote(description)}, "url": "$url", "behaviorHints": {$hints}}"""
     private fun files(vararg entries: String) = filesOf("""{"streams": [${entries.joinToString(",")}]}""".toByteArray(), "id", null, null)!!

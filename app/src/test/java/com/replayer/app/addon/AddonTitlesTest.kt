@@ -102,6 +102,28 @@ class AddonTitlesTest {
         assertNull(titles.imdbOf(addon("00000000-0000-0000-0000-000000000002"), MediaType.MOVIE, 10331))
     }
 
+    /** F166 */
+    @Test fun `a title is known by the ids that its item carries, but one of an anime database`() {
+        fake.pages["catalog/movie/popular.json"] = metas(
+            """{"id": "tt0000001", "type": "movie", "name": "One", "_tmdbId": 1}""", """{"id": "tvdb:2", "type": "movie", "name": "Two", "imdb_id": "tt0000002", "_tmdbId": "2"}""",
+            """{"id": "tvdb:3", "type": "movie", "name": "Three", "imdb_id": "tt0000003"}""",
+            """{"id": "mal:4", "type": "movie", "name": "Four", "releaseInfo": "2014", "imdb_id": "tt0000004", "_tmdbId": 4}""",
+        )
+        titles.ask(MediaType.MOVIE, 10, again = true)
+        assertEquals("without a key", listOf(listOf(1, 2)), shown())
+        assertTrue(titles.needsKey(on[0]))
+        assertEquals("tt0000002", titles.imdbOf(on[0], MediaType.MOVIE, 2))
+        val asked = java.util.Collections.synchronizedList(ArrayList<String>())
+        tmdb = { path ->
+            asked += path
+            JSONObject(if (path.startsWith("find/tt0000003?")) """{"movie_results": [{"id": 3}]}""" else """{"results": [{"id": 40, "title": "Four", "original_title": "Four", "release_date": "2014-01-01"}]}""")
+        }
+        titles.ask(MediaType.MOVIE, 10, again = true)
+        assertEquals("the anime by its name and year", listOf(listOf(1, 2, 3, 40)), shown())
+        assertEquals("the others aren't asked about", listOf("find/tt0000003?external_source=imdb_id&language=es-ES"), asked.filter { it.startsWith("find/") })
+        assertEquals("mal:4", titles.ownId(on[0], MediaType.MOVIE, 40))
+    }
+
     /** F115, F167 */
     @Test fun `the answer that turns an id brings TMDB's pictures, for a title without its own`() {
         fake.pages["catalog/movie/popular.json"] = metas(

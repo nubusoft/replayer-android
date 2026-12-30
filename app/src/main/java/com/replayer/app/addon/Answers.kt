@@ -60,12 +60,20 @@ private val IMDB = Regex("tt\\d{1,10}")
 internal fun isImdb(id: String) = IMDB.matches(id)
 private val TMDB = Regex("tmdb:(\\d{1,10})")
 
+private val DIGITS = Regex("[0-9]{1,10}")
+/** Databases of anime: their entries are seasons, of which several would become one title. */
+private val SEASONS = listOf("mal:", "kitsu:", "anilist:", "anidb:")
+
 /** Null: there is none that can be used. */
 internal fun idsOf(item: JSONObject): TitleId? {
     val id = item.text("id") ?: return null
     fun valid(n: Long?) = n?.takeIf { it in 1..Int.MAX_VALUE.toLong() }
-    if (IMDB.matches(id)) return TitleId(valid(item.whole("moviedb_id", 1..Int.MAX_VALUE)?.toLong()), id)
-    return valid(TMDB.matchEntire(id)?.groupValues?.get(1)?.toLong())?.let { TitleId(it, null) } ?: TitleId(null, null).takeIf { id.length <= Manifest.ID }
+    fun given(field: String) = valid(item.whole(field, 1..Int.MAX_VALUE)?.toLong() ?: item.text(field)?.takeIf(DIGITS::matches)?.toLong())
+    fun by(imdb: String) = TitleId(given("moviedb_id") ?: given("_tmdbId"), imdb)
+    if (IMDB.matches(id)) return by(id)
+    valid(TMDB.matchEntire(id)?.groupValues?.get(1)?.toLong())?.let { return TitleId(it, null) }
+    if (id.length > Manifest.ID) return null
+    return item.text("imdb_id")?.takeIf { isImdb(it) && SEASONS.none(id::startsWith) }?.let(::by) ?: TitleId(null, null)
 }
 
 /** One title of a list, or what an addon says of one (F167). */
@@ -83,7 +91,7 @@ internal data class AddonTitle(
 }
 
 /** As [titleOf] reads it, without what nothing is done with. */
-internal fun AddonTitle.toJson(): JSONObject = JSONObject().put("type", type.db).put("id", own).put("moviedb_id", id.tmdb).put("name", name).put("releaseInfo", year?.toString())
+internal fun AddonTitle.toJson(): JSONObject = JSONObject().put("type", type.db).put("id", own).put("moviedb_id", id.tmdb).put("imdb_id", id.imdb).put("name", name).put("releaseInfo", year?.toString())
     .put("description", overview).put("imdbRating", rating).put("poster", poster?.let(::pictured)).put("background", backdrop?.let(::pictured)).put("released", released).put("runtime", minutes).put("genres", JSONArray(genres))
     .put("director", JSONArray(directors)).put("cast", JSONArray(cast))
     .put("videos", JSONArray(videos.map { JSONObject().put("id", it.id).put("season", it.season).put("episode", it.episode).put("title", it.title).put("released", it.released) }))
