@@ -28,9 +28,9 @@ import kotlin.math.abs
 
 /**
  * What goes with a link that an addon gave: its own [headers], which can hold keys (standard F172), and the [size] it says the file has.
- * [from]: the addon's own host, which says whether the link may lead into the home network (standard F175).
+ * [atHome]: the addon is in the home network, so the link may lead there (standard F175).
  */
-class AddonLink(val headers: Map<String, String> = emptyMap(), val size: Long? = null, val from: String? = null) {
+class AddonLink(val headers: Map<String, String> = emptyMap(), val size: Long? = null, val atHome: Boolean = false) {
     /** What the link opened isn't the file, going by its length: a service's notice, say (standard F168). */
     @Volatile var isAnother = false
         private set
@@ -133,7 +133,7 @@ internal class AddonDataSource(
     /** No message repeats the address: it can be a key. */
     private fun https(address: String, from: URL?): URL {
         val url = try { URL(from, address) } catch (_: MalformedURLException) { throw IOException("invalid address") }
-        if (url.protocol != "https" || url.host.isEmpty() || isAtHome(url.host) && link.from?.let(isAtHome) != true) {
+        if (url.protocol != "https" || url.host.isEmpty() || !link.atHome && isAtHome(url.host)) {
             link.failure = ResolveException(ResolveError.INSECURE)
             throw IOException("not a place to go to")
         }

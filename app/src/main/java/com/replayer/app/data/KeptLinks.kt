@@ -29,17 +29,17 @@ class KeptLinks(private val prefs: SharedPreferences, private val secrets: () ->
         val link = if (kept.good()) runCatching { JSONObject(secrets().decrypt(kept.sealed)) }.getOrNull() else null
         if (link == null) return null.also { prefs.edit { remove(key) } }
         val headers = link.optJSONObject("headers")?.let { o -> o.keys().asSequence().associateWith(o::getString) }
-        return ResolvedLink(link.getString("url"), link.optString("filename").ifEmpty { null }, kept.service.ifEmpty { null }, keptAs = uri, kept = true, addon = headers?.let { AddonLink(it, link.optLong("size").takeIf { size -> size > 0 }, hostOf(uri)) }) to kept.at
+        return ResolvedLink(link.getString("url"), link.optString("filename").ifEmpty { null }, kept.service.ifEmpty { null }, keptAs = uri, kept = true, addon = headers?.let { AddonLink(it, link.optLong("size").takeIf { size -> size > 0 }, atHome(uri)) }) to kept.at
     }
 
-    private fun hostOf(uri: String) = Addons.of(uri, secrets().addons)?.host
+    private fun atHome(uri: String) = Addons.of(uri, secrets().addons)?.atHome == true
 
     /** Where the link of an addon's file led the last time (standard F143, B809), to be asked with none of the addon's headers (F165). */
     @Synchronized fun led(uri: String): ResolvedLink? {
         val kept = prefs.getString(hashOf(uri), null)?.let(::entry)?.takeIf { it.good() } ?: return null
         val link = runCatching { JSONObject(secrets().decrypt(kept.sealed)) }.getOrNull() ?: return null
-        val url = link.optString("led").ifEmpty { null }?.takeIf { now() - link.optLong("ledAt") in 0 until LASTS_MS && expiryOf(it).let { until -> until == null || now() < until } } ?: return null
-        return ResolvedLink(url, link.optString("filename").ifEmpty { null }, keptAs = uri, kept = true, addon = AddonLink(size = link.optLong("size").takeIf { it > 0 }, from = hostOf(uri)))
+        val url = link.optString("led").ifEmpty { null }?.takeIf { now() - link.optLong("ledAt") in 0 until LASTS_MS && expiryOf(it).let { until -> until == null || now() < until - EARLY_MS } } ?: return null
+        return ResolvedLink(url, link.optString("filename").ifEmpty { null }, keptAs = uri, kept = true, addon = AddonLink(size = link.optLong("size").takeIf { it > 0 }, atHome = atHome(uri)))
     }
 
     /** The link of the file at [uri], which is still [from], led [to] an address on another host; null: that one is dead. */
@@ -68,7 +68,7 @@ class KeptLinks(private val prefs: SharedPreferences, private val secrets: () ->
         val old = (others - gone).entries.sortedByDescending { it.value!!.at }.drop(MOST - 1).map { it.key }
         prefs.edit {
             (gone + old).forEach(::remove)
-            putString(key, listOf(now(), expiryOf(link.url) ?: Long.MAX_VALUE, providerOf(uri), link.via.orEmpty(), sealed).joinToString("|"))
+            putString(key, listOf(now(), expiryOf(link.url)?.minus(EARLY_MS) ?: Long.MAX_VALUE, providerOf(uri), link.via.orEmpty(), sealed).joinToString("|"))
         }
     }
 
@@ -98,24 +98,26 @@ class KeptLinks(private val prefs: SharedPreferences, private val secrets: () ->
         const val NEBULA = "nebula"
         const val LASTS_MS = 7 * 24 * 60 * 60_000L
         const val MOST = 2000
+        /** How long before its end a link is no longer used (F176). */
+        private const val EARLY_MS = 60_000L
 
         /** An addon by its id, which goes before the last `/`. */
         private fun providerOf(uri: String) = if (uri.startsWith("nebula://")) NEBULA else if (Addons.isOne(uri)) uri.substringBefore('/') else ""
     }
 }
 
-/**
- * When [url] itself says it stops working, in ms: only as signed links of S3, Google Cloud Storage and CloudFront write it, which is
- * documented. Null: it doesn't say, or in a way that would have to be guessed.
- */
+/** When [url] itself says it stops working, in ms, as signed links of S3 and Google Cloud Storage or an `expires` write it (standard F176). Null: it doesn't say. */
 internal fun expiryOf(url: String): Long? {
-    val query = runCatching { URI(url).rawQuery }.getOrNull()?.split('&')?.associate { it.substringBefore('=') to it.substringAfter('=', "") } ?: return null
+    val query = runCatching { URI(url).rawQuery }.getOrNull()?.split('&')?.map { it.substringBefore('=') to it.substringAfter('=', "") } ?: return null
+    fun said(name: String) = query.firstOrNull { it.first == name }?.second
     for (by in listOf("X-Amz", "X-Goog")) {
-        val lasts = query["$by-Expires"]?.toLongOrNull() ?: continue
-        val from = runCatching { LocalDateTime.parse(query["$by-Date"], SIGNED_AT).toEpochSecond(ZoneOffset.UTC) }.getOrNull() ?: continue
+        val lasts = said("$by-Expires")?.toLongOrNull() ?: continue
+        val from = runCatching { LocalDateTime.parse(said("$by-Date"), SIGNED_AT).toEpochSecond(ZoneOffset.UTC) }.getOrNull() ?: continue
         return (from + lasts) * 1000
     }
-    return if ("Signature" in query) query["Expires"]?.toLongOrNull()?.let { it * 1000 } else null
+    return query.firstNotNullOfOrNull { (name, value) -> value.takeIf { name.equals("expires", ignoreCase = true) && SECONDS.matches(it) }?.toLong() }?.let { it * 1000 }
 }
 
+/** From 1000000000 to 9999999999, since 1970. */
+private val SECONDS = Regex("[1-9][0-9]{9}")
 private val SIGNED_AT = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'")

@@ -74,7 +74,7 @@ object Playback {
      */
     fun resolve(uri: String): ResolvedLink {
         // As it was given, and to nobody else: it can hold a key (standard B960, F165).
-        if (Addons.isOne(uri)) return (Addons.shared ?: throw ResolveException(ResolveError.NOT_AVAILABLE)).file(uri).let { ResolvedLink(it.url, it.filename, addon = AddonLink(it.headers, it.source.sizeBytes.takeIf { size -> size > 0 }, Addons.of(uri, secrets.addons)?.host)) }
+        if (Addons.isOne(uri)) return (Addons.shared ?: throw ResolveException(ResolveError.NOT_AVAILABLE)).file(uri).let { ResolvedLink(it.url, it.filename, addon = AddonLink(it.headers, it.source.sizeBytes.takeIf { size -> size > 0 }, Addons.of(uri, secrets.addons)?.atHome == true)) }
         if (uri.startsWith("nebula://") && !secrets.nebulaEnabled) throw ResolveException(ResolveError.NOT_CONFIGURED)
         val link = if (uri.startsWith("nebula://")) resolver().resolve(uri) else ResolvedLink(uri, null)
         val host = runCatching { URI(link.url).host?.lowercase() }.getOrNull().orEmpty()

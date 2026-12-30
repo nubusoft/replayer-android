@@ -49,7 +49,7 @@ class AddonDataSourceTest {
 
     private val link = AddonLink(mapOf("X-Test" to "s3cret", "user-agent" to "Test/1.0"))
     private fun source(link: AddonLink = this.link) = AddonDataSource(link, "Replayer", 1, 1, { it in home }, ::Fake)
-    private val home = setOf("nas.test", "addon.home.test")
+    private val home = setOf("nas.test")
     private fun read(url: String, from: Long = 0): ByteArray = source().run {
         try {
             val length = open(DataSpec.Builder().setUri(Uri.parse(url)).setPosition(from).build())
@@ -86,8 +86,8 @@ class AddonDataSourceTest {
     /** F175 */
     @Test fun `only an addon at home leads into the home network`() {
         redirects["https://a.test/1"] = "https://nas.test/2"
-        fun opens(url: String, from: String?): Boolean {
-            val link = AddonLink(from = from)
+        fun opens(url: String, atHome: Boolean): Boolean {
+            val link = AddonLink(atHome = atHome)
             sent.clear()
             val opened = runCatching { source(link).run { open(DataSpec(Uri.parse(url))); close() } }.isSuccess
             assertEquals(if (opened) null else ResolveError.INSECURE, link.failure?.error)
@@ -95,7 +95,7 @@ class AddonDataSourceTest {
             return opened
         }
         for (url in listOf("https://nas.test/2", "https://a.test/1")) {
-            assertEquals(url, listOf(false, false, true), listOf("addon.test", null, "addon.home.test").map { opens(url, it) })
+            assertEquals(url, listOf(false, true), listOf(false, true).map { opens(url, it) })
         }
     }
 

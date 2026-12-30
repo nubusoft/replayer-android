@@ -327,6 +327,25 @@ class AddonsTest {
         }
     }
 
+    /** F175 */
+    @Test fun `whether an addon is at home is found out when it is added, and kept`() {
+        val there = FakeAddon("https://localhost/k3y", "manifest.json" to FakeAddon.MANIFEST)
+        assertFalse(Addons({ secrets }, fake.client(), { on -> AddonTitles(file, fake.client(), on) }).read("https://addon.test/k3y/manifest.json").atHome)
+        val added = Addons({ secrets }, there.client(), { on -> AddonTitles(file, there.client(), on) }).read("https://localhost/k3y/manifest.json")
+        assertTrue(added.atHome && Addon.parse(added.toJson()).atHome)
+        // One whose name led out when it was added, and home now.
+        addons.save(listOf(added.copy(atHome = false)))
+        assertFalse(addons.all.single().atHome)
+        val uri = "addon:${added.id}/a"
+        Playback.links = com.replayer.app.data.KeptLinks(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("links", Context.MODE_PRIVATE), { secrets }, { now })
+        try {
+            Playback.links!!.put(uri, com.replayer.app.nebula.ResolvedLink("https://a.test/1", null, addon = com.replayer.app.player.AddonLink()), Playback.links!!.round)
+            assertFalse(Playback.links!!.get(uri)!!.first.addon!!.atHome)
+            addons.change(added.id) { it.copy(atHome = true) }
+            assertTrue(Playback.links!!.get(uri)!!.first.addon!!.atHome)
+        } finally { Playback.links = null }
+    }
+
     /** F170 */
     @Test fun `a logo is kept small, and only if it is a picture of a known kind`() {
         fun picture(w: Int, h: Int, format: Bitmap.CompressFormat) = ByteArrayOutputStream().also { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).compress(format, 90, it) }.toByteArray()

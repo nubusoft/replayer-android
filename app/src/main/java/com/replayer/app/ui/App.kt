@@ -221,11 +221,9 @@ fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: Catal
                     // Tablet has no overscan to push it down like TV does, so give it a similar top margin here.
                     val tablet = !isTv() && !isPhone()
                     // A phone's page scrolls under the system bars and keeps clear of them itself.
-                    Box(if (isPhone()) Modifier else Modifier.safeDrawingPadding().tvOverscan().padding(top = if (tablet) Tokens.overscanV else 0.dp).padding(horizontal = if (isTv()) 0.dp else Tokens.s2)) { when (val c = catalog.state.value) {
-                        is CatalogState.Ready -> TitleScreen(c.repo, route.card, nav, route.opened, route.files, route.blocked)
-                        is CatalogState.Failed -> c.repo?.let { TitleScreen(it, route.card, nav, route.opened, route.files, route.blocked) } ?: Pending(route.card.title)
-                        else -> Pending(route.card.title)
-                    } }
+                    Box(if (isPhone()) Modifier else Modifier.safeDrawingPadding().tvOverscan().padding(top = if (tablet) Tokens.overscanV else 0.dp).padding(horizontal = if (isTv()) 0.dp else Tokens.s2)) {
+                        catalog.titles?.let { TitleScreen(it, route.card, nav, route.opened, route.files, route.blocked) } ?: Pending(route.card.title)
+                    }
                     }
                 }
                 is Route.Collection -> Box(if (isPhone()) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)) else Modifier.safeDrawingPadding().tvOverscan()) { catalog.repo()?.let { CollectionScreen(it, route.name, nav) } ?: NoCatalogYet() }
@@ -233,9 +231,9 @@ fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: Catal
                     // Outside the key: the screen's rate outlives an episode, and goes back when the player closes.
                     val displayRate = com.replayer.app.player.rememberDisplayRate()
                     androidx.compose.runtime.key(route.req) {
-                        val original by androidx.compose.runtime.produceState<String?>(null, catalog.repo()) {
+                        val original by androidx.compose.runtime.produceState<String?>(null, catalog.titles) {
                             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                runCatching { catalog.repo()?.originalLanguage(route.req.card) }.getOrNull()
+                                runCatching { catalog.titles?.originalLanguage(route.req.card) }.getOrNull()
                             }
                         }
                         var following by remember { mutableStateOf(route.next) }
@@ -244,7 +242,7 @@ fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: Catal
                             // Played from its folder, that is where it goes back to (B908), whatever title it is of.
                             if (NetworkAddress.isOne(route.req.uri) && tab.value == Tab.NETWORK && stack.size == 2) return@PlayScreen back()
                             // The next episode has no file that plays here: its title page says so, instead of another one starting.
-                            val blocked = (catalog.state.value as? CatalogState.Ready)?.repo?.let { blockedAfter(it, route.req) }
+                            val blocked = catalog.titles?.let { blockedAfter(it, route.req) }
                             if (blocked == null) return@PlayScreen back()
                             stack.removeAt(stack.lastIndex)
                             if (stack.last() is Route.Title) stack.removeAt(stack.lastIndex)
@@ -261,7 +259,7 @@ fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: Catal
                             tab.value = Tab.SETTINGS
                             showCatalog.value = true
                         }, settleNext = {
-                            val repo = (catalog.state.value as? CatalogState.Ready)?.repo
+                            val repo = catalog.titles
                             val n = following
                             if (repo != null && n != null) withContext(Dispatchers.IO) {
                                 if (repo.unasked(n.card, n.season, n.episode)) following = runCatching { nextEpisode(repo, route.req, prefs.playback(original), ask = true) }.getOrNull()
@@ -270,7 +268,7 @@ fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: Catal
                         }, onNext = { n ->
                             // Autoplay replaces this episode, so Back still returns to the title page; it starts from its
                             // beginning without asking (B665).
-                            val repo = (catalog.state.value as? CatalogState.Ready)?.repo
+                            val repo = catalog.titles
                             stack[stack.lastIndex] = Route.Play(n, next = repo?.let { nextEpisode(it, n, prefs.playback(original)) }, fromStart = true)
                         })
                     }
@@ -281,7 +279,7 @@ fun App(library: Library, prefs: com.replayer.app.data.UserPrefs, catalog: Catal
             // Without a catalog there is nothing to wait for.
             val sound = if (isTv()) prefs.opening else com.replayer.app.player.Opening.SILENT
             if (intro.covers) IntroScreen(intro, remember { sound }) { intro.homeReady || catalog.repo() == null }
-            catalog.repo()?.let { CardMenuDialog(it, nav) }
+            catalog.titles?.let { CardMenuDialog(it, nav) }
             // Never over a video or the opening: it waits for them to end.
             val context = androidx.compose.ui.platform.LocalContext.current
             var closing by remember { mutableStateOf<com.replayer.app.data.Closing?>(null) }
@@ -495,10 +493,10 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
                 }
                 Tab.MOVIES -> catalog.repo()?.let { BrowseScreen(it, MediaType.MOVIE, nav, moviesBar) } ?: noCatalog()
                 Tab.SERIES -> catalog.repo()?.let { BrowseScreen(it, MediaType.SERIES, nav, seriesBar) } ?: noCatalog()
-                Tab.MY_LIST -> MyListScreen(nav, catalog.repo())
+                Tab.MY_LIST -> MyListScreen(nav, catalog.titles)
                 Tab.NETWORK -> NetworkScreen(nav, opened = tab == Tab.NETWORK, onBar = wide && barFocused, networkList, onAdd = { addServer.value = true; tab = Tab.SETTINGS }, onEdit = { editServer.value = it; fromNetwork = true; tab = Tab.SETTINGS }, overArt = tv && hasArt && HomeFocus.value != null)
                 Tab.RANDOM -> catalog.repo()?.let { RandomScreen(it, nav) } ?: noCatalog()
-                Tab.SEARCH -> catalog.repo()?.let { SearchScreen(it, nav, opened = tab == Tab.SEARCH) } ?: noCatalog()
+                Tab.SEARCH -> (catalog.repo() ?: catalog.titles?.takeIf { com.replayer.app.data.Playback.secrets.hasTmdbKey() && it.seeksTmdb })?.let { SearchScreen(it, nav, opened = tab == Tab.SEARCH) } ?: noCatalog()
                 else -> Pending(stringResource(t.label))
             }
           }

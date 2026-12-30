@@ -26,6 +26,8 @@ data class Addon(
     val readAt: Long,
     /** Its logo as a PNG in Base64 (F170). */
     val logo: String? = null,
+    /** Whether [address] was of the home network when it was given: what its name says later doesn't count (F175). */
+    val atHome: Boolean = false,
 ) {
     val host: String get() = URI(address).host
     fun gives(part: Part) = if (part == Part.TITLES) manifest.givesTitles else manifest.givesFiles
@@ -33,7 +35,7 @@ data class Addon(
     fun on(part: Part) = enabled && part !in off && gives(part)
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("kind", STREMIO).put("address", address).put("enabled", enabled)
-        .put("off", JSONArray(off.map { it.id })).put("manifest", manifest.toJson()).put("readAt", readAt).put("logo", logo)
+        .put("off", JSONArray(off.map { it.id })).put("manifest", manifest.toJson()).put("readAt", readAt).put("logo", logo).put("atHome", atHome)
 
     override fun toString() = "Addon($id)"
 
@@ -49,7 +51,7 @@ data class Addon(
             return Addon(
                 UUID.fromString(o.getString("id")).toString(), address, o.getBoolean("enabled"),
                 (0 until off.length()).mapNotNull { i -> Part.entries.firstOrNull { it.id == off.getString(i) } }.toSet(),
-                Manifest.stored(o.getJSONObject("manifest")), o.getLong("readAt"), o.optString("logo").ifEmpty { null },
+                Manifest.stored(o.getJSONObject("manifest")), o.getLong("readAt"), o.optString("logo").ifEmpty { null }, o.opt("atHome") == true,
             )
         }
 

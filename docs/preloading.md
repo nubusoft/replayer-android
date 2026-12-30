@@ -34,7 +34,7 @@ The rules are the shared standard's (B800–B809), the same in Replayer for LG. 
   hash, 2000 at most; never logged, on the phone page nor in a backup (the app has none). One not used for 10 minutes is asked for its first
   byte before it is handed out (`linkOpens`, 5 s at most; only a 200 or a 206 will do, and an addon's has to be as long as the addon says), which covers every reader at once, the 24p probe included: a dead one is forgotten and another is asked for. One that
   dies in between is replaced by the player, outside the 2 tries of B610. They go when their provider or service is removed or its key changes, and when the parts of films, or all of the storage, are emptied.
-  A link signed as S3, Google Cloud Storage or CloudFront do says when it ends, and is believed (`expiryOf`); other parameters would be guesses.
+  A link signed as S3 or Google Cloud Storage do, or with an `expires` in seconds since 1970, says when it ends, and is used until a minute before (`expiryOf`, standard F176).
 - `player/KeptDataSource.kt`: whole blocks of 512 KB. ExoPlayer, MPV, the header reader and the 24p probe all read through it: a kept
   block comes from the disk, and the server is only opened at the first one missing. A file whose length changed, or that has nothing
   where the kept index points (HTTP 416: the new one is shorter), loses its parts, and the player and the preview open it once more from its start.
