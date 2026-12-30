@@ -47,8 +47,8 @@ Both take what is public and leave the emulator changed, so never on a device in
 files in a release of a public repository of your own, whose address goes in Settings → About → Releases repository of the older Replayer. trvl's address
 doesn't follow that setting: its check always takes trvl's public release.
 
-- `tools/checks/update.steps`: an older Replayer finds the latest release, installs it and is then the latest. It needs an older one installed, signed with
-  the production key, that opens on Home (its first setup skipped, no trvl beside it). To make one: in a throwaway worktree, lower `versionCode` and
+- `tools/checks/update.steps`: an older Replayer finds the latest release, says so when Android's question is refused, installs it without downloading it
+  again and is then the latest. It needs an older one, signed with the production key and just installed (never opened), with no trvl beside it. To make one: in a throwaway worktree, lower `versionCode` and
   `versionName` in `app/build.gradle.kts`, `./gradlew :app:assembleRelease`, and install that APK. The change is never committed.
 - `tools/checks/trvl-move.steps`: from an old trvl to Replayer with its data. It needs a trvl older than its last version, signed with the production key and
   with something of the person's in it, and the Replayer to publish with nothing in it.
