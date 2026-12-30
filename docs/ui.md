@@ -96,7 +96,7 @@ Home, Movies, Series, My List, Network, Search, Random and Settings are **tabs**
 ## Home
 Rows: Continue watching first (only when something is in progress), then Popular / Recent / New x Movies / Series.
 Rows that fail or are empty are hidden; with none at all it says so (`home_empty`). A first download that failed shows the error and Retry on
-every tab that needs the catalog, and so does Origin when it is the only one with something to show and doesn't answer, or can't be read
+every tab that needs the catalog, and so does Origin when it is the only one with something to show and doesn't answer, or what is kept of it can't be read
 (standard B154); with no provider switched on they say so (`catalog_not_configured_tv`). On TV and tablet the row cut under the synopsis fades out (`fadeCut`): up to `fadeBarFade`, never into the
 next row nor more than is cut. Under a title's logo there is `s2`, under a written title `s1`.
 **Rows go on** (standard B224): each starts with `ROW_PAGE` (30) titles and the next page is read when `NEAR_END` (12) or fewer are left ahead,

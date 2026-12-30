@@ -63,11 +63,14 @@ class SwitchedOffTest {
     private var kept: SyncFailure? = null
 
     @Before fun open() {
+        TestKeyStore.install()
         Playback.secrets = Secrets(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("off", Context.MODE_PRIVATE))
         catalog = CatalogStore(tmp.root, "test", scope, { false }, { kept = it }) { updated++ }
     }
     @After fun close() { catalog.current?.close(); scope.cancel() }
 
+    private fun origin(stored: android.content.SharedPreferences, on: Boolean, nebula: Boolean) = stored.edit().putString("originKey", Secrets(stored).encrypt("k"))
+        .putString("catalogSettings", """{"url": "https://origin.test", "enabled": $on, "nebula": $nebula}""").commit()
     private fun nebula(on: Boolean) = Playback.secrets.setCatalogs("", "", false, on)
     private fun until(what: () -> Boolean) { repeat(500) { if (what()) return; Thread.sleep(10) }; assertTrue(what()) }
 
@@ -147,7 +150,8 @@ class SwitchedOffTest {
         nebula(false)
         assertFalse("removed, not off", Playback.isOff("nebula://abc"))
         assertFalse(Playback.isOff("origin:abc"))
-        stored.edit().putString(ProviderField.URL.pref, "sealed").putString("catalogSettings", """{"url": "https://origin.test", "enabled": false, "nebula": false}""").commit()
+        stored.edit().putString(ProviderField.URL.pref, "sealed").commit()
+        origin(stored, on = false, nebula = false)
         Playback.secrets = Secrets(stored)
         assertTrue(Playback.isOff("nebula://abc"))
         assertTrue(Playback.isOff("origin:abc"))
@@ -195,7 +199,8 @@ class SwitchedOffTest {
     /** F7, B227: the file that OK would play stands for the one left; then the preview's own rule. */
     @Test fun aTitleWhoseProviderIsOffIsPreviewedFromTheOneThatIsOn() {
         val stored = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("off", Context.MODE_PRIVATE)
-        stored.edit().putString(ProviderField.URL.pref, "sealed").putString("catalogSettings", """{"url": "https://origin.test", "enabled": false, "nebula": true}""").commit()
+        stored.edit().putString(ProviderField.URL.pref, "sealed").commit()
+        origin(stored, on = false, nebula = true)
         Playback.secrets = Secrets(stored)
         Playback.device = DeviceAnswers({ SoundOutput(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES, dtsHd = false) }, { emptySet() }, { emptySet() })
         val prefs = PlaybackPrefs(combos = TrackCombo.defaults("es"))
@@ -226,7 +231,7 @@ class SwitchedOffTest {
         } finally { lengths.clear() }
 
         // The other way round, Origin has to be asked, and its best isn't "another one from Usenet" (B228).
-        stored.edit().putString("catalogSettings", """{"url": "https://origin.test", "enabled": true, "nebula": false}""").commit()
+        origin(stored, on = true, nebula = false)
         Playback.secrets = Secrets(stored)
         val api = object : Origin("https://127.0.0.1:1", "key") {
             override fun files(type: MediaType, id: Long): List<Release> =

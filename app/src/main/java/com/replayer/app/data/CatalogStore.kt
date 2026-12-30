@@ -105,7 +105,7 @@ class CatalogStore(
         }
         state.value = when {
             repo != null -> if (shows) CatalogState.Ready(repo) else CatalogState.Syncing(null)
-            // Its key can't be read, or what is kept of it.
+            // What is kept of it can't be read.
             Playback.secrets.originEnabled -> CatalogState.Failed(NebulaException(NebulaError.STORAGE, "Origin can't be read"), null)
             else -> CatalogState.Empty
         }

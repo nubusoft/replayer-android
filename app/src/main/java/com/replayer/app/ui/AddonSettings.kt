@@ -117,7 +117,7 @@ internal fun AddonsSection(catalog: CatalogStore, addAddon: MutableState<Boolean
                 SelectChip(stringResource(R.string.provider_enabled), secrets.nebulaEnabled, {
                     val on = !secrets.nebulaEnabled
                     message = null
-                    secrets.setCatalogs(originUrl, "", secrets.originEnabled, on)
+                    secrets.setNebula(on)
                     catalog.reload { prefs.catalogBoot.takeIf { on } }
                 }, focus.on(nebula))
                 // One that is off is asked for nothing (F7): only its switch and its removal.
@@ -328,7 +328,8 @@ private fun AddAddonForm(catalog: CatalogStore, addons: Addons?, askOrigin: (Ori
     /** Only a refusal stops it: without a clear answer it is added, and said not to be confirmed (F16). */
     fun addOrigin(url: String, key: String) = adding {
         val answer = withContext(Dispatchers.IO) { (if (key.isEmpty()) secrets.savedOrigin() else Origin(url, key))?.let(askOrigin) ?: ServiceCheck.REFUSED }
-        if (answer == ServiceCheck.REFUSED) {
+        // Without a key typed it was the one saved, which may have been removed while it was asked.
+        if (answer == ServiceCheck.REFUSED || !secrets.validCatalogs(url, key, true)) {
             error = String.format(failedTemplate, resources.getString(R.string.service_refused, "Origin"))
             null
         } else {

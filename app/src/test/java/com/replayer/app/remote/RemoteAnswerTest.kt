@@ -423,6 +423,19 @@ class RemoteAnswerTest {
         assertEquals(listOf("Origin", "Origin", "News"), asked)
     }
 
+    /** F42 */
+    @Test fun `an Origin whose key can't be read isn't in the page, and Nebula is switched without it`() {
+        com.replayer.app.data.TestKeyStore.install()
+        app.getSharedPreferences("secrets-test", Context.MODE_PRIVATE).edit().putString("catalogSettings", """{"url": "https://origin.test", "enabled": true, "nebula": true}""").commit()
+        server
+        for (on in listOf(false, true)) {
+            val origin = ask().getJSONObject("origin")
+            assertEquals(listOf("", false, false), listOf(origin.get("url"), origin.get("enabled"), origin.get("hasKey")))
+            assertEquals(200 to "", send(JSONObject().put("origin", origin.put("nebula", on)).toString()))
+            assertEquals(on, Playback.secrets.nebulaEnabled)
+        }
+    }
+
     /** B408 */
     @Test fun `what was saved while off is asked about when it is switched on, and stays off if refused`() {
         com.replayer.app.data.TestKeyStore.install()

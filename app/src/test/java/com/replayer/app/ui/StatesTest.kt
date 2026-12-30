@@ -152,20 +152,27 @@ class StatesTest {
     }
 
     /** B154 */
-    @Test fun `with no provider on it says where to add one, and with one that can't be read there is a retry`() {
-        fun origin(on: Boolean) {
+    @Test fun `with no provider on it says where to add one, and with one whose titles can't be read there is a retry`() {
+        com.replayer.app.data.TestKeyStore.install()
+        fun origin(key: String, on: Boolean) {
             val stored = context.getSharedPreferences("secrets", Context.MODE_PRIVATE)
-            stored.edit().putString("originKey", "not one").putString("catalogSettings", """{"url": "https://origin.test", "enabled": $on, "nebula": false}""").commit()
+            stored.edit().putString("originKey", key).putString("catalogSettings", """{"url": "https://origin.test", "enabled": $on, "nebula": false}""").commit()
             Playback.secrets = Secrets(stored)
         }
-        open { origin(false); CatalogState.Empty }
+        val key = Secrets(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("secrets", Context.MODE_PRIVATE)).encrypt("k")
+        open { origin(key, false); CatalogState.Empty }
         fun none() = rule.onAllNodes(hasText(text(R.string.catalog_not_configured_tv))).fetchSemanticsNodes().size
         for (tab in listOf(R.string.nav_home, R.string.nav_movies, R.string.nav_random)) {
             press(text(tab))
             wait(text(R.string.catalog_not_configured_tv))
             assertEquals(0, rule.onAllNodes(hasText(text(R.string.retry))).fetchSemanticsNodes().size)
         }
-        origin(true)
+        // Without a key that can be read it is as if it had never been added.
+        origin("not one", true)
+        kotlinx.coroutines.runBlocking { catalog.open() }
+        assertEquals(CatalogState.Empty, catalog.state.value)
+        origin(key, true)
+        File(tmp.root, "catalog.sqlite").mkdirs()
         kotlinx.coroutines.runBlocking { catalog.open() }
         for (tab in listOf(R.string.nav_home, R.string.nav_movies, R.string.nav_random)) {
             press(text(tab))
@@ -551,7 +558,8 @@ class StatesTest {
             savePosition(movieKey(card), 1_800_000, 7_200_000)
         }
         val stored = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("secrets", Context.MODE_PRIVATE)
-        stored.edit().putString("catalogSettings", """{"url": "https://origin.test", "enabled": false, "nebula": true}""").commit()
+        com.replayer.app.data.TestKeyStore.install()
+        stored.edit().putString("originKey", Secrets(stored).encrypt("k")).putString("catalogSettings", """{"url": "https://origin.test", "enabled": false, "nebula": true}""").commit()
         open(library) { CatalogState.Ready(repo()) }
         wait("Off film")
         press("Off film")
@@ -1154,7 +1162,8 @@ class StatesTest {
             }
         }
         val stored = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("secrets", Context.MODE_PRIVATE)
-        stored.edit().putString("catalogSettings", """{"url": "https://origin.test", "enabled": false, "nebula": true}""").commit()
+        com.replayer.app.data.TestKeyStore.install()
+        stored.edit().putString("originKey", Secrets(stored).encrypt("k")).putString("catalogSettings", """{"url": "https://origin.test", "enabled": false, "nebula": true}""").commit()
         open(library) { CatalogState.Ready(repo()) }
         val resolver = com.replayer.app.nebula.NebulaResolver(com.replayer.app.nebula.ResolverConfig("https://resolver.test"), "test", { "es" }, { _, _ ->
             com.replayer.app.net.HttpResult(200, """{"url": "https://127.0.0.1:1/film"}""".toByteArray())

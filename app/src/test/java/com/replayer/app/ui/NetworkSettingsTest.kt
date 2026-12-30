@@ -391,6 +391,30 @@ class NetworkSettingsTest {
 
     private fun label(id: Int) = ApplicationProvider.getApplicationContext<Context>().getString(id)
 
+    /** F42 */
+    @Test fun `no switch of an addon needs Origin's key to be readable`() {
+        prefs.catalogBoot = com.replayer.app.nebula.Boot("0123456789abcdef", listOf("https://127.0.0.1:1/"), listOf("https://127.0.0.1:1/k"), "")
+        val stored = ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("secrets", Context.MODE_PRIVATE)
+        stored.edit().putString("catalogSettings", """{"url": "https://origin.test", "enabled": true, "nebula": true}""").commit()
+        Playback.secrets = Secrets(stored)
+        val secrets = Playback.secrets
+        val catalog = com.replayer.app.data.CatalogStore(File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "settings-unreadable"), "test", scope)
+        val add = mutableStateOf(false)
+        show { AddonsSection(catalog, add) { ServiceCheck.OK } }
+        for (on in listOf(false, true)) { press("Enabled"); assertEquals(on, secrets.nebulaEnabled) }
+        rule.onNodeWithText("origin.test").assertDoesNotExist()
+        // Its key goes while its row is there.
+        fun chip(text: String, at: Int) { rule.onAllNodesWithText(text)[at].performSemanticsAction(SemanticsActions.OnClick); rule.waitForIdle() }
+        for (act in listOf({ chip("Enabled", 0) }, { chip("Enabled", 1) }, { chip("Remove", 1); chip("Remove", 2) })) {
+            rule.runOnIdle { secrets.setCatalogs("https://origin.test", "k", true, true) }
+            waitFor("origin.test")
+            stored.edit().remove("originKey").commit()
+            act()
+            assertEquals("" to false, secrets.originUrl to secrets.originEnabled)
+            rule.onNodeWithText("origin.test").assertDoesNotExist()
+        }
+    }
+
     /** B408, B485d */
     @Test fun `under the catalog's row, when it was last updated`() {
         prefs.catalogBoot = com.replayer.app.nebula.Boot("0123456789abcdef", listOf("https://127.0.0.1:1/"), listOf("https://127.0.0.1:1/k"), "")

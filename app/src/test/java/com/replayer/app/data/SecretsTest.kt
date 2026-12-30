@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import androidx.test.core.app.ApplicationProvider
+import com.replayer.app.nebula.Boot
+import com.replayer.app.nebula.ConfigImporter
+import com.replayer.app.nebula.ImportedNebulaConfig
 import com.replayer.app.network.NetworkServer
 import com.replayer.app.network.Protocol
 import com.replayer.app.network.toJson
@@ -39,7 +42,9 @@ class SecretsTest {
 
     /** F42 */
     @Test fun `each of the providers' settings that is wrong is its default`() {
-        fun catalogs(json: String?) = read({ putString("catalogSettings", json) }) { Triple(nebulaEnabled, originUrl, originEnabled) }
+        TestKeyStore.install()
+        val key = Secrets(stored).encrypt("k")
+        fun catalogs(json: String?) = read({ putString("originKey", key); putString("catalogSettings", json) }) { Triple(nebulaEnabled, originUrl, originEnabled) }
         assertEquals(Triple(false, "https://origin.test", true), catalogs("""{"url": "https://origin.test", "enabled": true, "nebula": false}"""))
         for (bad in listOf(null, "", "not json", "[]", "{}", """{"url": 5, "enabled": "true", "nebula": "false"}""")) assertEquals("$bad", Triple(true, "", false), catalogs(bad))
         assertEquals("not https", Triple(false, "", false), catalogs("""{"url": "http://origin.test", "enabled": true, "nebula": false}"""))
@@ -79,6 +84,28 @@ class SecretsTest {
         assertEquals(Triple("https://origin.test", true, false), Secrets(stored).run { Triple(originUrl, originEnabled, nebulaEnabled) })
         Secrets(stored).setCatalogs("", "", false, true)
         assertEquals(false to "", stored.contains("originKey") to Secrets(stored).originUrl)
+    }
+
+    /** F42, F41b */
+    @Test fun `an Origin whose key can't be read is as if it had never been added`() {
+        TestKeyStore.install()
+        val was = """{"url": "https://origin.test", "enabled": true, "nebula": true}"""
+        val prefs = UserPrefs(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("secrets-test-settings", Context.MODE_PRIVATE))
+        val boot = Boot("0123456789abcdef", listOf("https://127.0.0.1:1/"), listOf("https://127.0.0.1:1/k"), "")
+        for (key in listOf(null, "not one")) {
+            stored.edit(commit = true) { clear(); putString("originKey", key); putString("catalogSettings", was) }
+            Playback.secrets = Secrets(stored)
+            fun now(): List<Any?> = Playback.secrets.run { listOf(originUrl, originEnabled, hasOriginKey(), origin(), savedOrigin()) }
+            val none = listOf("", false, false, null, null)
+            assertEquals("$key", none, now())
+            ConfigImporter.remove(prefs)
+            assertEquals(false to none, Playback.secrets.nebulaEnabled to now())
+            ConfigImporter.install(ImportedNebulaConfig(boot, "https://resolver.test", null), prefs)
+            assertEquals(true to none, Playback.secrets.nebulaEnabled to now())
+            assertEquals("nothing is rewritten for it", "https://origin.test", JSONObject(stored.getString("catalogSettings", null)!!).getString("url"))
+            Playback.secrets.setCatalogs("https://origin.test", "k", true, true)
+            assertEquals(listOf("https://origin.test", true, true), now().take(3))
+        }
     }
 
     /** F42 */
