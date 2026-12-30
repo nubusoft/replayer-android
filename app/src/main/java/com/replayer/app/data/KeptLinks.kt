@@ -29,15 +29,17 @@ class KeptLinks(private val prefs: SharedPreferences, private val secrets: () ->
         val link = if (kept.good()) runCatching { JSONObject(secrets().decrypt(kept.sealed)) }.getOrNull() else null
         if (link == null) return null.also { prefs.edit { remove(key) } }
         val headers = link.optJSONObject("headers")?.let { o -> o.keys().asSequence().associateWith(o::getString) }
-        return ResolvedLink(link.getString("url"), link.optString("filename").ifEmpty { null }, kept.service.ifEmpty { null }, keptAs = uri, kept = true, addon = headers?.let { AddonLink(it, link.optLong("size").takeIf { size -> size > 0 }) }) to kept.at
+        return ResolvedLink(link.getString("url"), link.optString("filename").ifEmpty { null }, kept.service.ifEmpty { null }, keptAs = uri, kept = true, addon = headers?.let { AddonLink(it, link.optLong("size").takeIf { size -> size > 0 }, hostOf(uri)) }) to kept.at
     }
+
+    private fun hostOf(uri: String) = Addons.of(uri, secrets().addons)?.host
 
     /** Where the link of an addon's file led the last time (standard F143, B809), to be asked with none of the addon's headers (F165). */
     @Synchronized fun led(uri: String): ResolvedLink? {
         val kept = prefs.getString(hashOf(uri), null)?.let(::entry)?.takeIf { it.good() } ?: return null
         val link = runCatching { JSONObject(secrets().decrypt(kept.sealed)) }.getOrNull() ?: return null
         val url = link.optString("led").ifEmpty { null }?.takeIf { now() - link.optLong("ledAt") in 0 until LASTS_MS && expiryOf(it).let { until -> until == null || now() < until } } ?: return null
-        return ResolvedLink(url, link.optString("filename").ifEmpty { null }, keptAs = uri, kept = true, addon = AddonLink(size = link.optLong("size").takeIf { it > 0 }))
+        return ResolvedLink(url, link.optString("filename").ifEmpty { null }, keptAs = uri, kept = true, addon = AddonLink(size = link.optLong("size").takeIf { it > 0 }, from = hostOf(uri)))
     }
 
     /** The link of the file at [uri], which is still [from], led [to] an address on another host; null: that one is dead. */

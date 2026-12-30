@@ -48,7 +48,8 @@ class AddonDataSourceTest {
     }
 
     private val link = AddonLink(mapOf("X-Test" to "s3cret", "user-agent" to "Test/1.0"))
-    private fun source() = AddonDataSource(link, "Replayer", 1, 1, ::Fake)
+    private fun source(link: AddonLink = this.link) = AddonDataSource(link, "Replayer", 1, 1, { it in home }, ::Fake)
+    private val home = setOf("nas.test", "addon.home.test")
     private fun read(url: String, from: Long = 0): ByteArray = source().run {
         try {
             val length = open(DataSpec.Builder().setUri(Uri.parse(url)).setPosition(from).build())
@@ -72,7 +73,7 @@ class AddonDataSourceTest {
         fun another(size: Long?, from: Long = 0, takesRanges: Boolean = true): Boolean {
             val link = AddonLink(size = size)
             ranges = takesRanges
-            AddonDataSource(link, "Replayer", 1, 1, ::Fake).run { open(DataSpec.Builder().setUri(Uri.parse("https://a.test/1")).setPosition(from).build()); close() }
+            source(link).run { open(DataSpec.Builder().setUri(Uri.parse("https://a.test/1")).setPosition(from).build()); close() }
             return link.isAnother
         }
         assertEquals(listOf(false, false, false), listOf(1000L, 1010L, 991L).map { another(it) })
@@ -82,11 +83,27 @@ class AddonDataSourceTest {
         assertEquals("without ranges", listOf(false, true), listOf(1000L, 5000L).map { another(it, 300, false) })
     }
 
+    /** F175 */
+    @Test fun `only an addon at home leads into the home network`() {
+        redirects["https://a.test/1"] = "https://nas.test/2"
+        fun opens(url: String, from: String?): Boolean {
+            val link = AddonLink(from = from)
+            sent.clear()
+            val opened = runCatching { source(link).run { open(DataSpec(Uri.parse(url))); close() } }.isSuccess
+            assertEquals(if (opened) null else ResolveError.INSECURE, link.failure?.error)
+            assertEquals("never asked", opened, sent.any { "nas.test" in it.first })
+            return opened
+        }
+        for (url in listOf("https://nas.test/2", "https://a.test/1")) {
+            assertEquals(url, listOf(false, false, true), listOf("addon.test", null, "addon.home.test").map { opens(url, it) })
+        }
+    }
+
     /** F143 */
     @Test fun `where it led is told, once, and only if the file is there`() {
         val led = ArrayList<String>()
         fun open(url: String, size: Long? = 1000) = AddonLink(size = size).apply { onLed = { led += it } }.let { link ->
-            repeat(2) { AddonDataSource(link, "Replayer", 1, 1, ::Fake).run { open(DataSpec(Uri.parse(url))); close() } }
+            repeat(2) { source(link).run { open(DataSpec(Uri.parse(url))); close() } }
         }
         open("https://a.test/1")
         assertEquals(0, led.size)

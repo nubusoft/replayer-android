@@ -61,16 +61,18 @@ fun httpRequest(
     keyed: Boolean = false,
     /** How long all of it may take, redirects included; 0: as long as something keeps coming. */
     wholeMs: Long = 0,
+    /** Whether a host may be connected to, asked before each connection. */
+    mayReach: (host: String) -> Boolean = { true },
     /** The connection that answers in the end, before its body is read. */
     onAnswer: (HttpURLConnection) -> Unit = {},
 ): Int {
-    if (wholeMs <= 0) return follow(url, out, maxBytes, headers, noProxy, allowHttp, form, keyed, {}, onAnswer)
+    if (wholeMs <= 0) return follow(url, out, maxBytes, headers, noProxy, allowHttp, form, keyed, mayReach, {}, onAnswer)
     val now = AtomicReference<HttpURLConnection?>()
     val late = AtomicBoolean()
     // Nothing else ends a read that gets a byte now and then.
     val end = timers.schedule({ late.set(true); now.get()?.disconnect() }, wholeMs, TimeUnit.MILLISECONDS)
     try {
-        val status = follow(url, out, maxBytes, headers, noProxy, allowHttp, form, keyed, { now.set(it); if (late.get()) throw SocketTimeoutException("too slow") }, onAnswer)
+        val status = follow(url, out, maxBytes, headers, noProxy, allowHttp, form, keyed, mayReach, { now.set(it); if (late.get()) throw SocketTimeoutException("too slow") }, onAnswer)
         // A body cut there can look like one that ended.
         if (late.get()) throw SocketTimeoutException("too slow")
         return status
@@ -85,7 +87,7 @@ private val timers = ScheduledThreadPoolExecutor(1) { Thread(it, "http-timer").a
 
 private fun follow(
     url: String, out: OutputStream, maxBytes: Long, headers: Map<String, String>, noProxy: Boolean, allowHttp: Boolean, form: Map<String, String>?, keyed: Boolean,
-    onConnection: (HttpURLConnection) -> Unit, onAnswer: (HttpURLConnection) -> Unit,
+    mayReach: (String) -> Boolean, onConnection: (HttpURLConnection) -> Unit, onAnswer: (HttpURLConnection) -> Unit,
 ): Int {
     for ((k, v) in headers) require('\r' !in k + v && '\n' !in k + v) { "invalid header $k" }
     var u = URL(url)
@@ -93,6 +95,7 @@ private fun follow(
     repeat(MAX_REDIRECTS + 1) {
         val okScheme = u.protocol == "https" || (allowHttp && u.protocol == "http")
         require(okScheme) { "scheme not allowed: ${u.protocol}" }
+        if (!mayReach(u.host)) throw IOException("not a place to go to")
         val c = (if (noProxy) u.openConnection(Proxy.NO_PROXY) else u.openConnection()) as HttpURLConnection
         c.connectTimeout = 10_000
         c.readTimeout = 60_000

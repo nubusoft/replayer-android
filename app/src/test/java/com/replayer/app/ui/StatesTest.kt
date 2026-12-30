@@ -330,7 +330,7 @@ class StatesTest {
         assertEquals("further down", true, focusedText() != first)
         press(text(R.string.nav_settings))
         val fake = com.replayer.app.addon.FakeAddon(pages = arrayOf("catalog/movie/popular.json" to """{"metas": []}"""))
-        val addons = com.replayer.app.addon.Addons({ Playback.secrets }, fake.client(), { on -> com.replayer.app.addon.AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on) }, { null })
+        val addons = com.replayer.app.addon.Addons({ Playback.secrets }, fake.client(), { on -> com.replayer.app.addon.AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on) }, { _, _ -> null })
         try {
             Playback.secrets.setAddons(listOf(com.replayer.app.addon.FakeAddon.addon()))
             val local = com.replayer.app.catalog.NebulaReader.open(smallCatalog(File(tmp.root, "more.sqlite"), 300))
@@ -504,7 +504,7 @@ class StatesTest {
         com.replayer.app.data.TestKeyStore.install()
         val addons = com.replayer.app.addon.Addons({ Playback.secrets }, fake.client(), { on ->
             com.replayer.app.addon.AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on, com.replayer.app.addon.IdSources(hasKey = { false }, tmdb = { null }))
-        }, { null }, lists = lists)
+        }, { _, _ -> null }, lists = lists)
         com.replayer.app.addon.Addons.shared = addons
         try {
             open(tv = tv, touch = touch) {

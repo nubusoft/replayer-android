@@ -12,8 +12,10 @@ import com.replayer.app.data.Secrets
 import com.replayer.app.nebula.ResolveError
 import com.replayer.app.nebula.ResolveException
 import com.replayer.app.net.httpRequest
+import com.replayer.app.net.isAtHome
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.URI
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.locks.ReentrantLock
@@ -37,7 +39,7 @@ enum class Asked { NOT, WAITING, FAILED, DONE }
  */
 class Addons(
     private val secrets: () -> Secrets, private val client: AddonClient, titles: (on: () -> List<Addon>) -> AddonTitles,
-    private val logo: (address: String) -> String? = ::fetchLogo, private val clock: () -> Long = System::currentTimeMillis,
+    private val logo: (address: String, addon: String) -> String? = ::fetchLogo, private val clock: () -> Long = System::currentTimeMillis,
     private val lists: KeptLists? = null,
 ) {
     val titles = titles { with(Part.TITLES) }
@@ -74,7 +76,7 @@ class Addons(
         val address = Addon.addressOf(typed) ?: throw AddonRefused(Refusal.ADDRESS)
         if (beside.any { it.address == address }) throw AddonRefused(Refusal.ALREADY)
         val manifest = client.manifest(address)
-        return Addon(UUID.randomUUID().toString(), address, true, emptySet(), manifest, clock(), manifest.logo?.let(logo))
+        return Addon(UUID.randomUUID().toString(), address, true, emptySet(), manifest, clock(), manifest.logo?.let { logo(it, URI(address).host) })
     }
 
     /** The whole list, in its new order. What is left of one that goes, or whose address changes, goes too. */
@@ -97,7 +99,7 @@ class Addons(
     /** Reads the manifest of [addon] again (B941). A failure keeps the one there is, and is thrown as [AddonRefused]. Blocking. */
     fun check(addon: Addon) {
         val manifest = client.manifest(addon.address)
-        val picture = if (manifest.logo == addon.manifest.logo && addon.logo != null) addon.logo else manifest.logo?.let(logo)
+        val picture = if (manifest.logo == addon.manifest.logo && addon.logo != null) addon.logo else manifest.logo?.let { logo(it, addon.host) }
         change(addon.id) { if (it.address == addon.address) it.copy(manifest = manifest, readAt = clock(), logo = picture) else it }
     }
 
@@ -308,10 +310,10 @@ private const val LOGO_MS = 10_000L
 private const val LOGO_SIDE = 96
 private const val LOGO_KEPT = 64 * 1024
 
-/** The picture at [address] as it is kept (F170): a small PNG in Base64. Null if it can't be had. Blocking. */
-private fun fetchLogo(address: String): String? = try {
+/** The picture at [address] as it is kept (F170): a small PNG in Base64. Null if it can't be had, or is in the home network and its [addon]'s host isn't (F175). Blocking. */
+private fun fetchLogo(address: String, addon: String): String? = try {
     val out = ByteArrayOutputStream()
-    if (httpRequest(address, out, LOGO_BYTES, wholeMs = LOGO_MS) == 200) smallLogo(out.toByteArray()) else null
+    if (httpRequest(address, out, LOGO_BYTES, wholeMs = LOGO_MS, mayReach = { !isAtHome(it) || isAtHome(addon) }) == 200) smallLogo(out.toByteArray()) else null
 } catch (e: InterruptedException) {
     throw e
 } catch (_: Exception) {

@@ -48,7 +48,7 @@ class AddonCatalogTest {
         FileFactsStore.init(context)
         Playback.device = com.replayer.app.player.DeviceAnswers(context)
         Playback.secrets = Secrets(context.getSharedPreferences("addon-catalog", Context.MODE_PRIVATE)).apply { setAddons(listOf(FakeAddon.addon())) }
-        addons = Addons({ Playback.secrets }, fake.client(), { on -> AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on, IdSources(hasKey = { false }, tmdb = { null })) }, { null })
+        addons = Addons({ Playback.secrets }, fake.client(), { on -> AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on, IdSources(hasKey = { false }, tmdb = { null })) }, { _, _ -> null })
         fake.pages["catalog/movie/popular.json"] = metas(film(901, "Its own word for Avatar"), film(10378, "Big Buck Bunny"))
         fake.pages["catalog/series/popular.json"] = """{"metas": [{"id": "tmdb:70523", "type": "series", "name": "Dark"}]}"""
         fake.pages["meta/movie/tmdb%3A10378.json"] = """{"meta": {"id": "tmdb:10378", "type": "movie", "name": "Big Buck Bunny", "description": "A rabbit.", "releaseInfo": "2008"}}"""
