@@ -319,6 +319,11 @@ class RemoteAnswerTest {
                 refused("""{"addons": [${own(first)}, {"address": "$address"}]}""", app.getString(R.string.provider_add_failed, app.getString(reason)))
             assertEquals(200 to "", send("""{"addons": [{"address": "stremio://other.test/0ther/manifest.json"}, {"id": "${first.id}", "enabled": false, "off": ["files"], "name": "Mine"}]}"""))
             assertEquals(listOf("Other", "Good test addon"), addons.all.map { it.manifest.name })
+            for ((i, hidden) in com.replayer.app.addon.HostileAnswerTest.HIDDEN.withIndex()) {
+                other.pages["$i/manifest.json"] = hidden
+                assertEquals(400 to app.getString(R.string.provider_add_failed, app.getString(R.string.addon_error_manifest)), send("""{"addons": [{"address": "${other.address}/$i/manifest.json"}]}"""))
+            }
+            assertEquals(2, addons.all.size)
             assertEquals(first.copy(enabled = false, off = setOf(Part.FILES)), addons.all[1])
             val doc = ask()
             assertFalse("k3y" in doc.toString() || "0ther" in doc.toString())

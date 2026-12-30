@@ -9,7 +9,7 @@ import com.replayer.app.catalog.SourceInfo
 import com.replayer.app.catalog.TmdbImages
 import com.replayer.app.network.factsIn
 import com.replayer.app.network.namedFacts
-import com.replayer.app.origin.THREE_D
+import com.replayer.app.origin.isThreeD
 import java.net.URI
 import java.security.MessageDigest
 import java.time.LocalDate
@@ -20,29 +20,26 @@ import org.json.JSONObject
 
 /** Reading what an addon answers (standard F162 to F172): nothing of it is trusted, and an entry that isn't valid is left out alone. */
 
-/** Deeper than any real answer; the parser calls itself for each level, and would run out of stack. */
-private const val DEEPEST = 64
-
-/** The object that [body] holds, or null. */
+/** The object that [body] holds, or null. The mark that some servers begin with is no part of it. */
 internal fun jsonOf(body: ByteArray): JSONObject? {
-    val text = body.decodeToString()
-    var depth = 0
-    var quoted = false
-    var i = 0
-    while (i < text.length) {
-        when (text[i]) {
-            '\\' -> if (quoted) i++
-            '"' -> quoted = !quoted
-            '{', '[' -> if (!quoted && ++depth > DEEPEST) return null
-            '}', ']' -> if (!quoted) depth--
-        }
-        i++
+    val text = body.decodeToString().removePrefix("\uFEFF")
+    if (!isStrictJson(text)) return null
+    return try {
+        JSONObject(text)
+    } catch (_: JSONException) {
+        null
+    } catch (_: StackOverflowError) {
+        null
+    } catch (_: OutOfMemoryError) {
+        null
     }
-    return try { JSONObject(text) } catch (_: JSONException) { null }
 }
 
 /** Only what is text and says something. */
 internal fun JSONObject.text(name: String) = (opt(name) as? String)?.takeIf { it.isNotBlank() }
+/** Cut before anything looks for something in it (F175). */
+private fun JSONObject.text(name: String, most: Int) = text(name)?.cut(most)
+private fun String.cut(most: Int) = take(most).let { if (length > most && it.last().isHighSurrogate()) it.dropLast(1) else it }
 internal fun JSONArray.objects(most: Int = Int.MAX_VALUE) = (0 until minOf(length(), most)).mapNotNull(::optJSONObject)
 
 /** As it is shown: in one line, without control characters nor those that turn the text around, [most] characters at most. */
@@ -105,6 +102,8 @@ private fun day(text: String?) = text?.take(10)?.takeIf { runCatching { LocalDat
 internal const val PAGE_TITLES = 500
 private const val EPISODES = 5000
 private const val OVERVIEW = 4000
+/** Of a text that something is looked for in. */
+internal const val ANALYSED = 1000
 private const val TITLE = 300
 private const val LINKED = 200
 private const val GENRE = 60
@@ -119,29 +118,29 @@ private fun textsOf(value: Any?): List<String> = when (value) {
     is String -> listOf(value)
     is JSONArray -> (0 until minOf(value.length(), LINKED)).mapNotNull { value.opt(it) as? String }
     else -> emptyList()
-}.filter { it.isNotBlank() }
+}.map { it.take(ANALYSED) }.filter { it.isNotBlank() }
 
 /** Null if [item] isn't a title of [type] that can be known here. */
 internal fun titleOf(item: JSONObject, type: MediaType): AddonTitle? {
     if (item.text("type") != type.db) return null
-    val name = item.text("name")?.shown(TITLE)?.ifEmpty { null } ?: return null
+    val name = item.text("name", ANALYSED)?.shown(TITLE)?.ifEmpty { null } ?: return null
     val id = idsOf(item) ?: return null
-    fun said(field: String) = when (val v = item.opt(field)) { is String -> v; is Number -> v.toString(); else -> "" }
+    fun said(field: String) = when (val v = item.opt(field)) { is String -> v.take(ANALYSED); is Number -> v.toString(); else -> "" }
     // What they say alone: where they lead to is neither read nor opened.
-    val links = item.optJSONArray("links")?.objects(LINKED).orEmpty().mapNotNull { l -> l.text("category")?.let { c -> l.text("name")?.let { c to it } } }
+    val links = item.optJSONArray("links")?.objects(LINKED).orEmpty().mapNotNull { l -> l.text("category", ANALYSED)?.let { c -> l.text("name", ANALYSED)?.let { c to it } } }
     fun names(field: String, category: String) = (textsOf(item.opt(field)) + links.filter { it.first.equals(category, ignoreCase = true) }.map { it.second })
         .map { it.shown(NAME) }.filter { it.isNotEmpty() }.distinct().take(NAMES)
     return AddonTitle(
         type, item.text("id")!!, id, name,
         Regex("(?<!\\d)\\d{4}(?!\\d)").find(said("releaseInfo"))?.value?.toInt()?.takeIf { it > 0 },
-        item.text("description")?.shown(OVERVIEW).orEmpty(), ratingOf(said("imdbRating")) ?: links.firstOrNull { it.first.equals("imdb", ignoreCase = true) }?.let { ratingOf(it.second.replace(',', '.')) },
+        item.text("description", OVERVIEW)?.shown(OVERVIEW).orEmpty(), ratingOf(said("imdbRating")) ?: links.firstOrNull { it.first.equals("imdb", ignoreCase = true) }?.let { ratingOf(it.second.replace(',', '.')) },
         picture(item.text("poster")), picture(item.text("background")), day(item.text("released")),
         Regex("\\d+").find(said("runtime"))?.value?.toIntOrNull()?.takeIf { it in 1..6000 },
         item.optJSONArray("videos")?.objects(EPISODES).orEmpty().mapNotNull { v ->
             AddonVideo(
                 v.text("id")?.takeIf { it.length <= Manifest.ID } ?: return@mapNotNull null,
                 v.whole("season", 0..9999) ?: return@mapNotNull null, v.whole("episode", 0..99999) ?: return@mapNotNull null,
-                v.text("title")?.shown(TITLE).orEmpty(), day(v.text("released")),
+                v.text("title", ANALYSED)?.shown(TITLE).orEmpty(), day(v.text("released")),
             )
         }.distinctBy { it.season to it.episode },
         (textsOf(item.opt("genres") ?: item.opt("genre")) + links.filter { it.first == "Genres" }.map { it.second }).map { it.shown(GENRE) }.distinct().take(GENRES),
@@ -179,12 +178,12 @@ private fun fileOf(entry: JSONObject, addon: String, season: Int?, episode: Int?
     val headers = if (hints?.has("proxyHeaders") == true) headersOf(hints.optJSONObject("proxyHeaders")) ?: return null else emptyMap()
     val filename = hints?.text("filename")
     val size = (hints?.opt("videoSize") as? Number)?.toDouble()?.takeIf { it >= 1 && it < 1e15 }?.toLong()
-    val texts = listOfNotNull(filename, entry.text("name"), (entry.text("description") ?: entry.text("title"))?.let(::withoutTitle))
+    val name = entry.text("name", ANALYSED)
+    val texts = listOfNotNull(filename?.cut(ANALYSED), name, (entry.text("description", ANALYSED) ?: entry.text("title", ANALYSED))?.let(::withoutTitle))
     // The file's name first, and each of the others for what is still unknown.
-    val facts = listOfNotNull(filename?.let(::namedFacts)) + texts.drop(if (filename == null) 0 else 1).map(::factsIn)
+    val facts = texts.mapIndexed { i, text -> if (i == 0 && filename != null) namedFacts(text) else factsIn(text) }
     val atmos = facts.any { it.atmos }
-    val threeD = texts.any(THREE_D::containsMatchIn)
-    val name = entry.text("name").orEmpty()
+    val threeD = texts.any(::isThreeD)
     val uri = "addon:$addon/" + hash(if (filename != null && size != null) "$filename\n$size" else url)
     return AddonFile(
         Source(
@@ -193,9 +192,9 @@ private fun fileOf(entry: JSONObject, addon: String, season: Int?, episode: Int?
             facts.any { it.hdr }, facts.any { it.remux }, texts.flatMap(SourceInfo::namedLanguages).distinct(),
             SourceInfo.withAtmos(facts.firstOrNull { it.audio.isNotEmpty() }?.audio.orEmpty(), atmos), atmos, size ?: 0,
             season = season, episode = episode, playable = !threeD, threeD = threeD, secure = url.startsWith("https://", ignoreCase = true),
-            service = serviceOf(hints, name), ready = hints?.opt("cached") != false && !FETCHES_FIRST.containsMatchIn(name),
+            service = serviceOf(hints, name.orEmpty()), ready = hints?.opt("cached") != false && !FETCHES_FIRST.containsMatchIn(name.orEmpty()),
         ),
-        filename?.shown(TITLE), url, headers,
+        filename?.cut(ANALYSED)?.shown(TITLE), url, headers,
     )
 }
 
@@ -215,7 +214,7 @@ private val FETCHES_FIRST = Regex("⏳|\\[(?:${CODES.keys.joinToString("|")}) do
 
 /** The service that serves a file, in any of the ways that addons say it (F168). `WEB-DL` is none. */
 private fun serviceOf(hints: JSONObject?, name: String): String? {
-    SERVICES[hints?.text("service")?.lowercase(Locale.ROOT)?.replace(Regex("[\\s_-]"), "")]?.let { return it }
+    SERVICES[hints?.text("service", ANALYSED)?.lowercase(Locale.ROOT)?.replace(Regex("[\\s_-]"), "")]?.let { return it }
     val id = WRITTEN.entries.firstOrNull { it.value.containsMatchIn(name) }?.key ?: CODE.find(name)?.let { CODES[it.groupValues[1] + it.groupValues[2]] }
     return SERVICES[id]
 }
