@@ -29,6 +29,7 @@ import com.replayer.app.data.AppRelease
 import com.replayer.app.data.AppUpdates
 import com.replayer.app.data.BadAnswer
 import com.replayer.app.data.UpdateDeclined
+import com.replayer.app.data.appLanguage
 import com.replayer.app.data.mayInstall
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -48,7 +49,7 @@ internal fun InstallProgress(progress: Float) {
     LinearProgressIndicator({ progress }, Modifier.fillMaxWidth(), color = Tokens.accentFill, trackColor = Tokens.surfaceHigh)
 }
 
-/** Before an install: how to come back from the page that Android opens where the app may not install yet. */
+/** Before an install: what happens where the app may not install yet and Android opens a page of its settings. */
 @Composable
 internal fun InstallHint() {
     if (!mayInstall(LocalContext.current)) Text(stringResource(R.string.install_permission_hint))
@@ -88,7 +89,7 @@ fun UpdateDialog(updates: AppUpdates, release: AppRelease) {
             Text(stringResource(R.string.update_title, release.version), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(if (AppUpdates.reopens) R.string.update_closes else R.string.update_closes_by_hand), style = MaterialTheme.typography.bodySmall, color = Tokens.textSecondary)
             Text(
-                release.notes, Modifier.weight(1f, fill = false).fadeCut(notes).verticalScroll(notes),
+                AppRelease.plainNotes(release.notes, appLanguage(LocalContext.current)), Modifier.weight(1f, fill = false).fadeCut(notes).verticalScroll(notes),
                 Tokens.textSecondary, style = MaterialTheme.typography.bodySmall,
             )
             error?.let { Text(stringResource(R.string.update_failed, stringResource(it)), color = Tokens.danger) }

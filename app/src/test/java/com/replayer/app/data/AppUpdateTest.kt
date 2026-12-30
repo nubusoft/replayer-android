@@ -42,9 +42,24 @@ class AppUpdateTest {
 
     @Test fun aReleaseIsReadAndStored() {
         val r = read()!!
-        assertEquals(AppRelease("1.2.0", "Novedades\n• Una", "${forgejo.repo}/releases/download/v1.2.0/$apk", 5, FakeReleases.sha256(ByteArray(5))), r)
+        assertEquals(AppRelease("1.2.0", "**Novedades**\r\n- Una\r\n\r\n**Instalación**\r\nDescarga", "${forgejo.repo}/releases/download/v1.2.0/$apk", 5, FakeReleases.sha256(ByteArray(5))), r)
         assertEquals(r, AppRelease.stored(JSONObject(r.toJson().toString()), forgejo.releases))
         assertNull("one found where the releases were before", AppRelease.stored(r.toJson().put("url", "https://github.com/Hammr7/replayer-android/releases/download/v1.2.0/$apk"), forgejo.releases))
+    }
+
+    /** B816 */
+    @Test fun theNotesAreShownInTheAppsLanguage() {
+        val es = "**Novedades**\n- Una\n\n**Instalación**\nDescarga"
+        val en = "**News**\n- One\n\n**Installation**\nDownload"
+        val (una, one) = "Novedades\n• Una" to "News\n• One"
+        val both = "<!-- es -->\n$es\n\n<!-- en -->\n$en\n"
+        for ((what, notes, said) in listOf(
+            Triple("both", both, una to one), Triple("the other order", "<!-- en -->\n$en\n<!-- es -->\n$es", una to one),
+            Triple("trailing spaces", both.replace("-->", "--> \t "), una to one), Triple("CRLF", both.replace("\n", "\r\n"), una to one),
+            Triple("only Spanish", "<!-- es -->\n$es", una to una), Triple("only English", "<!-- en -->\n$en", one to one),
+            Triple("none", es, una to una), Triple("none, in English", en, one to one), Triple("nothing", "", "" to ""),
+            Triple("not a line of its own", "A <!-- en --> b", "A <!-- en --> b" to "A <!-- en --> b"),
+        )) assertEquals(what, said, AppRelease.plainNotes(notes, "es") to AppRelease.plainNotes(notes, "en"))
     }
 
     @Test fun anythingUnexpectedIsNoUpdate() {

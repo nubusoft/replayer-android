@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import org.json.JSONObject
 
-/** A published version of Replayer: the release `vX.Y.Z` with the asset `replayer-X.Y.Z.apk`. */
+/** A published version of Replayer: the release `vX.Y.Z` with the asset `replayer-X.Y.Z.apk`. [notes]: as published, in every language ([plainNotes]). */
 data class AppRelease(val version: String, val notes: String, val url: String, val size: Long, val sha256: String) {
     fun toJson() = JSONObject().put("version", version).put("notes", notes).put("url", url).put("size", size).put("sha256", sha256)
 
@@ -24,9 +24,12 @@ data class AppRelease(val version: String, val notes: String, val url: String, v
         private const val MAX_NOTES = 4_000
         private val VERSION = Regex("""\d{1,4}\.\d{1,4}\.\d{1,4}""")
 
+        private const val MAX_PUBLISHED = 32_000
+        private val LANGUAGE = Regex("(?m)^<!-- (es|en) -->[ \\t]*$")
+        private val BY_HAND = Regex("""\*\*(Instalación|Installation)\*\*""")
         /** The release as an update; null when it is not one this app can install. Throws when its checksum can't be had. Blocking. */
         fun of(release: Releases.Release): AppRelease? =
-            release.apk("replayer-${release.version}.apk")?.let { AppRelease(release.version, plainNotes(release.notes), it.url, it.size, it.sha256) }
+            release.apk("replayer-${release.version}.apk")?.let { AppRelease(release.version, release.notes.take(MAX_PUBLISHED), it.url, it.size, it.sha256) }
 
         fun stored(json: JSONObject, releases: Releases) = AppRelease(
             json.optString("version"), json.optString("notes"), json.optString("url"), json.optLong("size"), json.optString("sha256"),
@@ -35,9 +38,17 @@ data class AppRelease(val version: String, val notes: String, val url: String, v
                 it.url == releases.file("v${it.version}", "replayer-${it.version}.apk")
         }
 
-        /** The notes are Markdown: only its bold and lists are used, and how to install by hand is no news here. */
-        internal fun plainNotes(body: String) = body.replace("\r", "").substringBefore("**Instalación**").replace("**", "")
-            .replace(Regex("(?m)^- "), "• ").trim().take(MAX_NOTES)
+        /**
+         * What [published] notes say in [language] (standard B816), else in their first one, else all of it. They are Markdown: only its bold and lists
+         * are used, and how to install by hand is no news here.
+         */
+        internal fun plainNotes(published: String, language: String): String {
+            val body = published.replace("\r", "")
+            val opened = LANGUAGE.findAll(body).toList()
+            val part = opened.indexOfFirst { it.groupValues[1] == language }.coerceAtLeast(0)
+            val said = if (opened.isEmpty()) body else body.substring(opened[part].range.last + 1, opened.getOrNull(part + 1)?.range?.first ?: body.length)
+            return said.split(BY_HAND, 2).first().replace("**", "").replace(Regex("(?m)^- "), "• ").trim().take(MAX_NOTES)
+        }
     }
 
     fun newerThan(installed: String): Boolean {
