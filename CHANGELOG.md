@@ -2,7 +2,7 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [1.0.0] - not published yet
+## [1.0.0] - 2026-12-30
 
 The first public release, for TVs, tablets and phones with Android 7.0 or later. What it does is in the [README](README.md#features).
 
