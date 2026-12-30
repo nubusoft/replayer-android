@@ -49,6 +49,17 @@ class AddonTest {
         assertEquals(listOf(100, "a b", null, setOf(MediaType.MOVIE)), listOf(long.name.length, long.description, long.logo, long.stream!!.types))
     }
 
+    /** F163 */
+    @Test fun `the lists of a manifest are counted among those that can be used, and apart those only for searching`() {
+        fun lists(vararg some: List<String>) = Manifest.read("""{"id": "a", "version": "1", "name": "A", "resources": ["catalog"], "types": ["movie"], "catalogs": [${some.toList().flatten().joinToString(",")}]}""".toByteArray()).lists.map { it.id }
+        fun some(count: Int, id: String, type: String = "movie", needs: String? = null) =
+            List(count) { """{"type": "$type", "id": "$id$it", "extra": [${needs?.let { n -> """{"name": "$n", "isRequired": true}""" }.orEmpty()}]}""" }
+        fun ids(count: Int, id: String) = List(count) { "$id$it" }
+        assertEquals(ids(5, "show") + ids(2, "find"), lists(some(30, "tv", type = "tv"), some(30, "genre", needs = "genre"), some(5, "show"), some(2, "find", needs = "search")))
+        assertEquals(ids(50, "show"), lists(some(70, "show")))
+        assertEquals("in the manifest's order", ids(50, "find") + ids(50, "show"), lists(some(60, "find", needs = "search"), some(70, "show")))
+    }
+
     /** F160: what is stored of one is all of it, and one that is wrong isn't one. */
     @Test fun `an addon is kept whole`() {
         val a = FakeAddon.addon().copy(off = setOf(Part.TITLES), logo = "aa")

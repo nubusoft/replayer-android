@@ -107,6 +107,7 @@ data class Manifest(
     companion object {
         const val NAME = 100
         const val DESCRIPTION = 500
+        /** Of those that are shown, and as many of those that are only searched (F163). */
         const val LISTS = 50
         /** Of an id or a prefix: longer than any that is known. */
         const val ID = 512
@@ -134,7 +135,7 @@ data class Manifest(
                 val own = one as? JSONObject
                 return Resource(typesOf(own?.optJSONArray("types") ?: types), own?.optJSONArray("idPrefixes")?.texts() ?: prefixes).takeIf { it.types.isNotEmpty() }
             }
-            val lists = o.optJSONArray("catalogs")?.objects(LISTS).orEmpty().mapNotNull { c ->
+            val lists = o.optJSONArray("catalogs")?.objects().orEmpty().mapNotNull { c ->
                 val extras = c.optJSONArray("extra")?.objects().orEmpty()
                 fun has(extra: String) = extras.any { it.text("name") == extra }
                 val needed = extras.filter { it.opt("isRequired") == true }.map { it.text("name") }.toSet()
@@ -142,7 +143,11 @@ data class Manifest(
                 val type = typeOf(c.text("type"))
                 if (type == null || id == null || id.length > ID || id == "." || id == ".." || (needed - "search").isNotEmpty()) null
                 else AddonList(type, id, has("skip"), has("search"), needed.isEmpty())
-            }.distinctBy { it.type to it.id }
+            }.distinctBy { it.type to it.id }.let { all ->
+                val (shown, searched) = all.partition { it.shows }
+                val taken = (shown.take(LISTS) + searched.take(LISTS)).toSet()
+                all.filter { it in taken }
+            }
             val found = Manifest(name, o.text("description")?.take(ANALYSED)?.shown(DESCRIPTION).orEmpty(), o.text("logo")?.takeIf { it.length <= 2048 && it.startsWith("https://") }, lists, resource("catalog"), resource("meta"), resource("stream"))
             if (!found.givesTitles && !found.givesFiles) throw AddonRefused(Refusal.NOTHING)
             return found
