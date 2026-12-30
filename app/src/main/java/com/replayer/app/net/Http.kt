@@ -21,20 +21,24 @@ import java.util.concurrent.atomic.AtomicReference
 class HttpResult(val status: Int, val body: ByteArray, val cacheControl: String? = null)
 
 /** A response was bigger than its cap. */
-class TooLargeException(what: String) : IOException("response too large: $what")
+class TooLargeException : IOException("response too large")
 
 private const val MAX_REDIRECTS = 5
 
 /**
- * Where a redirect from [from] to [location] leads. One of a [keyed] request goes to the same host or nowhere: none of the
+ * Where a redirect from [from] to [location] leads. One of a [keyed] request goes to the same host and port or nowhere: none of the
  * services answers without its key. None ever goes from https to http. Messages never repeat the address: it can carry a key.
  */
 internal fun redirected(from: URL, location: String, keyed: Boolean): URL {
     val to = try { URL(from, location) } catch (_: MalformedURLException) { throw IOException("redirected to an invalid address") }
     if (to.protocol != "https" && to.protocol != from.protocol) throw IOException("redirected to ${to.protocol}")
-    if (keyed && !to.host.equals(from.host, ignoreCase = true)) throw IOException("redirected to another host")
+    if (keyed && !isSameHost(from, to)) throw IOException("redirected to another host")
     return to
 }
+
+/** The same host and port, the usual one said or not (standard F6). */
+internal fun isSameHost(a: URL, b: URL) = a.host.equals(b.host, ignoreCase = true) && portOf(a) == portOf(b)
+private fun portOf(url: URL) = if (url.port < 0) url.defaultPort else url.port
 
 /** Who the app says it is, to every server (standard F173): a development build, the `.dev` application, so that it can be told apart. */
 internal fun userAgentOf(applicationId: String, version: String) = "replayer-android${if (applicationId.endsWith(".dev")) "-dev" else ""}/$version"
@@ -110,7 +114,7 @@ private fun follow(
             if (location == null) {
                 onAnswer(c)
                 val stream = (if (status >= 400) c.errorStream else c.inputStream) ?: return status
-                stream.use { copyCapped(it, out, maxBytes, "${u.host}${u.path}") }
+                stream.use { copyCapped(it, out, maxBytes) }
                 return status
             }
             u = redirected(u, location, keyed)
@@ -144,7 +148,7 @@ fun httpPost(url: String, form: Map<String, String>, maxBytes: Long, headers: Ma
 private fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
 
 /** Copies at most [maxBytes], checking for cancellation between chunks. */
-fun copyCapped(input: InputStream, out: OutputStream, maxBytes: Long, what: String) {
+fun copyCapped(input: InputStream, out: OutputStream, maxBytes: Long) {
     val chunk = ByteArray(64 * 1024)
     var total = 0L
     while (true) {
@@ -152,7 +156,7 @@ fun copyCapped(input: InputStream, out: OutputStream, maxBytes: Long, what: Stri
         val n = input.read(chunk)
         if (n < 0) return
         total += n
-        if (total > maxBytes) throw TooLargeException(what)
+        if (total > maxBytes) throw TooLargeException()
         out.write(chunk, 0, n)
     }
 }

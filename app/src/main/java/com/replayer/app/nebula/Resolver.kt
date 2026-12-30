@@ -137,9 +137,9 @@ class NebulaResolver(
         } catch (e: TooLargeException) {
             throw ResolveException(ResolveError.BAD_RESPONSE, "response too large", e)
         } catch (e: IllegalArgumentException) {
-            throw ResolveException(ResolveError.NOT_CONFIGURED, e.message, e)
+            throw ResolveException(ResolveError.NOT_CONFIGURED, e.javaClass.simpleName, e)
         } catch (e: IOException) {
-            throw ResolveException(ResolveError.NETWORK, e.message, e)
+            throw ResolveException(ResolveError.NETWORK, e.javaClass.simpleName, e)
         }
         val json = try {
             JSONObject(String(response.body, Charsets.UTF_8))

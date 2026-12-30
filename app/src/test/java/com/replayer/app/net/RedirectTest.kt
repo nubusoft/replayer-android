@@ -101,5 +101,15 @@ class RedirectTest {
         assertEquals("https://API.test/b", redirected(from, "https://API.test/b", keyed = true).toString())
         assertThrows(IOException::class.java) { redirected(from, "https://api.test.evil.test/", keyed = true) }
         assertThrows(IOException::class.java) { redirected(from, "//other.test/b", keyed = true) }
+        // F6: another port is another server.
+        assertThrows(IOException::class.java) { redirected(from, "https://api.test:8443/b", keyed = true) }
+        assertEquals("https://api.test:443/b", redirected(from, "https://api.test:443/b", keyed = true).toString())
+    }
+
+    /** F175 */
+    @Test fun nothingSaysWhereItFailed() {
+        val out = ByteArrayOutputStream()
+        val e = assertThrows(TooLargeException::class.java) { httpRequest("http://localhost:${server.listeningPort}/s3cret", out, 1, noProxy = true, allowHttp = true) }
+        assertFalse(e.message!!, "localhost" in e.message!! || "s3cret" in e.message!!)
     }
 }

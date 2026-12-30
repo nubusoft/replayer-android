@@ -47,7 +47,7 @@ class RemoteRequestTest {
         }
         assertEquals("sync configuration: \"m\" entries must be https", importFailure(boot))
         for (e in listOf(UnknownHostException("typed.test"), ConnectException("Failed to connect to typed.test/192.0.2.1:443"), SSLException("typed.test"),
-            TooLargeException("typed.test/a.zip"), ZipException("typed.test"), IllegalArgumentException("typed.test"))) {
+            TooLargeException(), ZipException("typed.test"), IllegalArgumentException("typed.test"))) {
             assertFalse("$e", "typed" in importFailure(e))
         }
         val typed = assertThrows(ImportRefused::class.java) { ConfigImporter.download("http://typed.test/a.zip") }
@@ -72,7 +72,7 @@ class RemoteRequestTest {
             ConnectException("typed.test") to ImportReason.UNREACHABLE,
             SSLException("typed.test") to ImportReason.UNREACHABLE,
             ZipException("typed.test") to ImportReason.NOT_CATALOG,
-            TooLargeException("typed.test") to ImportReason.NOT_CATALOG,
+            TooLargeException() to ImportReason.NOT_CATALOG,
             refused { ConfigImporter.parseZip(packaged(null)) } to ImportReason.NOT_CATALOG,
             refused { ConfigImporter.parseZip(packaged("typed.test")) } to ImportReason.NOT_CATALOG,
             refused { ConfigImporter.parseZip(packaged("{}")) } to ImportReason.NOT_CATALOG,
