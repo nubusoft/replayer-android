@@ -691,6 +691,7 @@ class StatesTest {
             savePosition(episodeKey(card, 1, 2), 1_800_000, 7_200_000)
         }
         open(library) { CatalogState.Ready(repo()) }
+        wait("Padre")
         press(text(R.string.nav_series))
         wait("Padre de familia 4")
         // Home, which stays under the tab, has one like it in Continue watching.
