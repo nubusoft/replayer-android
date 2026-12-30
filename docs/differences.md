@@ -46,6 +46,7 @@ Info panel rows left out, or told in part (B676):
 - **B652**: the boost on MPV, the same effect as on ExoPlayer, on a session of the app's own.
 - **B900 to B919**: the Network tab and its folders in the catalog were seen on a TV box with replayer-standard's test servers only, not with
   Nextcloud, Windows or a NAS. Not seen there: a server's menu, genres and sagas from TMDB, and the preview of a plain file.
+- **B332 to B336, B358**: a series by episode, who made a title, and TMDB's own titles in Search were seen in tests only, with invented titles.
 - **B940 to B961, F160 to F172**: addons of Stremio's protocol were tried with replayer-standard's fake ones and in tests only, not with a real addon nor on a TV
   or a phone. Above all: a film with request headers on MPV, how the row that looks for an episode's files feels with a remote, and an addon that takes long.
 - MPV letting its decoder go while the app is away, and making it again once if it is lost while playing (`docs/ui.md`, Audio).

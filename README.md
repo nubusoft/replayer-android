@@ -46,7 +46,7 @@ You need Android 7.0 or later, and something to watch:
      your debrid account; torrents and web pages aren't played.
 3. In **Settings → Content providers**, enter your debrid key or your Usenet servers.
 4. For a server of your own, open the **Network** tab and add it.
-5. Optional: a **TMDB** API key, for title logos, for the details of Origin's and the addons' titles, and to put folders of your own servers in the catalog.
+5. Optional: a **TMDB** API key, for title logos, for the details of Origin's and the addons' titles, to find titles that no addon lists, and to put folders of your own servers in the catalog.
 
 The catalog updates as the app opens, if a day has passed since the last time, and, optionally, once a day in the background (Wi-Fi only,
 battery not low).

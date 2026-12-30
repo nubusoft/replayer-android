@@ -311,8 +311,7 @@ fun TitleGrid(
             itemsIndexed(items, key = { _, it -> it?.let(::gridKey) ?: "more" }, span = { _, it -> GridItemSpan(if (it == null) maxLineSpan else 1) }) { i, item ->
                 if (item == null) {
                     Text(
-                        stringResource(R.string.search_more_tmdb), Modifier.padding(horizontal = Specs.Poster.edge()),
-                        style = MaterialTheme.typography.titleLarge.overArt(), fontWeight = FontWeight.Bold,
+                        stringResource(R.string.search_more_tmdb), style = MaterialTheme.typography.titleLarge.overArt(), fontWeight = FontWeight.Bold,
                     )
                     return@itemsIndexed
                 }
