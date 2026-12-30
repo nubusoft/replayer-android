@@ -297,7 +297,7 @@ class RemoteAnswerTest {
         val fake = FakeAddon(pages = arrayOf("manifest.json" to FakeAddon.MANIFEST.replaceFirst("{", """{"logo": "https://addon.test/logo.png", """)))
         val other = FakeAddon("https://other.test/0ther", "manifest.json" to FakeAddon.MANIFEST.replace("Good test addon", "Other"))
         val client = AddonClient("test") { url, headers -> (if (url.startsWith(fake.address)) fake else other).get(url, headers) }
-        val addons = Addons({ Playback.secrets }, client, { on -> AddonTitles(File(app.cacheDir, "remote-addons.sqlite"), client, on, IdSources(hasKey = { false }, tmdb = { null })) }, { logo, addon -> "aa".takeIf { logo == "https://addon.test/logo.png" && addon == "addon.test" } })
+        val addons = Addons({ Playback.secrets }, client, { on -> AddonTitles(File(app.cacheDir, "remote-addons.sqlite"), client, on, IdSources(hasKey = { false }, tmdb = { null })) }, { logo, atHome -> "aa".takeIf { logo == "https://addon.test/logo.png" && !atHome } })
         Addons.shared = addons
         try {
             server
