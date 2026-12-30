@@ -17,7 +17,8 @@ wait 20 ^(Settings|Ajustes)$
 # Closed first: Android closes a running app whose permission changes, and Replayer would open saying so.
 stop com.replayer.app
 shell cmd connectivity set-package-networking-enabled true com.replayer.app
-# As on a first time: Android's page for allowing it opens too.
+# As on a first time: nothing left open of an earlier run's questions, and Android's page for allowing it opens too.
+shell for p in com.google.android.packageinstaller com.android.packageinstaller com.android.tv.settings; do am force-stop $p; done
 shell appops set com.replayer.app REQUEST_INSTALL_PACKAGES default
 shell dumpsys package com.replayer.app | grep -m1 versionName= > /data/local/tmp/replayer-check && test -s /data/local/tmp/replayer-check
 
@@ -37,14 +38,16 @@ focus ^(Settings|Ajustes|Configuración)$
 key DPAD_CENTER
 sleep 2
 focus Replayer
-key DPAD_CENTER
+# After an earlier run Android's page may show the switch on, though it isn't allowed: the first press then only puts it off.
+shell for i in 1 2; do input keyevent DPAD_CENTER; sleep 4; appops get com.replayer.app REQUEST_INSTALL_PACKAGES | grep -q allow && exit 0; done; echo not allowed; exit 1
 
-# Its question comes by itself, with the focus on Cancel. Refused, Android goes back to its page and Replayer, under it, says so, with Update still there.
+# Its question comes by itself, with the focus on Cancel. Refused, Android usually goes back to its page, and Replayer, under it, says so, with Update still there.
 wait 60 (want to update this app|quieres actualizar esta)
 focus ^(Cancel|Cancelar)$
 key DPAD_CENTER
-wait 30 (install unknown apps|instalar aplicaciones desconocidas)
-key BACK
+gone 30 (want to update this app|quieres actualizar esta)
+# Back from Android's page, unless it closed by itself: in Replayer it would be "Not now".
+shell sleep 3; dumpsys activity activities | grep -m1 topResumedActivity | grep -q com.replayer.app/ || input keyevent BACK
 wait 30 (The installation wasn't accepted|No se ha aceptado la instalación)
 focus ^(Update|Actualizar)$
 

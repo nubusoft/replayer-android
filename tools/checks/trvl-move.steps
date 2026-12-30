@@ -4,7 +4,8 @@ shell pm list packages | grep -qx package:com.trvl.app
 stop com.trvl.app
 # Closed first: Android closes a running app whose permission changes, and Replayer would open saying so.
 stop com.replayer.app
-# As on a first time: Android's page for allowing it opens too.
+# As on a first time: nothing left open of an earlier run's questions, and Android's page for allowing it opens too.
+shell for p in com.google.android.packageinstaller com.android.packageinstaller com.android.tv.settings; do am force-stop $p; done
 shell appops set com.replayer.app REQUEST_INSTALL_PACKAGES default
 
 # Its page stands before Home, on the main button.
@@ -30,8 +31,11 @@ focus ^(Settings|Ajustes|Configuración)$
 key DPAD_CENTER
 sleep 2
 focus Replayer
-key DPAD_CENTER
+# After an earlier run Android's page may show the switch on, though it isn't allowed: the first press then only puts it off.
+shell for i in 1 2; do input keyevent DPAD_CENTER; sleep 4; appops get com.replayer.app REQUEST_INSTALL_PACKAGES | grep -q allow && exit 0; done; echo not allowed; exit 1
 wait 60 (want to update this app|quieres actualizar esta)
+# The focus is on Cancel, right of Update.
+key DPAD_LEFT
 focus ^(Update|Actualizar)$
 key DPAD_CENTER
 
@@ -54,6 +58,9 @@ stop com.replayer.app
 launch com.replayer.app
 wait 60 ^(Settings|Ajustes)$
 absent (Bring your data from trvl|Traer tus datos de trvl|Update trvl|Actualizar trvl)
+# Where trvl's catalog can't be reached, the focus starts on Retry and not on the bar.
+key DPAD_LEFT
+focus ^(Home|Inicio)$
 key DPAD_DOWN 7
 key DPAD_RIGHT
 key DPAD_RIGHT 8
