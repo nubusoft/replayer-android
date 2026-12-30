@@ -207,14 +207,19 @@ class KeptLinksTest {
         assertEquals(1_798_286_400_000L, expiryOf("https://b.test/f?X-Amz-Date=20261226T100000Z&X-Amz-Expires=7200&X-Amz-Signature=a"))
         assertEquals(1_798_286_400_000L, expiryOf("https://b.test/f?X-Goog-Date=20261226T100000Z&X-Goog-Expires=7200&X-Goog-Signature=a"))
         assertEquals(1_798_286_400_000L, expiryOf("https://b.test/f?Expires=1798286400&Signature=a&Key-Pair-Id=k"))
-        assertNull("who knows what of", expiryOf("https://b.test/f?expires=1798286400&token=a"))
+        for (name in listOf("expires", "EXPIRES", "eXpires")) assertEquals(name, 1_798_286_400_000L, expiryOf("https://b.test/f?token=a&$name=1798286400"))
+        assertEquals(9_999_999_999_000L, expiryOf("https://b.test/f?expires=9999999999"))
+        assertEquals("the first that says it", 1_798_286_400_000L, expiryOf("https://b.test/f?expires=no&Expires=1798286400"))
+        for (other in listOf("expires=999999999", "expires=10000000000", "expires=1798286400.5", "expires=-1798286400", "expires=", "expires", "expires_in=1798286400", "e=1798286400"))
+            assertNull(other, expiryOf("https://b.test/f?$other"))
         assertNull(expiryOf("https://b.test/f"))
         assertNull(expiryOf("not an address?Expires=1&Signature=2"))
         val links = Playback.links!!
-        links.put(film, ResolvedLink("https://b.test/f?Expires=${now / 1000 + 60}&Signature=a", null), links.round)
+        links.put(film, ResolvedLink("https://b.test/f?expires=${now / 1000 + 120}", null), links.round)
+        now += 59_000
         assertTrue(links.get(film) != null)
-        now += 60_000
-        assertNull(links.get(film))
+        now += 1_000
+        assertNull("a minute before", links.get(film))
     }
 
     /** F143, F172 */
