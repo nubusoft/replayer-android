@@ -26,11 +26,15 @@ import com.replayer.app.ui.ReplayerTheme
 import com.replayer.app.ui.appTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Where moving from trvl is. */
 sealed interface ImportStep {
+    /** Waiting for trvl, which can be left. */
+    data object Reading : ImportStep
+    /** Opening, or what trvl gave being taken: short, and not to be left. */
     data object Working : ImportStep
     /** The last trvl is on its way. [progress] of the download; 1 while Android installs it. */
     data class Updating(val progress: Float) : ImportStep
@@ -45,7 +49,7 @@ sealed interface ImportStep {
 class ImportActivity : ComponentActivity() {
     private val handover by lazy { Handover(this) }
     private var step by mutableStateOf<ImportStep>(ImportStep.Working)
-    private var updating: Job? = null
+    private var going: Job? = null
     /** Opened by the first setup, where the person said yes, and to which closing goes back. */
     private var fromSetup = false
 
@@ -72,7 +76,7 @@ class ImportActivity : ComponentActivity() {
     private fun bring() {
         if (handover.provides() || !handover.genuine()) return read()
         step = ImportStep.Updating(0f)
-        updating = going {
+        go {
             withContext(Dispatchers.IO) { handover.mustBeEmpty() }
             lastTrvl(this).install { p -> runOnUiThread { if (step is ImportStep.Updating) step = ImportStep.Updating(p) } }
             take()
@@ -80,7 +84,9 @@ class ImportActivity : ComponentActivity() {
     }
 
     private fun cancel() {
-        updating?.cancel()
+        // The button may still be pressed while it goes away.
+        if (step == ImportStep.Working) return
+        going?.cancel()
         close()
     }
 
@@ -92,21 +98,28 @@ class ImportActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) { handover.tell() }
     }
 
-    private fun read() { going { take() } }
+    private fun read() = go { take() }
 
     private suspend fun take() {
+        step = ImportStep.Reading
+        val handed = handover.answer(limit)
         step = ImportStep.Working
-        withContext(Dispatchers.IO) { handover.stage(handover.read()) }
-        restart(this)
+        // From here on it is taken: closing the page doesn't stop it half way.
+        withContext(NonCancellable) {
+            withContext(Dispatchers.IO) { handover.stage(handed) }
+            restart(this@ImportActivity)
+        }
     }
 
-    private fun going(work: suspend () -> Unit) = lifecycleScope.launch {
-        try {
-            work()
-        } catch (e: HandoverRefused) {
-            failed(e)
-        } catch (_: HoldsData) {
-            close()
+    private fun go(work: suspend () -> Unit) {
+        going = lifecycleScope.launch {
+            try {
+                work()
+            } catch (e: HandoverRefused) {
+                failed(e)
+            } catch (_: HoldsData) {
+                close()
+            }
         }
     }
 
@@ -149,6 +162,9 @@ class ImportActivity : ComponentActivity() {
 
         /** Where the last trvl comes from. */
         var lastTrvl: (android.content.Context) -> LastTrvl = ::LastTrvl
+
+        /** How long trvl has to give everything, in milliseconds (standard F147). */
+        var limit = 30_000L
 
         /** All the app has in memory is of the data before: a new process, back on this page, reads what was taken. */
         var restart: (Activity) -> Unit = {

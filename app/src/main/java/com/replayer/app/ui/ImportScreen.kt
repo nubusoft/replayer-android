@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,6 +44,10 @@ fun ImportScreen(step: ImportStep, onCancel: () -> Unit, onRetry: () -> Unit, on
                 val first = remember(page) { FocusRequester() }
                 when (step) {
                     ImportStep.Working -> Unit
+                    ImportStep.Reading -> {
+                        CircularProgressIndicator()
+                        Buttons { TvOutlinedButton(onCancel, Modifier.focusRequester(first)) { Text(stringResource(R.string.cancel)) } }
+                    }
                     is ImportStep.Updating -> {
                         InstallProgress(step.progress)
                         Buttons { TvOutlinedButton(onCancel, Modifier.focusRequester(first)) { Text(stringResource(R.string.cancel)) } }
@@ -78,6 +83,7 @@ private val Why.text: Int get() = when (this) {
     Why.NEWER -> R.string.import_why_newer
     Why.UNREADABLE -> R.string.import_why_unreadable
     Why.SPACE -> R.string.import_why_space
+    Why.SILENT -> R.string.import_why_silent
     Why.DOWNLOAD -> R.string.import_why_download
     Why.DAMAGED -> R.string.import_why_damaged
     Why.NOT_LAST -> R.string.import_why_not_trvl

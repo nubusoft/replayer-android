@@ -35,6 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CountDownLatch
 
 private class StubTrvl(context: Context, private val body: suspend ((Float) -> Unit) -> Unit) : LastTrvl(context) {
     override suspend fun install(progress: (Float) -> Unit) = body(progress)
@@ -51,6 +52,7 @@ class ImportActivityTest {
     private val trvl = FakeTrvl(context).released()
     private val restart = ImportActivity.restart
     private val lastTrvl = ImportActivity.lastTrvl
+    private val limit = ImportActivity.limit
     private var restarted = 0
     private lateinit var activity: ActivityScenario<ImportActivity>
 
@@ -65,6 +67,7 @@ class ImportActivityTest {
         activity.close()
         ImportActivity.restart = restart
         ImportActivity.lastTrvl = lastTrvl
+        ImportActivity.limit = limit
     }
 
     private fun open() {
@@ -90,6 +93,44 @@ class ImportActivityTest {
         until { restarted == 1 }
         assertEquals(true, staged)
         assertEquals("not in place yet", emptyList<String>(), trvl.calls)
+    }
+
+    /** trvl answers after all, and everything it gives is read; then a while for anybody who would still take it. */
+    private fun late(silent: CountDownLatch) {
+        silent.countDown()
+        until { Thread.getAllStackTraces().keys.none { it.name == "handover" } }
+        rule.waitForIdle()
+        assertEquals("nothing taken", 0 to false, restarted to staged)
+    }
+
+    /** F147 */
+    @Test fun `a trvl that never answers is given up, and what it says later is not taken`() {
+        val silent = CountDownLatch(1)
+        trvl.silent = silent
+        trvl.install()
+        ImportActivity.limit = 300
+        open()
+        wait(text(R.string.import_failed, text(R.string.import_why_silent)))
+        focused(R.string.retry)
+        late(silent)
+        trvl.silent = null
+        ImportActivity.limit = limit
+        press(R.string.retry)
+        until { restarted == 1 }
+        assertEquals(true, staged)
+    }
+
+    /** F147 */
+    @Test fun `waiting for trvl can be cancelled, and what it says later is not taken`() {
+        val silent = CountDownLatch(1)
+        trvl.silent = silent
+        trvl.install()
+        open()
+        until { trvl.asked == 1 }
+        focused(R.string.cancel)
+        press(R.string.cancel)
+        leads()
+        late(silent)
     }
 
     private fun closed(): Boolean { var closing = true; runCatching { activity.onActivity { closing = it.isFinishing } }; return closing }

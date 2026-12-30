@@ -32,6 +32,8 @@ internal class FakeTrvl(private val context: Context) {
     val calls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
     /** As a trvl that doesn't know the call, or fails at it. */
     var deaf = false
+    /** While it is there, no file is given: whoever asks for one waits. */
+    @Volatile var silent: java.util.concurrent.CountDownLatch? = null
 
     init {
         shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).signatures = arrayOf(Signature(OURS))
@@ -57,7 +59,8 @@ internal class FakeTrvl(private val context: Context) {
         override fun query(uri: Uri, columns: Array<out String>?, selection: String?, args: Array<out String>?, order: String?) =
             MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME)).apply { trvl().files.keys.filter { it.startsWith("themes/") }.forEach { addRow(arrayOf(it.removePrefix("themes/"))) } }
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-            val text = trvl().files[uri.path!!.removePrefix("/")] ?: throw FileNotFoundException()
+            trvl().silent?.await()
+            val text = current.files[uri.path!!.removePrefix("/")] ?: throw FileNotFoundException()
             val file = File.createTempFile("trvl", null, context!!.cacheDir).apply { writeText(text) }
             return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
         }

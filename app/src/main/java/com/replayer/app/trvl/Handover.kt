@@ -32,12 +32,16 @@ import com.replayer.app.themes.ThemeFile
 import com.replayer.app.usenet.UsenetAccount
 import com.replayer.app.usenet.parseAccounts
 import com.replayer.app.usenet.toJson
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.completeWith
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.Locale
+import kotlin.concurrent.thread
 
 /** What can be left out of what trvl hands over, for the person to enter again. */
 enum class Part { ALLDEBRID, TORBOX, TMDB, NEBULA, USENET, NETWORK, THEMES }
@@ -48,7 +52,7 @@ class Handed internal constructor(val missing: Set<Part>, internal val staged: J
 }
 
 /** Why nothing can be taken (standard F147). */
-enum class Why { ABSENT, NEWER, UNREADABLE, SPACE, DOWNLOAD, /** What was downloaded isn't what the release says. */ DAMAGED, /** What was downloaded isn't trvl's, or isn't newer. */ NOT_LAST, DECLINED }
+enum class Why { ABSENT, NEWER, UNREADABLE, SPACE, /** It gave nothing in time. */ SILENT, DOWNLOAD, /** What was downloaded isn't what the release says. */ DAMAGED, /** What was downloaded isn't trvl's, or isn't newer. */ NOT_LAST, DECLINED }
 
 /** Nothing can be taken. [what] it was, for the log: never a value, nor an error's own text, which may quote one. */
 class HandoverRefused(val why: Why, val what: String) : Exception("$why: $what")
@@ -83,7 +87,7 @@ class Handover(private val context: Context) {
         try {
             context.contentResolver.call("content://$authority".toUri(), "taken", null, null)
         } catch (_: Exception) {
-            Log.w("replayer.handover", "trvl couldn't be told")
+            Log.w(TAG, "trvl couldn't be told")
         }
     }
 
@@ -99,6 +103,16 @@ class Handover(private val context: Context) {
 
     /** Whoever asks, nothing of the person's is ever replaced. Throws [HoldsData]. */
     fun mustBeEmpty() { if (holds()) throw HoldsData() }
+
+    /**
+     * [read], within [limit] milliseconds. A call to another app can't be interrupted, so it has a thread of its own: past the limit, or once the
+     * caller is cancelled, nobody waits for it and what it brings goes nowhere.
+     */
+    suspend fun answer(limit: Long): Handed {
+        val answer = CompletableDeferred<Handed>()
+        thread(name = "handover", isDaemon = true) { answer.completeWith(runCatching { read() }) }
+        return withTimeoutOrNull(limit) { answer.await() } ?: throw HandoverRefused(Why.SILENT, "no answer in time")
+    }
 
     /** Everything trvl has, checked. Nothing of Replayer's changes. Blocking. Throws [HandoverRefused] and [HoldsData]. */
     fun read(): Handed {
@@ -236,7 +250,7 @@ class Handover(private val context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(all.getString("language"))
             staged.delete()
         } catch (e: Exception) {
-            Log.w("replayer.handover", "not finished: ${e.javaClass.simpleName}")
+            Log.w(TAG, "not finished: ${e.javaClass.simpleName}")
         }
     }
 
@@ -255,6 +269,7 @@ class Handover(private val context: Context) {
     private fun JSONArray.texts() = List(length()) { getString(it) }
 
     private companion object {
+        const val TAG = "replayer.handover"
         const val FORMAT = 1
         const val SMALL = 256 * 1024
         const val MEDIUM = 2 * 1024 * 1024
