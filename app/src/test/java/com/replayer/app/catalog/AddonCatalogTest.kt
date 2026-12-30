@@ -157,6 +157,47 @@ class AddonCatalogTest {
         } finally { Playback.language = was }
     }
 
+    /** B358 */
+    @Test fun `with a key and an addon, a search has TMDB's titles after everybody's`() = repo().use { r ->
+        MediaType.entries.forEach { r.refreshRow(RowKind.POPULAR, it) }
+        assertEquals("no key", false, r.seeksTmdb)
+        Playback.secrets.setTmdbKey("k")
+        fun found(id: Int, name: String, genre: Int, date: String) = """{"id": $id, "title": "$name", "name": "$name", "genre_ids": [$genre], "release_date": "$date", "first_air_date": "$date"}"""
+        val asked = asking(r) { path ->
+            if (path.startsWith("search/movie")) JSONObject("""{"results": [${found(10378, "Big Buck Bunny", 16, "2008-01-01")}, ${found(5, "Bunny Five", 35, "1999-01-01")}, ${found(6, "Bunny Six", 16, "2010-01-01")}]}""")
+            else if (path.startsWith("search/tv")) JSONObject("""{"results": [${found(5, "Bunny Series", 16, "2012-01-01")}]}""")
+            else null
+        }
+        val here = r.search("bunny")
+        assertEquals("not asked yet", emptyList<TitleCard>(), r.more("bunny", SearchFilter(), here))
+        assertTrue(r.seekTmdb("bunny"))
+        assertEquals("one page of each", 2, asked.count { it.startsWith("search/") && "query=bunny" in it && "language=" in it && "page=" !in it })
+        val more = r.more("bunny", SearchFilter(), here)
+        assertEquals("not the film that the addon gave", listOf("Bunny Series", "Bunny Five", "Bunny Six"), more.map { it.title })
+        assertEquals("of another search", 0, r.more("bunn", SearchFilter(), here).size)
+        fun left(filter: SearchFilter) = r.more("bunny", filter, here).map { it.title }
+        assertEquals(listOf("Bunny Series", "Bunny Six"), left(SearchFilter(minYear = 2005)))
+        assertEquals(listOf("Bunny Five"), left(SearchFilter(maxYear = 2005)))
+        assertEquals(listOf("Bunny Five"), left(SearchFilter(genre = "Comedy")))
+        assertEquals("nothing is known of its files", emptyList<String>(), left(SearchFilter(uhdOnly = true)) + left(SearchFilter(hdrOnly = true)))
+        // As any other from here on, but in no row and no grid.
+        val five = more[1]
+        assertEquals("Bunny Five", r.detail(five.titleId)!!.card.title)
+        assertTrue(r.browse(BrowseFilter(MediaType.MOVIE), 0, 100).none { it.tmdbId == 5L } && r.row(RowKind.POPULAR, MediaType.MOVIE).none { it.tmdbId == 5L })
+        fake.pages["stream/movie/tmdb%3A5.json"] = streams("Bunny.Five.1080p.mkv")
+        kotlinx.coroutines.runBlocking { addons.ask(com.replayer.app.addon.FilesOf(MediaType.MOVIE, 5)) }
+        assertEquals(1, r.movieSources(five.titleId).size)
+    }
+
+    /** B358: kept in My List, it opens after a restart too. */
+    @Test fun `a title of TMDB's that was saved is found again, and not without an addon`() = repo().use { r ->
+        val saved = TitleCard(1, 5, MediaType.MOVIE, "Bunny Five", 1999, null, null, null, Quality.UNKNOWN, false)
+        val again = r.find(saved)!!
+        assertEquals("Bunny Five", r.detail(again.titleId)!!.card.title)
+        Playback.secrets.setAddons(emptyList())
+        assertEquals(null, r.find(saved))
+    }
+
     /** B336 */
     @Test fun `who made a title comes with TMDB's details, or from the addon without a key`() = repo().use { r ->
         fun people(vararg names: String) = names.joinToString { """{"name": "$it", "job": "Director"}""" }

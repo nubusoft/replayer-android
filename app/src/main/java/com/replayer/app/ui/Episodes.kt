@@ -51,15 +51,16 @@ import com.replayer.app.data.episodeKey
 import com.replayer.app.catalog.TitleCard
 import com.replayer.app.data.releaseOf
 import com.replayer.app.player.Ahead
+import com.replayer.app.player.PlayRequest
 
 /** What was opened in the first step of a series (standard B332): an episode or, with [file], what belongs to none (B334). */
 data class Opened(val season: Int?, val episode: Int?, val file: String? = null)
 
-/** A line of that step. [key]: where its place and its watched mark are kept. */
 /** What [req] plays, in the list of its series. Null: a film. */
 internal fun openedOf(req: PlayRequest): Opened? =
     if (req.card.type == MediaType.MOVIE) null else Opened(req.season, req.episode, releaseOf(req.uri).takeIf { req.episode == null })
 
+/** A line of that step. [key]: where its place and its watched mark are kept. */
 internal class SeriesLine(val at: Opened, val name: String, val note: String?, val key: String, val sources: List<Source>)
 
 internal fun episodeLines(card: TitleCard, episodes: List<Episode>, info: Map<Int, EpisodeInfo>) = episodes.map { e ->

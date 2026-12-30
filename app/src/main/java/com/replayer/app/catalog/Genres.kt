@@ -18,3 +18,9 @@ private val byName = GENRES.flatMap { listOf(folded(it.first) to it, folded(it.s
 
 /** The genre that [name] is, ignoring case and accents, in English and in Spanish. Null: none of TMDB's. */
 internal fun genreNamed(name: String): Pair<String, String>? = byName[folded(name)]
+
+/** TMDB's ids of [GENRES], in their order: what its search says of a title. */
+private val IDS = GENRES.map { it.first }.zip(listOf(28, 12, 16, 35, 80, 99, 18, 10751, 14, 36, 27, 10402, 9648, 10749, 878, 10770, 53, 10752, 37, 10759, 10762, 10763, 10764, 10765, 10766, 10767, 10768)).toMap()
+
+/** TMDB's id of the genre that [name] is. */
+internal fun genreId(name: String): Int? = genreNamed(name)?.let { IDS[it.first] }

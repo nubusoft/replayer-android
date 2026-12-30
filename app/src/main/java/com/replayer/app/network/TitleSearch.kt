@@ -11,6 +11,8 @@ import kotlin.math.abs
 data class FoundTitle(
     val type: MediaType, val id: Long, val title: String, val original: String, val date: String?, val poster: String?, val backdrop: String?,
     val rating: Double?, val popularity: Double, val overview: String,
+    /** TMDB's ids, which only its search says. */
+    val genres: List<Int> = emptyList(),
 ) {
     val year get() = date?.take(4)?.toIntOrNull()
 }
@@ -41,6 +43,10 @@ class TitleSearch(private val language: String, private val ask: (path: String) 
     private fun FoundTitle.isOne(n: Named) = folded(n.title).let { it.isNotEmpty() && (folded(title) == it || folded(original) == it) } &&
         (n.type == MediaType.SERIES || n.year == null || year?.let { abs(it - n.year) <= 1 } == true)
 
+    /** The first page of what TMDB has for [words] (standard B358). Blocking. */
+    fun page(type: MediaType, words: String): List<FoundTitle> =
+        results(type, ask("search/${if (type == MediaType.SERIES) "tv" else "movie"}?query=" + URLEncoder.encode(words, "UTF-8") + "&language=$language"))
+
     private fun results(type: MediaType, answer: JSONObject?): List<FoundTitle> {
         val all = answer?.optJSONArray("results") ?: return emptyList()
         return (0 until all.length()).mapNotNull { i -> all.optJSONObject(i)?.let { read(type, it) } }
@@ -52,6 +58,7 @@ class TitleSearch(private val language: String, private val ask: (path: String) 
         return FoundTitle(
             type, o.optLong("id").takeIf { it in 1..Int.MAX_VALUE } ?: return null, text("title", "name") ?: return null, text("original_title", "original_name").orEmpty(),
             text("release_date", "first_air_date")?.takeIf { DATE.matches(it) }, text("poster_path"), text("backdrop_path"), number("vote_average"), number("popularity") ?: 0.0, text("overview").orEmpty(),
+            o.optJSONArray("genre_ids")?.let { ids -> (0 until ids.length()).map(ids::optInt) }.orEmpty(),
         )
     }
 

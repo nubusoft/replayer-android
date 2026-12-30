@@ -500,7 +500,7 @@ class StatesTest {
     }
 
     /** The app's catalog with one addon beside it, that answers with [fake]'s pages. */
-    private fun withAddon(fake: com.replayer.app.addon.FakeAddon, nebula: Boolean, lists: com.replayer.app.addon.KeptLists? = null, tv: Boolean = true, touch: Boolean = !tv, test: (com.replayer.app.addon.Addons) -> Unit) {
+    private fun withAddon(fake: com.replayer.app.addon.FakeAddon, nebula: Boolean, lists: com.replayer.app.addon.KeptLists? = null, tv: Boolean = true, touch: Boolean = !tv, with: (CatalogRepository) -> Unit = {}, test: (com.replayer.app.addon.Addons) -> Unit) {
         com.replayer.app.data.TestKeyStore.install()
         val addons = com.replayer.app.addon.Addons({ Playback.secrets }, fake.client(), { on ->
             com.replayer.app.addon.AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on, com.replayer.app.addon.IdSources(hasKey = { false }, tmdb = { null }))
@@ -510,7 +510,7 @@ class StatesTest {
             open(tv = tv, touch = touch) {
                 Playback.secrets.setAddons(listOf(com.replayer.app.addon.FakeAddon.addon()))
                 val local = if (nebula) com.replayer.app.catalog.NebulaReader.open(smallCatalog(File(tmp.root, "nebula.sqlite"), 3)) else null
-                CatalogState.Ready(CatalogRepository(local, null, File(tmp.root, "catalog.sqlite"), null, addons))
+                CatalogState.Ready(CatalogRepository(local, null, File(tmp.root, "catalog.sqlite"), null, addons).also(with))
             }
             test(addons)
         } finally {
@@ -609,6 +609,40 @@ class StatesTest {
     private fun click(label: String) {
         rule.onAllNodes((hasText(label) or hasContentDescription(label)) and hasClickAction())[0].performClick()
         rule.waitForIdle()
+    }
+
+    /** B358 */
+    @Test fun `a search shows TMDB's own under a heading, and one opens and asks the addon`() {
+        val fake = dark().apply { pages["stream/movie/tmdb%3A5.json"] = file("Dark.City.1998.1080p.mkv") }
+        withAddon(fake, nebula = false, with = { r ->
+            r.askTmdb = { path, _ -> if (path.startsWith("search/movie")) org.json.JSONObject("""{"results": [{"id": 5, "title": "Dark City", "release_date": "1998-02-27"}]}""") else null }
+        }) {
+            press(text(R.string.nav_series))
+            wait("Dark")
+            press(text(R.string.nav_search))
+            // Known already, or TMDB would be asked for their logos.
+            val logos = com.replayer.app.data.TmdbLogos::class.java.getDeclaredField("memory").apply { isAccessible = true }.let {
+                @Suppress("UNCHECKED_CAST") (it.get(com.replayer.app.data.TmdbLogos) as MutableMap<String, Map<com.replayer.app.data.LogoKind, String>>)
+            }
+            for (id in listOf("movie:5", "series:70523")) logos[id] = emptyMap()
+            Playback.secrets.setTmdbKey("k")
+            try {
+                rule.onNode(hasSetTextAction()).performTextReplacement("Dark")
+                wait("Dark City")
+                val heading = rule.onAllNodes(hasText(text(R.string.search_more_tmdb))).fetchSemanticsNodes().single().boundsInRoot
+                val (own, more) = listOf("Dark", "Dark City").map { name -> rule.onAllNodes(hasText(name) and hasClickAction()).fetchSemanticsNodes().last().boundsInRoot }
+                assertTrue("$own, $heading, $more", own.bottom <= heading.top && heading.bottom <= more.top)
+                assertEquals("nothing is asked from the results", emptyList<String>(), fake.asked.filter { it.startsWith("stream") })
+                rule.onAllNodes(hasText("Dark City") and hasClickAction())[0].performSemanticsAction(SemanticsActions.RequestFocus)
+                settle()
+                key(KeyEvent.KEYCODE_DPAD_UP)
+                settle()
+                assertTrue("over the heading, to the others", focused("Dark"))
+                press("Dark City")
+                rule.waitUntil(5_000) { focused("Reproducir") }
+                assertTrue("${fake.asked}", "stream/movie/tmdb%3A5.json" in fake.asked)
+            } finally { Playback.secrets.setTmdbKey(null); logos.clear() }
+        }
     }
 
     /** B336 */
@@ -928,6 +962,28 @@ class StatesTest {
     }
 
     /** B109 */
+    @Test fun `a section left open in Settings takes no Back of another screen`() {
+        open(tv = false) { CatalogState.Ready(repo()) }
+        wait("Padre")
+        fun back() { activity.onActivity { it.onBackPressedDispatcher.onBackPressed() }; settle() }
+        fun section() = rule.onAllNodes(hasText(text(R.string.volume_boost), substring = true)).fetchSemanticsNodes().isNotEmpty()
+        tap(text(R.string.nav_settings))
+        tap(text(R.string.playback))
+        rule.waitUntil(5_000) { section() }
+        tap(text(R.string.nav_series))
+        wait("Padre de familia 4")
+        rule.onAllNodes(hasText("Padre de familia 4") and hasClickAction()).run { get(fetchSemanticsNodes().lastIndex) }.performSemanticsAction(SemanticsActions.OnClick)
+        wait("Reproducir")
+        back()
+        assertFalse("the title is closed", shows("Reproducir"))
+        tap(text(R.string.nav_settings))
+        assertTrue("the section is still open", section())
+        back()
+        assertFalse("and closes with Back there", section())
+        assertTrue(shows(text(R.string.content_providers)))
+    }
+
+    /** B109 */
     @Test fun `Back on Home's icon asks before it leaves`() {
         open { CatalogState.Ready(repo()) }
         wait("Padre")
@@ -961,28 +1017,6 @@ class StatesTest {
     @Test fun `leaving puts the focus on Home's first card first`() {
         open { CatalogState.Ready(repo(60)) }
         rule.waitUntil(5_000) { focusedText().isNotEmpty() }
-    /** B109 */
-    @Test fun `a section left open in Settings takes no Back of another screen`() {
-        open(tv = false) { CatalogState.Ready(repo()) }
-        wait("Padre")
-        fun back() { activity.onActivity { it.onBackPressedDispatcher.onBackPressed() }; settle() }
-        fun section() = rule.onAllNodes(hasText(text(R.string.volume_boost), substring = true)).fetchSemanticsNodes().isNotEmpty()
-        tap(text(R.string.nav_settings))
-        tap(text(R.string.playback))
-        rule.waitUntil(5_000) { section() }
-        tap(text(R.string.nav_series))
-        wait("Padre de familia 4")
-        rule.onAllNodes(hasText("Padre de familia 4") and hasClickAction()).run { get(fetchSemanticsNodes().lastIndex) }.performSemanticsAction(SemanticsActions.OnClick)
-        wait("Reproducir")
-        back()
-        assertFalse("the title is closed", shows("Reproducir"))
-        tap(text(R.string.nav_settings))
-        assertTrue("the section is still open", section())
-        back()
-        assertFalse("and closes with Back there", section())
-        assertTrue(shows(text(R.string.content_providers)))
-    }
-
         val first = focusedText()
         repeat(12) { key(KeyEvent.KEYCODE_DPAD_RIGHT) }
         key(KeyEvent.KEYCODE_DPAD_DOWN)
@@ -1788,6 +1822,18 @@ class StatesTest {
         } finally { made.set(Playback, null) }
     }
 
+    /** B332: what is opened for one episode opens on its files. */
+    @Test fun `the other files after an error are the episode's, and Back goes to the episodes`() =
+        playing("2", card = TitleCard(2, 902, MediaType.SERIES, "Padre de familia 2", 2020, null, null, null, Quality.UHD, true), at = 1 to 2) {
+            rule.waitUntil(60_000) { rule.waitForIdle(); rule.onAllNodes(hasText(text(R.string.all_files)) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
+            press(text(R.string.all_files))
+            wait("Padre de familia 2 · S1 E02")
+            rule.waitUntil(5_000) { playFocused() }
+            menuKey(KeyEvent.KEYCODE_BACK)
+            rule.waitUntil(5_000) { focused("E02") }
+            assertFalse(shows("S1 E02"))
+        }
+
     /** B809 */
     @Test fun `a kept link that dies before the first picture doesn't count as one of the tries`() {
         com.replayer.app.data.TestKeyStore.install()
@@ -1821,18 +1867,6 @@ class StatesTest {
         couldNotStart()
         wait(text(R.string.link_unavailable))
     }
-
-    /** B332: what is opened for one episode opens on its files. */
-    @Test fun `the other files after an error are the episode's, and Back goes to the episodes`() =
-        playing("2", card = TitleCard(2, 902, MediaType.SERIES, "Padre de familia 2", 2020, null, null, null, Quality.UHD, true), at = 1 to 2) {
-            rule.waitUntil(60_000) { rule.waitForIdle(); rule.onAllNodes(hasText(text(R.string.all_files)) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
-            press(text(R.string.all_files))
-            wait("Padre de familia 2 · S1 E02")
-            rule.waitUntil(5_000) { playFocused() }
-            menuKey(KeyEvent.KEYCODE_BACK)
-            rule.waitUntil(5_000) { focused("E02") }
-            assertFalse(shows("S1 E02"))
-        }
 
     /** B607: it played from what is kept, and then its links gave nothing. */
     @Test fun `a film that stops says why`() {

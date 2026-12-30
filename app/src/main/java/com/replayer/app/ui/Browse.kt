@@ -277,7 +277,8 @@ internal fun gridKey(c: TitleCard) = "${c.type}:${c.tmdbId}:${c.titleId}"
  */
 @Composable
 fun TitleGrid(
-    items: List<TitleCard>, done: Boolean, grid: LazyGridState, nav: Navigator, modifier: Modifier = Modifier,
+    /** Null: the heading of those after it, TMDB's own (standard B358). */
+    items: List<TitleCard?>, done: Boolean, grid: LazyGridState, nav: Navigator, modifier: Modifier = Modifier,
     autofocus: Boolean = false, empty: String = stringResource(R.string.nothing_here), onNearEnd: suspend () -> Unit = {},
     restore: FocusRestore = rememberFocusRestore(),
     /** Room at the top for a [fadeBar] overlaying the grid. */
@@ -287,12 +288,13 @@ fun TitleGrid(
 ) {
     val tv = isTv()
     val details = if (beside && tv) remember(grid) { PosterDetails(grid) } else null
+    details?.heading = items.indexOf(null)
     if (details != null) OpenAtRest(details, items, repo)
     val nearEnd by remember(grid) {
         derivedStateOf { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= grid.layoutInfo.totalItemsCount - 12 }
     }
     LaunchedEffect(nearEnd, items.size, done) { if (nearEnd && !done) onNearEnd() }
-    PrefetchPosters(grid, items.map { TmdbImages.poster(it.posterPath) })
+    PrefetchPosters(grid, items.map { TmdbImages.poster(it?.posterPath) })
     when {
         items.isEmpty() && done -> Box(modifier) { EmptyView(empty) }
         items.isEmpty() -> Box(modifier) { LoadingView() }
@@ -306,7 +308,14 @@ fun TitleGrid(
             // The next rows are made while nothing moves, not in the frame that shows it.
             cacheWindow = remember { LazyLayoutCacheWindow(aheadFraction = 1f, behindFraction = 1f) },
         ) {
-            itemsIndexed(items, key = { _, it -> gridKey(it) }) { i, item ->
+            itemsIndexed(items, key = { _, it -> it?.let(::gridKey) ?: "more" }, span = { _, it -> GridItemSpan(if (it == null) maxLineSpan else 1) }) { i, item ->
+                if (item == null) {
+                    Text(
+                        stringResource(R.string.search_more_tmdb), Modifier.padding(horizontal = Specs.Poster.edge()),
+                        style = MaterialTheme.typography.titleLarge.overArt(), fontWeight = FontWeight.Bold,
+                    )
+                    return@itemsIndexed
+                }
                 val card = pictured(item, repo)
                 val place = restore.placeOf(i, grid)
                 val poster = @Composable { captionHidden: Boolean ->

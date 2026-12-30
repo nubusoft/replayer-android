@@ -91,6 +91,11 @@ internal class PosterDetails(private val grid: LazyGridState) {
     /** What is said of the focused title. Null: closed. */
     var read by mutableStateOf<Read?>(null)
     val columns get() = grid.layoutInfo.maxSpan
+    /** Where the grid has a heading across it, or -1: the posters after it start again from the first column. */
+    var heading = -1
+
+    /** Which poster [i] is of those on its side of the [heading]. */
+    fun cell(i: Int) = if (heading in 0 until i) i - heading - 1 else i
 
     /** Read once, before it opens: what is learnt later shows the next time, so that an open one never changes its width. */
     class Read(val glance: Glance?)
@@ -101,13 +106,13 @@ internal class PosterDetails(private val grid: LazyGridState) {
     /** How many columns the poster [i] moves aside. */
     fun shift(i: Int): Int {
         val n = columns
-        return if (focused < 0 || wide == 0 || i / n != focused / n) 0 else aside(i % n, focused % n, n, wide)
+        return if (focused < 0 || wide == 0 || (i < heading) != (focused < heading) || cell(i) / n != cell(focused) / n) 0 else aside(cell(i) % n, cell(focused) % n, n, wide)
     }
 }
 
 /** Opens [details] once the focus rests and what it says has been read, so that it opens whole. */
 @Composable
-internal fun OpenAtRest(details: PosterDetails, items: List<TitleCard>, repo: CatalogRepository?) {
+internal fun OpenAtRest(details: PosterDetails, items: List<TitleCard?>, repo: CatalogRepository?) {
     val card = items.getOrNull(details.focused)
     LaunchedEffect(details.moves, card, repo) {
         details.read = null
@@ -133,7 +138,7 @@ internal fun BesidePoster(i: Int, card: TitleCard, details: PosterDetails, poste
         Modifier.zIndex(if (open != 0) 1f else 0f).drawWithContent { translate(moved.value * (size.width + gap)) { this@drawWithContent.drawContent() } }.graphicsLayer {
             // Past the last column it is gone by the time it is a whole one out; at the left it goes under the bar, as in Home.
             val n = details.columns
-            if (n > 0 && moved.value > 0f) alpha = 1f - (i % n + moved.value - (n - 1)).coerceIn(0f, 1f)
+            if (n > 0 && moved.value > 0f) alpha = 1f - (details.cell(i) % n + moved.value - (n - 1)).coerceIn(0f, 1f)
         },
     ) {
         poster(open != 0)

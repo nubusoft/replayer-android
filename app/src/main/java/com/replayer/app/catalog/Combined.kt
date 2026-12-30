@@ -14,7 +14,9 @@ import com.replayer.app.data.askedLanguage
 import com.replayer.app.data.titleKey
 import com.replayer.app.data.TmdbLogos
 import com.replayer.app.net.checkInterrupted
+import com.replayer.app.network.FoundTitle
 import com.replayer.app.network.NetworkTitles
+import com.replayer.app.network.TitleSearch
 import com.replayer.app.network.folded
 import com.replayer.app.network.titleIdOf
 import com.replayer.app.player.FileFactsStore
@@ -101,6 +103,8 @@ class CatalogRepository internal constructor(
         const val TOP_RATED_POOL = NebulaReader.TOP_RATED_POOL
         const val RECENT_LINKS = NebulaReader.RECENT_LINKS
         const val ROW_PAGE = 30
+        /** How many titles of TMDB's a search shows. */
+        private const val MORE = 40
         /** Where who made a title is in what is kept of TMDB's word. */
         private const val CREDITS = "_credits"
         /** How many times the addons' lists are asked for more to fill one page of a filtered grid. */
@@ -500,7 +504,40 @@ class CatalogRepository internal constructor(
     val seeks get() = listed?.searches == true
     fun seek(query: String): Boolean = listed?.seek(query) == true
 
-    fun card(type: MediaType, tmdbId: Long): TitleCard? = (nebula?.card(type, tmdbId) ?: saved(type, tmdbId)?.let { remoteCard(type, it) } ?: network?.card(type, tmdbId) ?: listed?.card(type, tmdbId))?.let(::best)
+    /** Titles that only TMDB gave, or that were saved of those, by their id here: no row or grid has them (standard B358). */
+    private val sought = java.util.concurrent.ConcurrentHashMap<Long, TitleCard>()
+    @Volatile private var told: Pair<String, List<FoundTitle>> = "" to emptyList()
+
+    /** Whether TMDB is searched too: with a key, for what some addon can be asked the files of. */
+    val seeksTmdb get() = hasKey() && MediaType.entries.any(::canAsk)
+
+    /** Asks TMDB for [query]: whether it has something, which [more] then has. Blocking. */
+    fun seekTmdb(query: String): Boolean {
+        val key = Playback.secrets.tmdbKey() ?: return false
+        val search = TitleSearch(askedLanguage(Playback.language())) { askTmdb(it, key) }
+        val lists = MediaType.entries.filter(::canAsk).map { type -> runCatching { search.page(type, query.trim()) }.getOrDefault(emptyList()) }
+        // Films and series one by one, each in TMDB's order.
+        val all = (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }
+        told = query to all
+        return all.isNotEmpty()
+    }
+
+    /** What TMDB had for [query] besides [here], if it was asked. It says nothing of any file, so a filter of those leaves none. */
+    fun more(query: String, filter: SearchFilter, here: List<TitleCard>): List<TitleCard> {
+        val (asked, all) = told
+        if (asked != query || !seeksTmdb || filter.uhdOnly || filter.hdrOnly || filter.sound != null) return emptyList()
+        val genre = filter.genre?.let { genreId(it) ?: return emptyList() }
+        val shown = here.map { it.type to it.tmdbId }.toSet()
+        return all.filter { t ->
+            (t.type to t.id) !in shown && canAsk(t.type) && (genre == null || genre in t.genres) &&
+                (filter.minYear == null || (t.year ?: 0) >= filter.minYear) && (filter.maxYear == null || (t.year ?: Int.MAX_VALUE) <= filter.maxYear)
+        }.distinctBy { it.type to it.id }.take(MORE).map { t ->
+            card(t.type, t.id) ?: TitleCard(titleIdOf(t.type, t.id), t.id, t.type, t.title, t.year, t.poster, t.backdrop, t.rating, Quality.UNKNOWN, false).also { sought[it.titleId] = it }
+        }
+    }
+
+    private fun known(type: MediaType, tmdbId: Long): TitleCard? = (nebula?.card(type, tmdbId) ?: saved(type, tmdbId)?.let { remoteCard(type, it) } ?: network?.card(type, tmdbId) ?: listed?.card(type, tmdbId))?.let(::best)
+    fun card(type: MediaType, tmdbId: Long): TitleCard? = known(type, tmdbId) ?: sought[titleIdOf(type, tmdbId)]?.takeIf { canAsk(type) }?.let(::best)
     fun card(titleId: Long): TitleCard? = if (titleId >= 0) nebula?.card(titleId)?.let(::best)
         else card(MediaType.entries[(-titleId % 2).toInt()], -titleId / 2)
 
@@ -511,7 +548,8 @@ class CatalogRepository internal constructor(
     fun find(card: TitleCard): TitleCard? {
         val key = titleKey(card)
         if (card.titleId != 0L) card(card.titleId)?.takeIf { titleKey(it) == key }?.let { return it }
-        return if (card.tmdbId > 0) card(card.type, card.tmdbId)
+        // One that no provider has but that was saved here, as one found on TMDB may be: the addons can still be asked for it.
+        return if (card.tmdbId > 0) card(card.type, card.tmdbId) ?: card.takeIf { canAsk(it.type) }?.copy(titleId = titleIdOf(card.type, card.tmdbId))?.also { sought[it.titleId] = it }
         else nebula?.nameless(card.type, card.title)?.firstOrNull { titleKey(it) == key }
     }
 
@@ -534,7 +572,7 @@ class CatalogRepository internal constructor(
      * none of its lists has brought here, and then it is kept as if it had. Blocking; throws if Origin doesn't answer about that one.
      */
     fun lookUp(card: TitleCard): TitleDetail? {
-        if (find(card) == null && api != null && card.tmdbId > 0 && api.files(card.type, card.tmdbId).isNotEmpty())
+        if (api != null && card.tmdbId > 0 && known(card.type, card.tmdbId) == null && api.files(card.type, card.tmdbId).isNotEmpty())
             execute("INSERT OR IGNORE INTO titles VALUES(?,?,?,?)", card.type.db, card.tmdbId, origin,
                 JSONObject().put("tmdbid", card.tmdbId).put("title", card.title).put("year", card.year).put("poster", card.posterPath))
         return find(card)?.let { detail(it.titleId) }
@@ -672,7 +710,7 @@ class CatalogRepository internal constructor(
         return said.filter { it.released == null || it.released <= today }.groupBy({ it.season }, { it.episode }).mapValues { it.value.distinct() }
     }
 
-    private fun byAddon(c: TitleCard) = c.type == MediaType.SERIES && c.tmdbId > 0 && listed?.card(c.type, c.tmdbId) != null
+    private fun byAddon(c: TitleCard) = c.type == MediaType.SERIES && c.tmdbId > 0 && (listed?.card(c.type, c.tmdbId) != null || known(c.type, c.tmdbId) == null && c.titleId in sought.keys)
 
     /** The seasons of [aired], with how many episodes each has. */
     private fun airedSeasons(c: TitleCard): Map<Int, Int> {

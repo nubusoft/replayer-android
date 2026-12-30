@@ -77,8 +77,6 @@ fun SearchScreen(repo: CatalogRepository, nav: Navigator, opened: Boolean = fals
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val results = rememberFocusRestore()
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    // The first result, not whichever cell the focus search lands on.
-    val toResults = { keyboard?.hide(); scope.launch { results.last = 0; androidx.compose.runtime.withFrameNanos { }; runCatching { results.requester.requestFocus() }; Unit }; Unit }
     val firstFilter = remember { FocusRequester() }
     val filterRow = androidx.compose.foundation.lazy.rememberLazyListState()
     val toFilters = {
@@ -100,7 +98,10 @@ fun SearchScreen(repo: CatalogRepository, nav: Navigator, opened: Boolean = fals
     var genres by remember { mutableStateOf<List<String>>(emptyList()) }
     var genresAt by remember { mutableStateOf(0) }
     // The results and the query+filter they answer: "no results" only shows once that search has finished.
-    var answer by remember { mutableStateOf(Triple("", SearchFilter(), emptyList<TitleCard>())) }
+    // Null stands for the heading of TMDB's own (standard B358).
+    var answer by remember { mutableStateOf(Triple("", SearchFilter(), emptyList<TitleCard?>())) }
+    // The first result, not whichever cell the focus search lands on.
+    val toResults = { keyboard?.hide(); scope.launch { results.last = if (answer.third.firstOrNull() == null) 1 else 0; androidx.compose.runtime.withFrameNanos { }; runCatching { results.requester.requestFocus() }; Unit }; Unit }
     val field = remember { FocusRequester() }
     // On a phone the tab is opened from a magnifier, to type: on TV and tablets it also opens in passing, along the rail.
     val phone = isPhone()
@@ -117,12 +118,20 @@ fun SearchScreen(repo: CatalogRepository, nav: Navigator, opened: Boolean = fals
         delay(ADDONS_DEBOUNCE_MS)
         if (runInterruptible(Dispatchers.IO) { repo.seek(query) }) brought++
     }
+    LaunchedEffect(repo, query) {
+        if (query.isBlank() || !repo.seeksTmdb) return@LaunchedEffect
+        delay(ADDONS_DEBOUNCE_MS)
+        if (runInterruptible(Dispatchers.IO) { repo.seekTmdb(query) }) brought++
+    }
     val grid = remember(answer.first, answer.second) { LazyGridState() }
     LaunchedEffect(repo, query, filter, brought) {
         val again = query.isNotBlank() && answer.first == query && answer.second == filter
         if (!again) delay(SEARCH_DEBOUNCE_MS)
-        val found = if (query.isBlank()) emptyList() else withContext(Dispatchers.IO) { repo.search(query, filter) }
-        if (again) { if (!repo.isClosed) results.swap(grid, answer.third, found, ::titleKey, repo.providers) { answer = Triple(query, filter, found) } } else answer = Triple(query, filter, found)
+        val found = if (query.isBlank()) emptyList() else withContext(Dispatchers.IO) {
+            val here = repo.search(query, filter)
+            repo.more(query, filter, here).let { more -> if (more.isEmpty()) here else here + null + more }
+        }
+        if (again) { if (!repo.isClosed) results.swap(grid, answer.third, found, { it?.let(::titleKey).orEmpty() }, repo.providers) { answer = Triple(query, filter, found) } } else answer = Triple(query, filter, found)
     }
     LaunchedEffect(repo, answer.third.isNotEmpty(), repo.learned.intValue) {
         if (answer.third.isNotEmpty() && (genres.isEmpty() || genresAt != repo.learned.intValue)) genres = withContext(Dispatchers.IO) { runCatching { repo.allGenres() }.getOrDefault(emptyList()) }.also { genresAt = repo.learned.intValue }

@@ -584,6 +584,9 @@ showing as a box.
 - **A request made for them** says who the app is (`USER_AGENT` in `net/Http.kt`, F173), as all of the app's do; only a file's own headers can say something else.
 - **A refused key** (B449) is noted by whatever request met it (`data/Refusals.kt`, in memory, also Origin's) and said on the row; nothing is asked for it.
 - **Search** asks those that offer one 500 ms after the last letter (`CatalogRepository.seek`); what comes late joins without moving the focus.
+- **More on TMDB** (B358): with a TMDB key and an addon that gives files, Search asks TMDB too (`seekTmdb`, `more`), and what no provider had goes last, under a
+  heading across the grid (a null in `TitleGrid`'s items). Such a title is only in memory (`sought`) and in no row or grid; one saved in My List or left half
+  seen is taken from there (`find`), so a title whose provider went away also opens and has its files asked for.
 
 ## Settings
 
@@ -638,6 +641,7 @@ short, and they scroll on the focused file (always on touch screens); once the f
 header, once ever, with a band of the accent crossing the line meanwhile (`readingSweep`); after a failure, resting on it again retries; phones and tablets have a button for it instead: `FileFactsStore` keeps the result on the device and it replaces what the catalog says), and the
 synopsis in as many whole lines as the buttons leave, 8 at most (`OVERVIEW_LINES_TV`, B331); with none, no gap (D-pad, 10-foot). On tablets the details block scrolls once it passes
 `Specs.TitlePage.DETAILS_MAX_HEIGHT` (60 %) of the height, so the file list always keeps the rest and Play stays reachable.
+Under the synopsis, one line says who made it (`CreditsLine`, B336): TMDB's word, which comes with its details (`append_to_response=credits`), or the addon's without a key.
 
 **A series goes in two steps** (`ui/Episodes.kt`, standard B332 to B335), whatever its source: the season chips with one line per episode, then the files
 of the one that is opened (`Opened`), under a Play of their own. On TV both are the same window, where Back goes from the second to the first and then closes it;
