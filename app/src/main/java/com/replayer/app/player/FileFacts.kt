@@ -18,6 +18,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import com.replayer.app.addon.Addons
 import com.replayer.app.catalog.AudioTrack
 import com.replayer.app.catalog.Quality
 import com.replayer.app.catalog.Source
@@ -69,6 +70,8 @@ data class FileFacts(
     val cut: Boolean? = null,
     /** The names of its sound are whole: also whether a TrueHD or a DD+ has Atmos was read from the file (standard B633). */
     val named: Boolean = false,
+    /** Of an addon's: what was read had the length of the file (standard F168). */
+    val measured: Boolean = false,
 ) {
     /** [s] with the header's word over the catalog's; what the header leaves unsaid stays. */
     fun applyTo(s: Source) = s.copy(
@@ -91,7 +94,7 @@ data class FileFacts(
     internal fun toJson() = JSONObject().put("quality", quality.name).putOpt("hdr", hdr).put("audio", JSONArray(audio))
         .put("languages", JSONArray(languages)).put("subtitles", JSONArray(subtitles)).put("playable", playable)
         .putOpt("tracks", tracks?.let { list -> JSONArray(list.map { JSONObject().putOpt("language", it.language).put("name", it.name) }) })
-        .putOpt("3d", threeD).putOpt("cut", cut).put("named", named)
+        .putOpt("3d", threeD).putOpt("cut", cut).put("named", named).put("measured", measured)
 
     companion object {
         /** As versions up to 0.7.2 wrote them, and as the standard does (F113). */
@@ -109,6 +112,7 @@ data class FileFacts(
                 if (o.has("3d")) o.getBoolean("3d") else null,
                 if (o.has("cut")) o.getBoolean("cut") else null,
                 o.optBoolean("named"),
+                o.optBoolean("measured"),
             )
         }
     }
@@ -145,14 +149,16 @@ object FileFactsStore {
 
     fun has(s: Source) = has(s.uri)
     fun has(uri: String) = of(uri)?.let { it.tracks != null && it.threeD != null } == true
-    /** What its header said, if it was read. */
-    fun of(uri: String): FileFacts? = known[hash(uri)]
+    /** What its header said, if it was read. Of an addon's file only if it was the file: before that was looked at, a notice may have been. */
+    fun of(uri: String): FileFacts? = known[hash(uri)]?.takeIf { it.measured || !Addons.isOne(uri) }
 
     /** The file as the catalog describes it, corrected by its own header if it was read. Observable from Compose. */
     fun apply(s: Source): Source = of(s.uri)?.applyTo(s) ?: s
 
-    internal fun put(uri: String, facts: FileFacts) {
+    /** [read] is of the file, not of what a link opened in its place. */
+    internal fun put(uri: String, read: FileFacts) {
         val key = hash(uri)
+        val facts = if (Addons.isOne(uri)) read.copy(measured = true) else read
         prefs.edit { putString(key, facts.toJson().toString()) }
         known[key] = facts
         revision.intValue++
@@ -199,13 +205,21 @@ object FileFactsStore {
         if (has(s)) return@withLock
         withTimeout(READ_TIMEOUT_MS) {
             val asked = runInterruptible(Dispatchers.IO) { askFor(s.uri, s.season, s.episode) }
-            withFile(context, asked, asked.videos.firstOrNull()) { put(s.uri, factsOf(context.applicationContext, it)) }
+            withFile(context, asked, asked.videos.firstOrNull()) {
+                val read = factsOf(context.applicationContext, it)
+                if (it.given?.isAnother == true) throw IOException("Not the file")
+                put(s.uri, read)
+            }
         }
     }
 
     /** The same while getting the file ready to play: what is read of it is kept. */
     internal suspend fun read(context: Context, uri: String, link: ResolvedLink, keeping: Keeping?) = turn.withLock {
-        if (!has(uri)) withTimeout(READ_TIMEOUT_MS) { put(uri, factsOf(context, link, keeping)) }
+        if (!has(uri)) withTimeout(READ_TIMEOUT_MS) {
+            val read = factsOf(context, link, keeping)
+            if (link.given?.isAnother == true) throw IOException("Not the file")
+            put(uri, read)
+        }
     }
 
     /** [read] for whoever goes through many: null if this one can't be read, and a [NetworkFailure] when its server doesn't answer. */

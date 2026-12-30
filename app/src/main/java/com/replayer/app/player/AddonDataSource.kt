@@ -22,9 +22,19 @@ import java.net.HttpURLConnection
 import java.net.MalformedURLException
 import java.net.SocketTimeoutException
 import java.net.URL
+import kotlin.math.abs
 
-/** What goes with a link that an addon gave: its own [headers], which can hold keys (standard F172). */
-class AddonLink(val headers: Map<String, String> = emptyMap()) {
+/** What goes with a link that an addon gave: its own [headers], which can hold keys (standard F172), and the [size] it says the file has. */
+class AddonLink(val headers: Map<String, String> = emptyMap(), val size: Long? = null) {
+    /** What the link opened isn't the file, going by its length: a service's notice, say (standard F168). */
+    @Volatile var isAnother = false
+        private set
+
+    /** Whether something [length] long is the file, as far as its addon says. */
+    fun isFile(length: Long) = size == null || abs(length - size) <= size / 100
+
+    internal fun opened(length: Long) { isAnother = !isFile(length) }
+
     /** Why it can't be read, when another link would be no better. */
     @Volatile var failure: ResolveException? = null
 
@@ -63,6 +73,8 @@ internal class AddonDataSource(
         // A server that takes no ranges sends all of it.
         if (status == 200 && from > 0) skip(stream, from, dataSpec)
         val sent = c.getHeaderField("Content-Length")?.toLongOrNull()?.takeIf { it >= 0 }?.let { if (status == 200) it - from else it }
+        (if (status == 200) sent?.plus(from) else c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+            ?: sent?.plus(from)?.takeIf { dataSpec.length == C.LENGTH_UNSET.toLong() })?.let(link::opened)
         left = if (dataSpec.length != C.LENGTH_UNSET.toLong()) dataSpec.length else sent ?: C.LENGTH_UNSET.toLong()
         started = true
         transferStarted(dataSpec)

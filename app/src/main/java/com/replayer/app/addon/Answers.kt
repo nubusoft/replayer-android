@@ -197,7 +197,8 @@ private fun withoutTitle(description: String) = description.lineSequence().filte
 
 /** Each as a word, whatever spaces, `-` and `_` it is written with. */
 private val WRITTEN = SERVICES.keys.associateWith { Regex("(?<![\\p{L}\\p{N}])${it.toList().joinToString("[\\s_-]*")}(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE) }
-private val CODE = CODES.keys.joinToString("|").let { Regex("\\[($it)(?:\\+| download)?]|(?<![^\\s\\[])(?<!WEB )($it)(?![^\\s\\]])") }
+// Elsewhere than in brackets, `EN` is a language.
+private val CODE = Regex("\\[(${CODES.keys.joinToString("|")})(?:\\+| download)?]|(?<![^\\s\\[])(?<!WEB )(${(CODES.keys - "EN").joinToString("|")})(?![^\\s\\]])")
 private val FETCHES_FIRST = Regex("⏳|\\[(?:${CODES.keys.joinToString("|")}) download]")
 
 /** The service that serves a file, in any of the ways that addons say it (F168). `WEB-DL` is none. */

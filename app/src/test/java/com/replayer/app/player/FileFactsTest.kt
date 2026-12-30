@@ -48,6 +48,25 @@ class FileFactsTest {
         assertEquals(listOf("fr"), facts.copy(languages = emptyList()).applyTo(listed).languages)
     }
 
+    /** F168 */
+    @Test fun `a notice in the place of an addon's file leaves no place, no mark and no card`() {
+        val library = com.replayer.app.data.Library(null) {}
+        val card = com.replayer.app.catalog.TitleCard(1, 2, com.replayer.app.catalog.MediaType.MOVIE, "Film", 2026, null, null, null, Quality.UHD, false)
+        val req = PlayRequest(card, "addon:a/1")
+        val given = AddonLink(size = 9_000_000_000)
+        library.notePlaying(req.key, com.replayer.app.data.Playing(card, req.uri, null, null))
+        given.opened(9_050_000_000)
+        assertFalse(library.savePlace(req, given, 600_000, 7_200_000, false))
+        assertEquals(600_000L, library.resumePoint(req.key)?.positionMs)
+        given.opened(3_000_000)
+        assertFalse(library.savePlace(req, given, 90_000, 90_000, true))
+        assertFalse(library.isWatched(req.key))
+        assertEquals("the film's own place stays", 600_000L, library.resumePoint(req.key)?.positionMs)
+        library.savePosition(req.key, 80_000, 120_000)
+        library.savePlace(req, given, 70_000, 120_000, false)
+        assertEquals("one in the same notice goes", emptyList<Any>(), library.watching())
+    }
+
     /** B633 */
     @Test fun whatTheFileItselfSaysOfItsSoundWinsOverAll() {
         val catalog = listed.copy(audioCodecs = listOf("TrueHD Atmos"), atmos = true)
@@ -102,6 +121,23 @@ class FileFactsTest {
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [36])
 class FileFactsStoreTest {
+    /** F168: what was kept before lengths were looked at may be of a notice. */
+    @Test fun `of an addon's file only what was read of the file itself counts`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val facts = FileFacts(Quality.FHD, null, listOf("AAC 2.0"), emptyList(), emptyList(), playable = true, tracks = emptyList(), threeD = false)
+        val old = facts.toJson().apply { remove("measured") }.toString()
+        val uri = "addon:00000000-0000-0000-0000-000000000001/abc"
+        context.getSharedPreferences("file_facts", 0).edit().putString(com.replayer.app.data.hashOf(uri), old).putString(com.replayer.app.data.hashOf("nebula://1"), old).commit()
+        FileFactsStore.init(context)
+        val file = Source(1, uri, Quality.UHD, false, false, emptyList(), emptyList(), false, 5)
+        assertEquals(Quality.UHD, FileFactsStore.apply(file).quality)
+        assertFalse(FileFactsStore.has(uri))
+        assertEquals("any other's stays", Quality.FHD, FileFactsStore.apply(file.copy(uri = "nebula://1")).quality)
+        FileFactsStore.put(uri, facts.copy(quality = Quality.HD))
+        FileFactsStore.init(context)
+        assertEquals(Quality.HD, FileFactsStore.apply(file).quality)
+    }
+
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val prefs = context.getSharedPreferences("file_facts", Context.MODE_PRIVATE)
     private val facts = FileFacts(Quality.UHD, "DV 8", listOf("DD 5.1"), listOf("es"), listOf("es"), true, listOf(AudioTrack("es", "DD 5.1")), false)

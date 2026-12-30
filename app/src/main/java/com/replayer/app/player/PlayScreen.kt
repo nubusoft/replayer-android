@@ -333,6 +333,14 @@ private fun PlayFile(req: PlayRequest, resumeDirectly: Boolean, fromStart: Boole
     }
 }
 
+/** [Library.savePosition] unless what plays, of an addon's link that goes with [given], isn't the file (standard F168). Whether it is finished. */
+internal fun Library.savePlace(req: PlayRequest, given: AddonLink?, positionMs: Long, durationMs: Long, ended: Boolean): Boolean {
+    if (given?.isAnother != true) return savePosition(req.key, positionMs, durationMs, ended)
+    // One kept before its length was looked at is a place in this same notice.
+    if (durationMs > 0 && resumePoint(req.key)?.durationMs == durationMs) forgetPoint(req.uri)
+    return false
+}
+
 /** Nothing of the system over the film on phones and tablets; a swipe from the edge brings its bars back for a moment. */
 @Composable
 private fun HideSystemBars() {
@@ -549,7 +557,9 @@ private fun EnginePlayer(
     // What plays goes on: it was waiting for this one (B648).
     LaunchedEffect(first) { if (current.late != null) current = first }
     /** Why a link of an addon's can't be read, whoever asks for it. */
-    fun refused() = (runCatching { current.late?.takeIf { it.isDone }?.get() }.getOrNull() ?: current).addon?.failure
+    fun refused() = current.given?.failure
+    /** What plays isn't the file but, say, a service's notice: nothing of it is kept (standard F168). */
+    fun isAnother() = current.given?.isAnother == true
     val savedTracks = remember { library.tracksFor(req.uri) }
     val series = req.season != null
     val seriesTracks = remember { if (series) library.seriesTracksFor(req.card) else null }
@@ -615,12 +625,14 @@ private fun EnginePlayer(
     }
     var savedAt by remember { mutableLongStateOf(-1L) }
     var ended by remember { mutableStateOf(false) }
+    var fromItsStart by remember { mutableStateOf(false) }
     /** Only when it moved: a player left paused has not been watched any further, so its time stays too. */
     fun rememberPosition() {
         if (player.currentPosition == savedAt) return
         savedAt = player.currentPosition
         val duration = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
-        val finished = player.currentPosition > 0 && library.savePosition(req.key, player.currentPosition, duration, ended)
+        if (isAnother()) Playback.forget(req.uri) // The next time the link may open the file.
+        val finished = player.currentPosition > 0 && library.savePlace(req, current.given, player.currentPosition, duration, ended)
         // Finished here (not just marked watched earlier): the next episode takes its place in Continue watching.
         val n = nextNow
         if (n != null && finished) {
@@ -677,7 +689,7 @@ private fun EnginePlayer(
                 }
                 // Before its first picture, parts kept of another file may be what says so: once more without them.
                 if (cut && (everReady || startedClean || !engine.isOtherFile(error))) {
-                    FileFactsStore.putCut(req.uri)
+                    if (!isAnother()) FileFactsStore.putCut(req.uri)
                     reachedCut = true
                     failure = error
                     return
@@ -749,6 +761,11 @@ private fun EnginePlayer(
                 ended = true
                 savedAt = -1
                 rememberPosition()
+                if (isAnother()) {
+                    // Left at a place that it doesn't reach, it hasn't been seen; and nothing follows what wasn't the film.
+                    if (startAtMs > 0 && !fromItsStart) { fromItsStart = true; ended = false; player.seekTo(0) } else onDone()
+                    return
+                }
                 fun follow(n: PlayRequest?) = if (n != null && !viewer.autoplayCancelled) onNext(n) else if (n == null) onEnded() else onDone()
                 val n = nextNow
                 // It got here before its last minutes did.
@@ -759,7 +776,7 @@ private fun EnginePlayer(
         onDispose { player.removeListener(listener) }
     }
     // It plays again: whatever fails from here on is another failure (B610).
-    LaunchedEffect(moving) { if (moving) { FileFactsStore.opened(req.uri, player.currentTracks, engine.kind); delay(RECOVERED_MS); recoveries = 0; decoderRemade = false } }
+    LaunchedEffect(moving) { if (moving) { if (!isAnother()) FileFactsStore.opened(req.uri, player.currentTracks, engine.kind); delay(RECOVERED_MS); recoveries = 0; decoderRemade = false } }
     HoldSpeed(player, viewer.speed) { engine.outputBitstream }
     // Panel open or not, so its averages are ready when it opens.
     LaunchedEffect(engine, current) {
@@ -925,7 +942,7 @@ private fun EnginePlayer(
             started = rendered,
             audioNote = { f, supported, selected -> engine.audioNote(context, f, supported, selected) },
         )
-        if (next != null && next.uri != Addons.UNASKED && !viewer.autoplayCancelled) NextEpisodeCard(player, next, nextCard, controlsVisible, onPlay = { onNext(next) }, onCancel = { viewer.autoplayCancelled = true })
+        if (next != null && next.uri != Addons.UNASKED && !isAnother() && !viewer.autoplayCancelled) NextEpisodeCard(player, next, nextCard, controlsVisible, onPlay = { onNext(next) }, onCancel = { viewer.autoplayCancelled = true })
     }
 }
 

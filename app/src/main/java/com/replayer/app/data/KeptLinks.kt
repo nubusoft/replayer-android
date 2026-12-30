@@ -29,14 +29,14 @@ class KeptLinks(private val prefs: SharedPreferences, private val secrets: () ->
         val link = if (kept.good()) runCatching { JSONObject(secrets().decrypt(kept.sealed)) }.getOrNull() else null
         if (link == null) return null.also { prefs.edit { remove(key) } }
         val headers = link.optJSONObject("headers")?.let { o -> o.keys().asSequence().associateWith(o::getString) }
-        return ResolvedLink(link.getString("url"), link.optString("filename").ifEmpty { null }, kept.service.ifEmpty { null }, keptAs = uri, kept = true, addon = headers?.let(::AddonLink)) to kept.at
+        return ResolvedLink(link.getString("url"), link.optString("filename").ifEmpty { null }, kept.service.ifEmpty { null }, keptAs = uri, kept = true, addon = headers?.let { AddonLink(it, link.optLong("size").takeIf { size -> size > 0 }) }) to kept.at
     }
 
     /** [round]: what it was when [link] was asked for. */
     @Synchronized fun put(uri: String, link: ResolvedLink, round: Int) {
         if (round != this.round) return
         // Without the Keystore it isn't kept, and will be asked for again.
-        val sealed = runCatching { secrets().encrypt(JSONObject().put("url", link.url).put("filename", link.filename.orEmpty()).putOpt("headers", link.addon?.let { JSONObject(it.headers) }).toString()) }.getOrNull() ?: return
+        val sealed = runCatching { secrets().encrypt(JSONObject().put("url", link.url).put("filename", link.filename.orEmpty()).putOpt("headers", link.addon?.let { JSONObject(it.headers) }).putOpt("size", link.addon?.size).toString()) }.getOrNull() ?: return
         val key = hashOf(uri)
         val others = prefs.all.filterKeys { it != key }.mapValues { (_, v) -> (v as? String)?.let(::entry) }
         val gone = others.filterValues { it?.good() != true }.keys

@@ -67,6 +67,21 @@ class AddonDataSourceTest {
         assertThrows(DataSourceException::class.java) { read("https://a.test/1", 1000) }
     }
 
+    /** F168 */
+    @Test fun `what is not as long as the addon says, give or take 1 percent, is not the file`() {
+        fun another(size: Long?, from: Long = 0, takesRanges: Boolean = true): Boolean {
+            val link = AddonLink(size = size)
+            ranges = takesRanges
+            AddonDataSource(link, "Replayer", 1, 1, ::Fake).run { open(DataSpec.Builder().setUri(Uri.parse("https://a.test/1")).setPosition(from).build()); close() }
+            return link.isAnother
+        }
+        assertEquals(listOf(false, false, false), listOf(1000L, 1010L, 991L).map { another(it) })
+        assertEquals(listOf(true, true), listOf(9_000_000_000L, 980L).map { another(it) })
+        assertEquals("none said", false, another(null))
+        assertEquals("from further on", listOf(false, true), listOf(1000L, 5000L).map { another(it, 300) })
+        assertEquals("without ranges", listOf(false, true), listOf(1000L, 5000L).map { another(it, 300, false) })
+    }
+
     @Test fun `they go to no other host or port, not even back`() {
         redirects["https://a.test/1"] = "/2"
         redirects["https://a.test/2"] = "https://A.test:443/3"

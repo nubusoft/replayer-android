@@ -143,7 +143,8 @@ class AddonTest {
             assertEquals(written to true, said("[$code+] Films 4K", ""))
             assertEquals(written to false, said("Films [$code download] 1080p", ""))
             assertEquals(written to true, said("[$code] Films", ""))
-            assertEquals(written to false, said("$code ⏳ 4K", ""))
+            assertEquals((if (code == "EN") null else written) to false, said("$code ⏳ 4K", ""))
+            assertEquals(written to false, said("[$code] ⏳ 4K", """"cached": true"""))
         }
         assertEquals("the hints go first", "AllDebrid" to true, said("[TB+] Films", """"service": "alldebrid""""))
         for (name in listOf("RD+ Films", "[XX+] Films", "⚡ Films", "Films WEB-DL", "Films WEB DL 1080p", "ADDS", "[rd+] Films", "")) assertEquals(name, null to true, said(name, """"service": "another""""))

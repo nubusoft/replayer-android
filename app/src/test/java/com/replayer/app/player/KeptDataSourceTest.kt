@@ -94,6 +94,20 @@ class KeptDataSourceTest {
         assertThrows(IOException::class.java) { read(KEPT_BLOCK, 10) }
     }
 
+    /** F168 */
+    @Test fun `nothing is kept of what isn't the film, and what was goes`() {
+        fun first(isFilm: Boolean, keeping: Keeping?) = KeptDataSource({ store }, "nebula://1", { Server() }, keeping) { isFilm }.run {
+            open(DataSpec.Builder().setUri("https://cdn/x").build())
+            ByteArray(10).also { read(it, 0, 10); close() }
+        }
+        assertArrayEquals(film.copyOf(10), first(false, Keeping(store)))
+        assertEquals(null, KeptFilm.find(store, "nebula://1"))
+        first(true, Keeping(store))
+        assertEquals(film.size.toLong(), KeptFilm.find(store, "nebula://1")?.length)
+        first(false, null)
+        assertEquals(null, KeptFilm.find(store, "nebula://1"))
+    }
+
     /** B610: a player asks for a fresh link only if it is told that this one failed. */
     @Test fun aConnectionThatFailsIsClosedWithoutAnotherError() {
         online = false

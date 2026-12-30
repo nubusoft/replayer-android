@@ -175,10 +175,11 @@ class KeptLinksTest {
         val addon = com.replayer.app.addon.FakeAddon.addon()
         Playback.secrets.setAddons(listOf(addon))
         val kept = Playback.links!!
-        kept.put(uri, ResolvedLink("https://a.test/1", "Film.mkv", addon = com.replayer.app.player.AddonLink(mapOf("X-Test" to "s3cret"))), kept.round)
+        kept.put(uri, ResolvedLink("https://a.test/1", "Film.mkv", addon = com.replayer.app.player.AddonLink(mapOf("X-Test" to "s3cret"), 9_000_000_000)), kept.round)
         assertFalse(disk.all.values.joinToString().let { "s3cret" in it || "a.test" in it })
         val read = KeptLinks(disk, { Playback.secrets }) { now }
         assertEquals("https://a.test/1" to mapOf("X-Test" to "s3cret"), read.get(uri)!!.first.let { it.url to it.addon!!.headers })
+        assertEquals(9_000_000_000, read.get(uri)!!.first.addon!!.size)
         Playback.secrets.setAddons(emptyList())
         assertNull(KeptLinks(disk, { Playback.secrets }) { now }.get(uri))
     }

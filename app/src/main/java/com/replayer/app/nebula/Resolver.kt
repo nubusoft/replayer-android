@@ -84,6 +84,9 @@ data class ResolvedLink(
     /** An addon's: how it is read, and never by a debrid service (standard B960). */
     val addon: com.replayer.app.player.AddonLink? = null,
 ) {
+    /** What goes with it as an addon's, also of one that was [late] and has come. */
+    val given get() = (runCatching { late?.takeIf { it.isDone }?.get() }.getOrNull() ?: this).addon
+
     companion object {
         /** The link of a file whose start is on the disk as [keptAs], until [late] says it. */
         fun awaited(keptAs: String, late: java.util.concurrent.Future<ResolvedLink>) = ResolvedLink("https:///", null, keptAs = keptAs, late = late)

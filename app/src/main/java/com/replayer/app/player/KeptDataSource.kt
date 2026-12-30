@@ -97,7 +97,7 @@ fun videoSource(link: ResolvedLink, http: (AddonLink?) -> DataSource.Factory, ke
         ?: link.network?.let { NetworkDataSource.Factory(it) }
         ?: link.late?.let { late -> DataSource.Factory { LateDataSource(late, http) } } ?: http(link.addon)
     val key = link.keptAs ?: return upstream
-    return DataSource.Factory { KeptDataSource({ Kept.store }, key, upstream, keeping) }
+    return DataSource.Factory { KeptDataSource({ Kept.store }, key, upstream, keeping) { link.given?.isFile(it) != false } }
 }
 
 /** Reads [late] once it is known, as what goes with it asks. */
@@ -147,6 +147,8 @@ class Keeping(store: KeptStore) {
 @UnstableApi
 class KeptDataSource(
     private val store: () -> KeptStore, private val key: String, private val upstream: DataSource.Factory, private val keeping: Keeping? = null,
+    /** Whether something of that length is the film: nothing is kept of what isn't. */
+    private val isFilm: (length: Long) -> Boolean = { true },
 ) : BaseDataSource(/* isNetwork = */ true) {
     private var spec: DataSpec? = null
     private var film: KeptFilm? = null
@@ -162,10 +164,10 @@ class KeptDataSource(
         transferInitializing(dataSpec)
         spec = dataSpec
         position = dataSpec.position
-        film = KeptFilm.find(store(), key)
+        film = KeptFilm.find(store(), key)?.let { if (isFilm(it.length)) it else { it.forget(); null } }
         val asked = dataSpec.length
         // Of unknown length, nothing can be kept.
-        val total = film?.length ?: connect(position)?.also { if (keeping != null) film = KeptFilm.new(store(), key, it) }
+        val total = film?.length ?: connect(position)?.also { if (keeping != null && isFilm(it)) film = KeptFilm.new(store(), key, it) }
         if (total != null && position > total) {
             film?.forget()
             throw DataSourceException(PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE)
