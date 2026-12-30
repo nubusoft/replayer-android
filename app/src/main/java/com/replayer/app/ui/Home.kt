@@ -556,7 +556,8 @@ private fun homeCardWidth() = Specs.Poster.rowWidth()
 /** TV: the focused card stays at the row's left edge (after [start]) and the row scrolls under it. */
 @OptIn(ExperimentalFoundationApi::class)
 private class PinStart(private val start: Float) : BringIntoViewSpec {
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - start
+    // The title above it is laid out in whole pixels: less than one is there already, or a row would shift by one as it gets the focus.
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = (offset - start).takeIf { kotlin.math.abs(it) >= 1f } ?: 0f
 
     @Suppress("DEPRECATION")
     override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float> = tween(Tokens.ROW_SCROLL_MS, easing = FastOutSlowInEasing)

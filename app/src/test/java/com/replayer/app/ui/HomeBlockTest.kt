@@ -85,11 +85,14 @@ class HomeBlockTest(private val device: String, private val size: Int, private v
         val row = popular(R.string.nav_movies)
         // The first film has a logo, the second a written title.
         val logo = gap(row)
+        val before = top(row)
         val screen = RuntimeEnvironment.getApplication().resources.displayMetrics.heightPixels
         val title = top(row)
         assertTrue("$logo px under the overview", logo >= 16 * px - 2)
         if (tv) {
             until("the first card's focus") { focused().isNotEmpty() }
+            rule.mainClock.advanceTimeBy(500)
+            assertEquals("nor as it gets the focus", before, top(row), 0f)
             for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) activity.onActivity { it.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_DPAD_RIGHT)) }
             until("the second card") { HomeFocus.value?.tmdbId == 903L }
         } else HomeFocus.value = HomeFocus.value!!.copy(titleId = 3, tmdbId = 903)
