@@ -295,6 +295,9 @@
     <string name="preview">Preview in Home</string>
     <string name="preview_help">A title you stop on in Continue watching plays for 30 seconds behind the page, in stereo and never in HDR.</string>
     <string name="preview_on">Play the preview</string>
+    <string name="addon_ahead">Read addons\' files ahead</string>
+    <string name="addon_ahead_help">An addon\'s files are read and got ready before playing, as the others are. Whoever runs the addon sees it as if you played them, and your debrid service may count it. Never those the addon marks as not instant.</string>
+    <string name="addon_ahead_on">Read them ahead</string>
     <string name="open_title">Open title page</string>
     <string name="storage">Storage</string>
     <string name="storage_help">What is kept to open at once. The least recently used goes first. The catalog doesn\'t count.</string>

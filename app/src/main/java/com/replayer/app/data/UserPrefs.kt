@@ -174,6 +174,11 @@ class UserPrefs(private val sp: SharedPreferences, private val language: () -> S
         get() = yes("preview", true)
         set(v) = put { putBoolean("preview", v) }
 
+    /** The two above are also for the files of addons, whose makers see each as played (standard B812). */
+    var addonAhead: Boolean
+        get() = yes("addon_ahead", true)
+        set(v) = put { putBoolean("addon_ahead", v) }
+
     /** The most that [Kept] takes, in bytes: any from [KeptStore.LEAST_LIMIT], offered or not, or null when it is a [diskPercent]. */
     var diskLimit: Long?
         get() = if (diskPercent != null) null else (storedLimit()?.opt("bytes") as? Number)?.toLong()?.takeIf { it >= KeptStore.LEAST_LIMIT } ?: KeptStore.DEFAULT_LIMIT

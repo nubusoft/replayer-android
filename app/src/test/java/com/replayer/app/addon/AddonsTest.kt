@@ -17,8 +17,10 @@ import com.replayer.app.debrid.Debrid
 import com.replayer.app.debrid.Unlocker
 import com.replayer.app.nebula.ResolveError
 import com.replayer.app.nebula.ResolveException
+import com.replayer.app.player.askAhead
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -139,6 +141,28 @@ class AddonsTest {
             assertEquals("switched off, it is asked for nothing", ResolveError.NOT_AVAILABLE, failed(uri))
             assertTrue(addons.files(film).isEmpty())
         } finally { Playback.unlocker = asks }
+    }
+
+    /** B811, B812 */
+    @Test fun `a file is opened before Play only if the setting is on and its addon says it is ready`() {
+        addons.add("https://addon.test/k3y/manifest.json")
+        fun waits(name: String) = """{"url": "https://a.test/$name", "behaviorHints": {"filename": "$name.mkv", "videoSize": 5, "cached": false}}"""
+        fake.pages[path] = streams(stream("https://a.test/1", "Ready.mkv"), waits("Waits"))
+        ask()
+        val (ready, waiting) = addons.files(film).map { it.uri }
+        try {
+            assertEquals("off", listOf(false, false), listOf(ready, waiting).map(Addons::mayAhead))
+            assertThrows(CancellationException::class.java) { askAhead(ready, null, null) }
+            assertTrue("any other's", Addons.mayAhead("nebula://1"))
+            Addons.ahead = { true }
+            assertEquals(listOf(true, false), listOf(ready, waiting).map(Addons::mayAhead))
+            assertEquals("https://a.test/1", askAhead(ready, null, null).link?.url)
+            assertThrows(CancellationException::class.java) { askAhead(waiting, null, null) }
+            assertFalse("one that nothing is known of", Addons.mayAhead(ready.dropLast(1) + "x"))
+            fake.pages[path] = streams(waits("Ready"))
+            addons.forget(ready)
+            assertThrows("it says so by now", CancellationException::class.java) { askAhead(ready, null, null) }
+        } finally { Addons.ahead = { false } }
     }
 
     /** B960, F169 */

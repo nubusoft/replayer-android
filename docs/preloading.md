@@ -12,6 +12,8 @@ The rules are the shared standard's (B800–B809), the same in Replayer for LG. 
 - **When a film is closed**, from where it was left, to go on at once.
 - One at a time and the newest wins (`data/Preparer.kt`; on a TV the page asks for nothing under the open list of files).
   Failures are silent, except on the file's row: Play asks again and explains them.
+- Settings → Playback → "Leer antes los archivos de addons" (`UserPrefs.addonAhead`, on by default; also on the phone page) turned off leaves out addons' files
+  (B811). Those that the addon says aren't ready are always left out (B812).
 - Settings → Playback → "Preparar por adelantado" (`UserPrefs.prepare`, on by default; also on the phone page) turns all of it off.
 
 ## What is got ready (`player/Ahead.kt`)

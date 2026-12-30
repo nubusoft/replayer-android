@@ -606,6 +606,8 @@ object RemotePage {
               ...about(${js(R.string.preview)}, ${js(R.string.preview_help)}),
               check(${js(R.string.preview_on)}, pb.preview, v => save({playback: {preview: v}})),
             ]),
+            ...about(${js(R.string.addon_ahead)}, ${js(R.string.addon_ahead_help)}),
+            check(${js(R.string.addon_ahead_on)}, pb.addonAhead, v => save({playback: {addonAhead: v}})),
             ...(pb.engine ? [...about(${js(R.string.player_engine)}, ${js(R.string.player_engine_help)}),
             select([['EXO', 'ExoPlayer'], ['MPV', ${js(R.string.engine_mpv)}]], pb.engine, v => save({playback: {engine: v}}))] : []),
             ...about(${js(R.string.audio_decoding)}, ${js(R.string.audio_decoding_help)}),

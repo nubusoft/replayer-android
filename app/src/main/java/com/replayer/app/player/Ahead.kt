@@ -9,6 +9,7 @@ import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import com.replayer.app.data.Kept
+import com.replayer.app.data.Playback
 import com.replayer.app.data.Preparer
 import com.replayer.app.ui.isTv
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +29,7 @@ object Ahead {
         val app = context.applicationContext
         preparer = Preparer(
             MainScope(), on,
-            ask = { w -> runInterruptible(Dispatchers.IO) { askFor(w.uri, w.season, w.episode) } },
+            ask = { w -> runInterruptible(Dispatchers.IO) { askAhead(w.uri, w.season, w.episode) } },
             read = { w, asked, onHeader -> read(app, w.uri, w.fromMs, asked, onHeader) },
             known = FileFactsStore::has,
         )
@@ -46,10 +47,15 @@ object Ahead {
             // Of a file of the user's own servers only what it is (standard F141): nothing of it is kept (B911).
             if (link.network != null) { FileFactsStore.read(context, uri, link, null); return@withFile onHeader() }
             val keeping = withContext(Dispatchers.IO) { Keeping(Kept.store) }
-            FileFactsStore.read(context, uri, link, keeping)
-            onHeader()
-            val source = videoSource(link, videoHttp(), keeping)
-            runInterruptible(Dispatchers.IO) { readStretch(link.url, source.createDataSource(), fromMs * 1000, KEPT_US) { !keeping.wantsMore } }
+            try {
+                FileFactsStore.read(context, uri, link, keeping)
+                onHeader()
+                val source = videoSource(link, videoHttp(), keeping)
+                runInterruptible(Dispatchers.IO) { readStretch(link.url, source.createDataSource(), fromMs * 1000, KEPT_US) { !keeping.wantsMore } }
+            } finally {
+                // A link that opens something else, such as a notice, isn't kept for Play (standard F168).
+                if (link.given?.isAnother == true) Playback.forget(uri)
+            }
         }
     }
 }

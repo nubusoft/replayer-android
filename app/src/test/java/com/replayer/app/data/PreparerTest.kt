@@ -23,10 +23,11 @@ class PreparerTest {
     private var stuck = false
     private var now = 0L
 
-    private fun TestScope.preparer() = Preparer(
+    private fun TestScope.preparer(may: (String) -> Boolean = com.replayer.app.addon.Addons::mayAhead) = Preparer(
         backgroundScope, { on },
         ask = { did += "ask ${it.uri}"; link?.await(); if (refuses) throw IOException("no"); it.uri },
         read = { w, _, header -> header(); did += "read ${w.uri}@${w.fromMs}"; if (stuck) awaitCancellation() },
+        may = may,
         clock = { now },
     )
 
@@ -45,7 +46,22 @@ class PreparerTest {
     @Test fun nothingOfAnAddonIsAskedForBeforePlay() = runTest {
         val p = preparer()
         p.focus(film("addon:id/1")); wait(5_000)
+        p.play("addon:id/1"); p.next(film("addon:id/2")); wait(5_000)
+        p.closed(film("addon:id/1", 60_000)); wait(5_000)
         assertEquals(emptyList<String>(), did)
+    }
+
+    /** B812: which may be is known when each is rested on. */
+    @Test fun oneOfAnAddonThatMayBeIsGotReadyAsAnyOther() = runTest {
+        val may = mutableSetOf("addon:id/1", "addon:id/2")
+        val p = preparer(may::contains)
+        p.focus(film("addon:id/1")); wait(600)
+        p.focus(film("addon:id/3")); wait(600)
+        p.play("addon:id/1"); p.next(film("addon:id/2")); wait(100)
+        assertEquals(listOf("ask addon:id/1", "read addon:id/1@0", "ask addon:id/2", "read addon:id/2@0"), did)
+        may.clear()
+        p.closed(film("addon:id/1", 60_000)); wait(600)
+        assertEquals(4, did.size)
     }
 
     @Test fun oneThatIsReadyIsNotPreparedAgainWhileItsLinkLasts() = runTest {

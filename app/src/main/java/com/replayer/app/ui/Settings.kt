@@ -329,6 +329,14 @@ private fun PlaybackSection() {
         if (isTv()) SettingRow(stringResource(R.string.preview), stringResource(R.string.preview_help)) {
             Chips { SelectChip(stringResource(R.string.preview_on), prefs.preview, { prefs.preview = !prefs.preview }) }
         }
+        SettingRow(stringResource(R.string.addon_ahead), stringResource(R.string.addon_ahead_help)) {
+            Chips {
+                SelectChip(stringResource(R.string.addon_ahead_on), prefs.addonAhead, {
+                    prefs.addonAhead = !prefs.addonAhead
+                    if (!prefs.addonAhead) Ahead.stop()
+                })
+            }
+        }
         if (com.replayer.app.player.mpvAvailable) SettingRow(stringResource(R.string.player_engine), stringResource(R.string.player_engine_help)) {
             Chips {
                 SelectChip("ExoPlayer", prefs.playerEngine == EngineKind.EXO, { prefs.playerEngine = EngineKind.EXO })

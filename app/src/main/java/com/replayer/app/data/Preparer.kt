@@ -30,6 +30,8 @@ class Preparer<T>(
     private val read: suspend (Wanted, T, onHeader: () -> Unit) -> Unit,
     /** Its header was read before: there is nothing to show meanwhile. */
     private val known: (String) -> Boolean = { false },
+    /** Whether this file may be asked for before Play (B811, B812). */
+    private val may: (String) -> Boolean = Addons::mayAhead,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private class Task(val wanted: Wanted, val closed: Boolean) {
@@ -57,8 +59,6 @@ class Preparer<T>(
 
     /** The focus arrived at Play or at a file. */
     fun focus(wanted: Wanted) {
-        // Nothing of an addon's is asked for before Play (B811).
-        if (Addons.isOne(wanted.uri)) return
         leaving?.cancel()
         if (playing) under = wanted else if (on()) start(wanted, REST_MS)
     }
@@ -94,7 +94,7 @@ class Preparer<T>(
 
     /** The next episode, when the one playing is about to end. As often as wished. */
     fun next(wanted: Wanted) {
-        if (!playing || !on() || next == wanted.uri || Addons.isOne(wanted.uri)) return
+        if (!playing || !on() || next == wanted.uri) return
         next = wanted.uri
         start(wanted, 0)
     }
@@ -110,6 +110,7 @@ class Preparer<T>(
         if (task?.wanted == wanted) return
         stop()
         failed = null
+        if (!may(wanted.uri)) return
         val now = clock()
         ready.values.removeAll { now - it >= Playback.LINK_TTL_MS }
         if (wanted in ready) return

@@ -39,6 +39,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.replayer.app.BuildConfig
 import com.replayer.app.addon.Addons
+import com.replayer.app.addon.FilesOf
 import com.replayer.app.catalog.CatalogRepository
 import com.replayer.app.catalog.PlaybackPrefs
 import com.replayer.app.catalog.Quality
@@ -128,10 +129,10 @@ internal fun withLeft(left: String, files: List<Source>): List<Source> {
  * if there is nothing else. Another one from Usenet comes after all of the rest, whatever they are (B228). Null: none. [unfit]: files
  * that won't do, whatever the catalog says.
  */
-internal fun previewFile(left: String, files: List<Source>, prefs: PlaybackPrefs, unfit: (String) -> Boolean = { false }): Source? {
+internal fun previewFile(left: String, files: List<Source>, prefs: PlaybackPrefs, ahead: Boolean = false, unfit: (String) -> Boolean = { false }): Source? {
     val fit = files.filter {
-        // Nothing of an addon's is opened before Play (B811).
-        !Addons.isOne(it.uri) && it.playable && !it.hdr && it.hdrFormat == null && !unfit(it.uri) && (it.uri == left || it.uri.startsWith("nebula://") || it.uri.usenet)
+        // Nothing of an addon's is opened before Play (B811), unless [ahead], and never what isn't ready (B812).
+        (!Addons.isOne(it.uri) || ahead && it.ready) && it.playable && !it.hdr && it.hdrFormat == null && !unfit(it.uri) && (it.uri == left || it.uri.startsWith("nebula://") || it.uri.usenet || Addons.isOne(it.uri))
     }
     return fit.firstOrNull { it.uri == left && it.quality != Quality.UHD } ?: fit.minWithOrNull(
         compareBy<Source> { it.uri != left && it.uri.usenet }
@@ -200,7 +201,7 @@ fun rememberPreview(repo: CatalogRepository): PreviewFilm {
     val film = remember { PreviewFilm() }
     // Without it there is a dialog on top, the screen saver or another app.
     val rest = HomePreview.rest.takeIf { prefs.preview && LocalWindowInfo.current.isWindowFocused }
-    LaunchedEffect(rest) {
+    LaunchedEffect(rest, prefs.addonAhead) {
         film.hide()
         if (rest == null) return@LaunchedEffect
         delay(REST_MS)
@@ -254,10 +255,13 @@ internal val lengths: MutableMap<String, Long> = java.util.concurrent.Concurrent
 internal fun choose(repo: CatalogRepository, p: Playing, prefs: PlaybackPrefs, leftMs: Long): Source? {
     val off = Playback.isOff(p.uri)
     if (off) runCatching { repo.lookUp(p.card) }
+    val ahead = Addons.ahead()
+    // Its addon's list says whether it is there, and ready.
+    if (ahead && !off && Addons.isOne(p.uri)) runCatching { repo.addons?.isGone(p.uri, FilesOf(p.card.type, p.card.tmdbId, p.season, p.episode)) }
     val listed = repo.filesOf(p)
     val left = if (off) SourcePicker.best(listed, prefs, Playback.deviceCaps())?.uri ?: return null else p.uri
     fun chosen(files: List<Source>) = previewFile(
-        left, withLeft(left, files).map(FileFactsStore::apply).map { if (it.uri in tall) it.copy(quality = Quality.UHD) else it }, prefs,
+        left, withLeft(left, files).map(FileFactsStore::apply).map { if (it.uri in tall) it.copy(quality = Quality.UHD) else it }, prefs, ahead,
     ) { it in refused || Playback.isOff(it) || (it != p.uri && otherCut(lengths[it], leftMs)) }
     val first = chosen(listed)
     val known = first != null && !(first.uri.usenet && first.quality == Quality.UNKNOWN)
@@ -282,7 +286,7 @@ private suspend fun play(
         ?: return Unit.also { android.util.Log.i("replayer.preview", "not shown: no suitable file") }
     val uri = file.uri
     val asked = try {
-        inTime { runInterruptible(Dispatchers.IO) { askFor(uri, p.season, p.episode) } }
+        inTime { runInterruptible(Dispatchers.IO) { askAhead(uri, p.season, p.episode) } }
     } catch (e: PackedRelease) {
         // It never will: coming back to the card tries the next.
         refused += uri
@@ -304,6 +308,12 @@ private suspend fun play(
             player.prepare()
             // Nothing is decoded before knowing what it is: the TV would already have changed.
             val tracks = inTime { told.tracks.await() }
+            if (link.given?.isAnother == true) {
+                refused += uri
+                Playback.forget(uri)
+                android.util.Log.i("replayer.preview", "not shown: its link opens another file")
+                return@withFile
+            }
             if (cut.get()) FileFactsStore.putCut(uri)
             if (player.duration > 0) lengths[uri] = player.duration
             if (uri != p.uri && otherCut(lengths[uri], leftMs)) {

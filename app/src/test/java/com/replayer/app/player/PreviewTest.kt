@@ -14,8 +14,8 @@ class PreviewTest {
     private val prefs = PlaybackPrefs(combos = TrackCombo.defaults("es"))
     private fun file(uri: String, quality: Quality = Quality.FHD, hdr: Boolean = false, languages: List<String> = listOf("es"), size: Long = 10) =
         Source(0, uri, quality, hdr, false, languages, emptyList(), false, size)
-    private fun chosen(left: String, vararg files: Source, unfit: (String) -> Boolean = { false }) =
-        previewFile(left, withLeft(left, files.toList()), prefs, unfit)?.uri
+    private fun chosen(left: String, vararg files: Source, ahead: Boolean = false, unfit: (String) -> Boolean = { false }) =
+        previewFile(left, withLeft(left, files.toList()), prefs, ahead, unfit)?.uri
 
     /** B227 */
     @Test fun `the file that was left, if it is neither HDR nor above 1080p`() {
@@ -98,6 +98,15 @@ class PreviewTest {
     @Test fun `nothing of an addon's is previewed`() {
         assertEquals(null, chosen("addon:id/1", file("addon:id/1"), file("addon:id/2")))
         assertEquals("nebula://1", chosen("addon:id/1", file("addon:id/1"), file("nebula://1")))
+    }
+
+    /** B812 */
+    @Test fun `with its setting on an addon's is, as any other, unless it isn't ready`() {
+        val waits = file("addon:id/1").copy(ready = false)
+        assertEquals("addon:id/1", chosen("addon:id/1", file("addon:id/1"), file("nebula://1"), ahead = true))
+        assertEquals("nebula://1", chosen(waits.uri, waits, file("nebula://1"), ahead = true))
+        assertEquals("addon:id/2", chosen(waits.uri, waits, file("addon:id/2"), ahead = true))
+        assertNull(chosen(waits.uri, waits, ahead = true))
     }
 
     @Test fun aFilmThatHasJustClosedWaitsForTheRemote() {

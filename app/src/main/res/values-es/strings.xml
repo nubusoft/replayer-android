@@ -293,6 +293,9 @@
     <string name="preview">Avance en Inicio</string>
     <string name="preview_help">Al pararte en un título de Seguir viendo, se ve 30 segundos detrás de la página, en estéreo y nunca en HDR.</string>
     <string name="preview_on">Reproducir el avance</string>
+    <string name="addon_ahead">Leer antes los archivos de addons</string>
+    <string name="addon_ahead_help">Los archivos de un addon se leen y se preparan antes de reproducir, como los demás. Quien lleva el addon lo ve como si los reprodujeras, y tu servicio debrid puede contarlo. Nunca los que el addon marca como no inmediatos.</string>
+    <string name="addon_ahead_on">Leerlos antes</string>
     <string name="open_title">Ver ficha</string>
     <string name="storage">Almacenamiento</string>
     <string name="storage_help">Lo que se guarda para abrir al momento. Lo que lleva más tiempo sin usarse se va primero. El catálogo no cuenta.</string>

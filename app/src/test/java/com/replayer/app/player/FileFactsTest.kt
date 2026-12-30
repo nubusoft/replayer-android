@@ -13,6 +13,7 @@ import com.replayer.app.catalog.Source
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -136,6 +137,11 @@ class FileFactsStoreTest {
         FileFactsStore.put(uri, facts.copy(quality = Quality.HD))
         FileFactsStore.init(context)
         assertEquals(Quality.HD, FileFactsStore.apply(file).quality)
+        val given = AddonLink(size = 9_000_000_000).apply { opened(3_000_000) }
+        assertThrows("read ahead (B812), a notice changes nothing", java.io.IOException::class.java) { FileFactsStore.keep(uri, facts.copy(quality = Quality.SD), given) }
+        assertEquals(Quality.HD, FileFactsStore.apply(file).quality)
+        FileFactsStore.keep(uri, facts, given.apply { opened(9_000_000_000) })
+        assertEquals(Quality.FHD, FileFactsStore.apply(file).quality)
     }
 
     private val context = ApplicationProvider.getApplicationContext<Context>()

@@ -65,6 +65,7 @@ class ReplayerApp : Application() {
         com.replayer.app.data.Kept.init(cacheDir) { userPrefs.diskBytes(it) }
         coil3.SingletonImageLoader.setSafe(::imageLoader)
         com.replayer.app.player.Ahead.init(this) { userPrefs.prepare }
+        Addons.ahead = { userPrefs.addonAhead }
         Playback.language = { com.replayer.app.data.appLanguage(this) }
         Playback.device = com.replayer.app.player.DeviceAnswers(this).apply { listen(this@ReplayerApp) }
         com.replayer.app.data.TmdbLogos.init(this)

@@ -184,7 +184,7 @@ class UserPrefsTest {
     @Test fun `a yes or no that is something else reads as its default`() {
         val on = mapOf<String, UserPrefs.() -> Boolean>(
             "forced_subtitles" to { forcedSubtitles }, "prefer_atmos" to { preferAtmos }, "prefer_remux" to { preferRemux }, "ass_file_style" to { assFileStyle },
-            "dv_convert" to { dolbyVisionConvert }, "prepare" to { prepare }, "preview" to { preview }, "background_sync" to { backgroundSync },
+            "dv_convert" to { dolbyVisionConvert }, "prepare" to { prepare }, "preview" to { preview }, "addon_ahead" to { addonAhead }, "background_sync" to { backgroundSync },
             "x_update_check" to { updateCheck }, "provider_network" to { networkTitles },
         )
         val off = mapOf<String, UserPrefs.() -> Boolean>("match_frame_rate" to { matchFrameRate }, "match_resolution" to { matchResolution }, "catalog_notice" to { catalogNotice })

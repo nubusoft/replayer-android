@@ -229,6 +229,12 @@ class Addons(
         return file
     }
 
+    /** Whether the file at [uri] may be opened before Play (B812), by what its addon last said: never one that isn't ready, which would set a download going. */
+    private fun mayAhead(uri: String): Boolean {
+        val answer = about[uri]?.let { of -> of(uri)?.let { answers[it.id to of] } } ?: return false
+        return ahead() && answer.files.any { it.source.uri == uri && it.source.ready }
+    }
+
     /** Whether the file at [uri], of [of], is in its addon's list no longer, or the addon isn't there: another is played in its place (F169). Blocking. */
     fun isGone(uri: String, of: FilesOf): Boolean {
         val answer = ask(of(uri) ?: return true, of, again = false)
@@ -254,6 +260,15 @@ class Addons(
 
         /** The app's own; none in a test that doesn't put one. */
         var shared: Addons? = null
+
+        /** The setting that lets files of addons be opened before Play (B812). Set by [com.replayer.app.ReplayerApp] at start; off without it. */
+        var ahead: () -> Boolean = { false }
+
+        /** Whether the file at [uri] may be opened before Play: any but an addon's, and of those as [ahead] and the addon say. Asks nobody. */
+        fun mayAhead(uri: String) = !isOne(uri) || shared?.mayAhead(uri) == true
+
+        /** The same once its addon was asked again, if it was due. Blocking. */
+        fun mayAheadNow(uri: String) = !isOne(uri) || ahead() && shared?.file(uri)?.source?.ready == true
 
         private const val AT_ONCE = 6
         private const val MOST = 300

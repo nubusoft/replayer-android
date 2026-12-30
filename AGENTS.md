@@ -63,7 +63,7 @@ text in `assets/licences`: a new dependency is added there too, and a new versio
 - `origin/`: the optional Origin catalog (Newznab-style API, the user's own address and key). `catalog/Combined.kt`:
   `CatalogRepository`, the one catalog the UI sees, merging Nebula (`NebulaReader`), Origin and the addons by type and TMDB id.
 - `addon/`: the addons of Stremio's protocol (standard F160 to F172, B940 to B961): `docs/ui.md` (Addons). An addon's address and links can hold keys: never in a log or an error, never
-  to a debrid service, and nothing of its files is opened before Play.
+  to a debrid service, and nothing of a file that it says isn't ready is opened before Play (B812).
 - `themes/`: themes as design token files (DTCG 2025.10), exported and imported: `docs/themes.md`. The names in the file are never renamed.
 - `usenet/`: plays plain videos straight from the user's Usenet servers (NNTP over TLS, NZB, yEnc). Rules, limits and
   memory budget of both: `docs/usenet.md`. Their `local.properties` seeds reach debug and perf builds.

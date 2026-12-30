@@ -197,6 +197,15 @@ object FileFactsStore {
         else if (replaced) stamps.edit { remove(key) }
     }
 
+    /** [put] of what was [read] through a link that goes with [given], unless it opened something else in the file's place (standard F168). */
+    internal fun keep(uri: String, read: FileFacts, given: AddonLink?) {
+        if (given?.isAnother == true) {
+            Playback.forget(uri)
+            throw IOException("Not the file")
+        }
+        put(uri, read)
+    }
+
     /** One at a time: each opens the file with every connection it may use. */
     private val turn = Mutex()
 
@@ -204,11 +213,9 @@ object FileFactsStore {
     suspend fun read(context: Context, s: Source) = turn.withLock {
         if (has(s)) return@withLock
         withTimeout(READ_TIMEOUT_MS) {
-            val asked = runInterruptible(Dispatchers.IO) { askFor(s.uri, s.season, s.episode) }
+            val asked = runInterruptible(Dispatchers.IO) { askAhead(s.uri, s.season, s.episode) }
             withFile(context, asked, asked.videos.firstOrNull()) {
-                val read = factsOf(context.applicationContext, it)
-                if (it.given?.isAnother == true) throw IOException("Not the file")
-                put(s.uri, read)
+                keep(s.uri, factsOf(context.applicationContext, it), it.given)
             }
         }
     }
@@ -216,9 +223,7 @@ object FileFactsStore {
     /** The same while getting the file ready to play: what is read of it is kept. */
     internal suspend fun read(context: Context, uri: String, link: ResolvedLink, keeping: Keeping?) = turn.withLock {
         if (!has(uri)) withTimeout(READ_TIMEOUT_MS) {
-            val read = factsOf(context, link, keeping)
-            if (link.given?.isAnother == true) throw IOException("Not the file")
-            put(uri, read)
+            keep(uri, factsOf(context, link, keeping), link.given)
         }
     }
 
@@ -259,6 +264,15 @@ fun askFor(uri: String, season: Int?, episode: Int?): Asked {
     if (!uri.startsWith("origin:")) return Asked(Playback.resolveCached(uri))
     val api = Playback.secrets.origin() ?: throw IOException("Catalog disabled")
     return Asked(null, api.videosAt(uri, season, episode).ifEmpty { throw IOException("No video") })
+}
+
+/** What its addon says no longer lets it be opened before Play: nothing to tell anyone. */
+private class NotAhead : CancellationException("Not before Play")
+
+/** [askFor] when nobody pressed Play. Blocking. */
+fun askAhead(uri: String, season: Int?, episode: Int?): Asked {
+    if (!Addons.mayAheadNow(uri)) throw NotAhead()
+    return askFor(uri, season, episode)
 }
 
 /** [block] with the link of [asked], or with a Usenet stream of [video], of [budget] bytes, that is closed afterwards. */

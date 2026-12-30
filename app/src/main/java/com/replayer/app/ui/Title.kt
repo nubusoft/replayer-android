@@ -721,8 +721,8 @@ private fun TextStyle.overArt() = copy(shadow = Tokens.textShadow)
 private fun SourceRow(s: Source, best: Boolean, label: String? = null, focus: FocusRequester?, wanted: () -> Wanted, onClick: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    // Of an addon's nothing is read before it plays (B811).
-    val done = FileFactsStore.has(s) || Addons.isOne(s.uri)
+    @Suppress("UNUSED_VARIABLE") val rev = LocalPrefs.current.revision.intValue
+    val done = FileFactsStore.has(s) || !Addons.mayAhead(s.uri)
     var reading by remember(s.uri) { mutableStateOf(false) }
     var failed by remember(s.uri) { mutableStateOf(false) }
     suspend fun read() {

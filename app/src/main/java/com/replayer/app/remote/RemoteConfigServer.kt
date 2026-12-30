@@ -526,7 +526,7 @@ class RemoteConfigServer private constructor(
                 JSONObject().put("combos", JSONArray(prefs.trackCombos.map { it.toJson() })).put("forcedSubtitles", prefs.forcedSubtitles).put("maxQuality", prefs.maxQuality?.name ?: "")
                     .put("preferAtmos", prefs.preferAtmos).put("preferRemux", prefs.preferRemux)
                     .put("engine", prefs.playerEngine.name.takeIf { com.replayer.app.player.mpvAvailable })
-                    .put("audioDecoding", prefs.audioDecoding.name).put("prepare", prefs.prepare)
+                    .put("audioDecoding", prefs.audioDecoding.name).put("prepare", prefs.prepare).put("addonAhead", prefs.addonAhead)
                     .put("volumeBoost", prefs.volumeBoost).put("volumeBoostOptions", JSONArray(BOOST_LEVELS))
                     .put("dolbyVisionConvert", prefs.dolbyVisionConvert)
                     // TVs only: absent elsewhere, so the page doesn't show it.
@@ -755,6 +755,10 @@ class RemoteConfigServer private constructor(
             if (p.has("prepare")) {
                 val v = bool(p, "prepare", "playback")
                 saves += { prefs.prepare = v; if (!v) Ahead.stop() }
+            }
+            if (p.has("addonAhead")) {
+                val v = bool(p, "addonAhead", "playback")
+                saves += { prefs.addonAhead = v; if (!v) Ahead.stop() }
             }
             if (p.has("audioDecoding")) {
                 val v = AudioDecoding.entries.firstOrNull { it.name == p.optString("audioDecoding") }
