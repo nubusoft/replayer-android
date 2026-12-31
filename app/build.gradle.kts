@@ -136,6 +136,7 @@ android {
     testOptions.unitTests {
         isReturnDefaultValues = true
         isIncludeAndroidResources = true // ScreensTest draws the real screens
+        all { it.maxHeapSize = "1g" } // Gradle's 512 MB isn't enough for the films of 50 MB that MissingIndexTest makes in memory
     }
 
     buildFeatures {
