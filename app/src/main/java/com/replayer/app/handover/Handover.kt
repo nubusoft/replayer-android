@@ -186,7 +186,7 @@ class Handover(private val context: Context) {
         return Handed(missing, all)
     }
 
-    /** The settings as they are stored, but for what was only about that app's own version and its downloaded catalog (F145). */
+    /** The settings as they are stored, but for what was only about that app's own versions, where it looked for them included, and its downloaded catalog (F145). */
     private fun settings(stored: JSONObject) = JSONObject().apply {
         for (name in stored.keys()) if (name.removePrefix("x_") !in NOT_TAKEN) stored.get(name).let { if (it is String || it is Boolean || it is Int || it is Long) put(name, it) }
     }
@@ -300,6 +300,6 @@ class Handover(private val context: Context) {
         const val TAKEN = "taken"
         const val STAGED = "handover.json"
         val THEME = Regex("""imported-[0-9a-f-]{36}\.tokens\.json""")
-        val NOT_TAKEN = setOf(UserPrefs.SETUP_DONE, "update_found", "update_declined", "update_reopen", "catalog_updated", "catalog_titles", "catalog_failure")
+        val NOT_TAKEN = setOf(UserPrefs.SETUP_DONE, "update_source", "update_found", "update_declined", "update_reopen", "catalog_updated", "catalog_titles", "catalog_failure")
     }
 }

@@ -94,7 +94,7 @@ internal class FakePrevious(private val context: Context) {
         fun FakePrevious.full() = apply {
             files["settings.json"] = JSONObject()
                 .put("x_audio_language", "en").put("x_interface_mode", "TV").put("x_update_check", false).put("x_opening", "cinema").put("x_update_found", "9.9.9").put("x_update_declined", "9.9.8")
-                .put("x_update_reopen", "9.9.9").put("x_catalog_updated", 1_766_000_000_000L).put("setup_done", true)
+                .put("x_update_reopen", "9.9.9").put("x_catalog_updated", 1_766_000_000_000L).put("setup_done", true).put("update_source", "https://git.example.org/me/replayer")
                 .put("theme", THEME).put("volume_boost", 150).put("max_quality", "FHD").put("catalog_notice", true).put("catalog_boot", BOOT).put("sub_size", 130).put("provider_network", false)
                 .put("network_favourites", JSONArray().put(JSONObject().put("server", NAS).put("path", "Films")).toString()).toString()
             files["secrets.json"] = JSONObject()

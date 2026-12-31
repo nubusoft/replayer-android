@@ -89,6 +89,7 @@ class HandoverTest {
             assertEquals(TrackCombo.defaults("en"), trackCombos)
             assertEquals("0123456789abcdef", catalogBoot?.fingerprint)
             assertEquals(listOf(FakePrevious.NAS), networkFavourites.map { it.server })
+            assertFalse("where that app looked for its versions", "update_source" in stored("settings").all)
             assertNull("that app's own versions", updateFound ?: updateDeclined ?: updateReopen)
             assertEquals("the catalog is due", 0L, catalogUpdated)
             assertTrue("nothing left to set up (F174)", setupDone)

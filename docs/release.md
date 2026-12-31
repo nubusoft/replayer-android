@@ -121,7 +121,7 @@ The rules are the standard's F144 to F149 and F178. In detail, for the previous 
 - The provider's authority is the previous package and `.handover`. `openFile` gives `/manifest.json`, `/settings.json`, `/secrets.json`, `/library.json` and
   `/themes/<name>`; `query` of `/themes` lists the names, one to a row, in `_display_name`: `imported-<uuid>.tokens.json`, as they are stored.
 - `settings.json`: each stored name with its value, a text, a number or a yes or no; and `x_language`, the language chosen for the app in Android 13 or
-  later. This app puts it in place there; before, it has no such choice and follows the device.
+  later. `update_source` is left behind if it comes: a repository of the previous app's versions has none of this one. This app puts the language in place there; before, it has no such choice and follows the device.
 - `secrets.json`: each stored name with its value opened, always a text (`usenet`, `network`, `addons` and `catalogSettings` are JSON inside a text), but for
   `usenetLimit`, a number. One that is stored and can't be opened is `null`: that is how it gets named. One that isn't stored isn't there. Origin's address
   is in `catalogSettings` and its key is `originKey`: without either it is named as missing.
