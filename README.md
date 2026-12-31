@@ -162,7 +162,7 @@ ANDROID_SERIAL=<tv>,<phone> ./gradlew :app:generateBaselineProfile -Preplayer.pe
 ## How it works
 
 ```
-app/src/main/java/com/replayer/app/   the code's package, older than the app's id
+app/src/main/java/com/nubusoft/replayer/
   net/       the only HTTP code path: https only, size caps, timeouts
   nebula/    Nebula catalog: boot config, signed manifests, encrypted boxes, SQLite, sync, resolver
   origin/    Origin catalog: a Newznab-style API
@@ -173,6 +173,7 @@ app/src/main/java/com/replayer/app/   the code's package, older than the app's i
   network/   the user's own servers: SMB, NFS, SFTP, FTPS, FTP, WebDAV
   data/      library (resume points, watched, My List), preferences, TMDB images and logos, app updates
   player/    ExoPlayer and MPV engines, controls, audio route, info panel
+  handover/  the move from the previous Replayer
   remote/    phone configuration page (HTTPS, QR)
   ui/        screens and the design system
   work/      daily background catalog sync (WorkManager)

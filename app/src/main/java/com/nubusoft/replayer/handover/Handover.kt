@@ -67,7 +67,7 @@ class HoldsData : Exception("there is data here")
  * the disk, which is the moment it is taken; [apply] puts it in place when the app starts again, before anything reads it.
  */
 class Handover(private val context: Context) {
-    /** `com.replayer.app`, and a development build's own. Not this code's package, which has the same name. */
+    /** `com.replayer.app`, and a development build's own. */
     val previous = "com.replayer.app" + context.packageName.removePrefix("com.nubusoft.replayer")
     private val authority = "$previous.handover"
 

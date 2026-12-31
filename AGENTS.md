@@ -1,6 +1,6 @@
 # Replayer (Android: phones, tablets, Google TV)
 
-Kotlin + Jetpack Compose (Media3 comes with the player). Package `com.replayer.app`, shown as **Replayer**. One APK for
+Kotlin + Jetpack Compose (Media3 comes with the player). Package `com.nubusoft.replayer`, shown as **Replayer**. One APK for
 TV and phone, adaptive UI. Everything is native: no WebView.
 **License: GPL-3.0-or-later** (`LICENSE`), required by the MPV engine's libmpv build (FFmpeg with GPL parts). Every
 bundled library, also one inside another, is listed with its authors, licence and source in `ui/Notices.kt` (Settings → About), its licence's
@@ -53,7 +53,7 @@ text in `assets/licences`: a new dependency is added there too, and a new versio
   When it ends it uninstalls Replayer dev from both, data and all.
 - Tests are JVM unit tests, offline (Robolectric fetches its Android image from Maven once). `ScreensTest` draws the real screens: `docs/ui.md` (Design system). The catalog tests run on real SQLite (`sqlite-bundled-jvm` ships host natives).
 
-## Layout (`app/src/main/java/com/replayer/app/`)
+## Layout (`app/src/main/java/com/nubusoft/replayer/`)
 - `net/Http.kt`: **the only HTTP code path** (`httpRequest`/`httpGet`): https only, size caps, timeouts, cancellation by
   thread interrupt, no CR/LF in headers. A request that carries a key says so (`keyed`): it is only
   redirected within its host. Plain http only with `allowHttp`, which only the video player sets.
@@ -65,6 +65,7 @@ text in `assets/licences`: a new dependency is added there too, and a new versio
 - `addon/`: the addons of Stremio's protocol (standard F160 to F172, B940 to B961): `docs/ui.md` (Addons). An addon's address and links can hold keys: never in a log or an error, never
   to a debrid service, and nothing of a file that it says isn't ready is opened before Play (B812).
 - `themes/`: themes as design token files (DTCG 2025.10), exported and imported: `docs/themes.md`. The names in the file are never renamed.
+- `handover/`: takes over the data of the previous Replayer, `com.replayer.app` (standard F144 to F150): `docs/release.md` (Moving from the previous Replayer).
 - `usenet/`: plays plain videos straight from the user's Usenet servers (NNTP over TLS, NZB, yEnc). Rules, limits and
   memory budget of both: `docs/usenet.md`. Their `local.properties` seeds reach debug and perf builds.
 - `network/`: the user's own servers (Network tab and folders in the catalog, standard F130 to F142). `ServerFiles` is all that the rest of the app knows of a protocol, and
@@ -104,7 +105,7 @@ limits: `docs/ui.md` (TV home screen). `MainActivity` is `singleTop` so a card r
 untrusted input (`HomeRows.requested`).
 
 ## Updates (`data/AppUpdate.kt`, `ui/UpdateDialog.kt`)
-Asks git.nebula.sarl, or the repository in `update_source` (B810), for the latest release each time the app comes to the front (`UserPrefs.updateCheck`,
+Asks github.com/nubusoft/replayer-android, or the repository in `update_source` (B810), for the latest release each time the app comes to the front (`UserPrefs.updateCheck`,
 default on; also Settings → About → Check now). A newer version is offered in a dialog, never over the player; "Not now"
 silences that version. Update streams the APK into a `PackageInstaller` session and commits only if its size and the
 SHA-256 in the release's `SHA256SUMS` match; Android enforces the signature, so it is off in debug and perf builds (`BuildConfig.SELF_UPDATE`). Installing closes
