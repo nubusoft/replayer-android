@@ -9,9 +9,8 @@ import java.net.URI
 import org.json.JSONException
 import org.json.JSONObject
 
-/** Where the project is, on a Forgejo: the one place to change. The apps already installed go on looking where theirs says. */
-private const val PROJECT = "https://git.nebula.sarl/Hammr7"
-const val REPLAYER_REPO = "$PROJECT/replayer-android"
+/** Where the project is: the one place to change. The apps already installed go on looking where theirs says. */
+const val REPLAYER_REPO = "https://github.com/nubusoft/replayer-android"
 
 /** The release has no `SHA256SUMS` that says what the file is. */
 class NoSums : IOException("no usable SHA256SUMS")

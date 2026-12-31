@@ -44,7 +44,7 @@ class AppUpdateTest {
         val r = read()!!
         assertEquals(AppRelease("1.2.0", "**Novedades**\r\n- Una\r\n\r\n**Instalación**\r\nDescarga", "${forgejo.repo}/releases/download/v1.2.0/$apk", 5, FakeReleases.sha256(ByteArray(5))), r)
         assertEquals(r, AppRelease.stored(JSONObject(r.toJson().toString()), forgejo.releases))
-        assertNull("one found where the releases were before", AppRelease.stored(r.toJson().put("url", "https://github.com/Hammr7/replayer-android/releases/download/v1.2.0/$apk"), forgejo.releases))
+        assertNull("one found where the releases were before", AppRelease.stored(r.toJson().put("url", "https://git.example.org/nubusoft/replayer-android/releases/download/v1.2.0/$apk"), forgejo.releases))
     }
 
     /** B816 */
@@ -95,6 +95,27 @@ class AppUpdateTest {
         }
     }
 
+    /** What GitHub answers besides a good release: whoever isn't signed in may ask it 60 times an hour. */
+    @Test fun whatElseAGitHubAnswersIsNoUpdateOrAnError() {
+        val github = FakeReleases("replayer-android", "v1.2.0", github = true)
+        github.files += mapOf(apk to ByteArray(5))
+        github.start(5_000, true)
+        try {
+            for (change in listOf<JSONObject.() -> Unit>({ put("draft", true) }, { put("prerelease", true) }, { put("tag_name", "nightly") })) {
+                github.release = change
+                assertNull(github.releases.latest())
+            }
+            github.answer = { null }
+            assertNull("a repository with no release", github.releases.latest())
+            github.public = false
+            assertThrows("one that isn't there", BadAnswer::class.java) { github.releases.latest() }
+            github.fails = fi.iki.elonen.NanoHTTPD.Response.Status.FORBIDDEN
+            assertThrows("asked too often", BadAnswer::class.java) { github.releases.latest() }
+        } finally {
+            github.stop()
+        }
+    }
+
     /** B810 */
     @Test fun aRepositorysAddressIsHttpsWithAnOwnerAndAName() {
         for ((typed, address) in listOf(
@@ -116,7 +137,16 @@ class AppUpdateTest {
     @Test fun onlyGitHubHasItsApiElsewhere() {
         assertEquals("https://api.github.com/repos/me/replayer", Releases.apiOf("https://github.com/me/replayer"))
         for (host in listOf("git.example.org:3000", "notgithub.com", "github.com.example.org")) assertEquals("https://$host/api/v1/repos/me/replayer", Releases.apiOf("https://$host/me/replayer"))
-        assertEquals("https://git.nebula.sarl/api/v1/repos/Hammr7/replayer-android", Releases.apiOf(REPLAYER_REPO))
+    }
+
+    /** The standard's "Not in the standard": where the app's own releases are. */
+    @Test fun theOfficialRepositoryIsNubusoftsOnGitHub() {
+        assertEquals("https://github.com/nubusoft/replayer-android", REPLAYER_REPO)
+        assertEquals("https://api.github.com/repos/nubusoft/replayer-android", Releases.apiOf(REPLAYER_REPO))
+        assertEquals(REPLAYER_REPO, Releases.address(REPLAYER_REPO))
+        assertEquals("$REPLAYER_REPO/releases/download/v1.1.0/SHA256SUMS", Releases(REPLAYER_REPO).file("v1.1.0", "SHA256SUMS"))
+        val asked = AppUpdates::class.java.getDeclaredField("official").apply { isAccessible = true }.get(AppUpdates(context, prefs, CoroutineScope(Dispatchers.Unconfined))) as Releases
+        assertEquals("what is asked unless told otherwise", "$REPLAYER_REPO/releases/download/t/n", asked.file("t", "n"))
     }
 
     @Test fun anotherRepositoryIsAskedInsteadAndTheOldOnesAnswerIsForgotten() {

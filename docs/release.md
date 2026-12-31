@@ -37,7 +37,7 @@ with any other files (`SHA256SUMS`). With a new version of libmpv-android, check
    exactly `<!-- es -->` the Spanish ones, and after `<!-- en -->` the English ones. Apps show the part of their language as plain text, up to its
    `**Instalación**` or `**Installation**` (standard B816). Version 1.0.0 shows all of it up to the first `**Instalación**`: so Spanish goes first.
 5. A release is four files: the APK, Replayer's own source, `SOURCES.tsv` and `SHA256SUMS`. Without the source, as below, it isn't published.
-6. It is published on the project's Forgejo, below. The addresses are in `data/Releases.kt` and go into every APK: apps already installed go on asking
+6. It is published on GitHub, below. The addresses are in `data/Releases.kt` and go into every APK: apps already installed go on asking
    there, but where a person has put another repository (standard B810).
 
 ### Before publishing: the checks on an emulator
@@ -55,27 +55,26 @@ files in a release of a public repository of your own, whose address goes in Set
 The picture and the texts of every step (`NNN.png`, `NNN.txt`), `run.log` and the device's log of the whole run (`logcat.txt`) land in that folder. It
 stops at the first step that fails and says which one.
 
-### Publishing on Forgejo
+### Publishing on GitHub
 
-Of version 15, the server's when this was written, read in its source and its API's description (`/api/swagger` where the server offers it).
+At `github.com/nubusoft/replayer-android`.
 
 1. The commit is in the repository, and the repository is public: to whoever hasn't signed in, a private one answers 404, which installed apps take as no
    news. Trying first in a private one is fine.
-2. Make the release as a **draft** with the new tag `vX.Y.Z` on that commit, and its notes. Forgejo makes the tag when the release is published, not before.
-3. Upload every asset, and `SHA256SUMS` last. The web page takes a few files at a time (`max_files` of `/api/v1/settings/attachment`); the API,
-   `POST /api/v1/repos/<owner>/<repo>/releases/<id>/assets?name=<name>` with the file as the form's `attachment`, one a call. The APK is
-   over 70 MB: a proxy before the server may allow less. The token for the API comes from the environment or a file and is never written in a command.
+2. Make the release as a **draft** with the new tag `vX.Y.Z` on that commit, and its notes. GitHub makes the tag when the release is published, not before.
+3. Upload every asset, and `SHA256SUMS` last. A token comes from the environment or a file and is never written in a command.
 4. Compare the draft's list with `SHA256SUMS`: every file, by name and size.
-5. Publish it, not as a pre-release. Installed apps see the latest release by date that is neither a draft nor a pre-release, so nothing older is
-   published after it.
-6. Without signing in: `/api/v1/repos/<owner>/<repo>/releases/latest` gives the tag, and the APK and `SHA256SUMS` download from
-   `/<owner>/<repo>/releases/download/vX.Y.Z/<name>` and pass `sha256sum --check --ignore-missing SHA256SUMS`.
+5. Publish it as the latest release, not as a pre-release. Installed apps ask for the one that GitHub calls latest, so nothing older is published after it as that.
+6. Without signing in: `https://api.github.com/repos/<owner>/<repo>/releases/latest` gives the tag, and the APK and `SHA256SUMS` download from
+   `https://github.com/<owner>/<repo>/releases/download/vX.Y.Z/<name>` and pass `sha256sum --check --ignore-missing SHA256SUMS`.
+
+An app asks GitHub without signing in, which GitHub allows a limited number of times an hour from one address: past it the check fails silently on opening.
 
 A published release's assets aren't changed, but for adding a source archive (below): an app that found it before keeps the checksum it read. A mistake is a new version.
 
 ### `SHA256SUMS`
 
-Forgejo gives no checksum of an asset, so each release has this one, of every other asset. It is what `sha256sum *` (or `shasum -a 256 *`) writes in the
+The app takes no checksum from the server, whichever it is, so each release has this one, of every other asset. It is what `sha256sum *` (or `shasum -a 256 *`) writes in the
 folder of the assets: for each file, 64 hexadecimal digits in lower case, two spaces (or a space and `*`), and the name with no folder. The app
 takes the size from the release and the SHA-256 from here. With no such file, no line for the APK, more than one, or a line in another
 form, it refuses the APK: silently on opening, with a message if the person asked. It guards against a damaged or half-made release; against a

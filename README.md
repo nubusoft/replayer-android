@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://git.nebula.sarl/Hammr7/replayer-android/releases">Download</a> ·
+  <a href="https://github.com/nubusoft/replayer-android/releases">Download</a> ·
   <a href="#getting-started">Getting started</a> ·
   <a href="#features">Features</a> ·
   <a href="#building">Building</a>
@@ -35,7 +35,7 @@ You need Android 7.0 or later, and something to watch:
   nothing else for those that an addon of Stremio's protocol gives as an https link; or
 - a **server of your own** (SMB, NFS, SFTP, FTPS, FTP or WebDAV). It needs no addon.
 
-1. Download the APK from [Releases](https://git.nebula.sarl/Hammr7/replayer-android/releases) and install it. The same file works
+1. Download the APK from [Releases](https://github.com/nubusoft/replayer-android/releases) and install it. The same file works
    on TVs, tablets and phones.
 2. For an addon, press **Add addon** and choose its kind. On a TV, *Configure from phone* does it all from a QR code, with no typing on the remote.
    - *Nebula* takes the HTTPS address of a Kodi addon's site, or of its ZIP. Replayer only reads the catalog's location from
@@ -185,7 +185,7 @@ app/src/main/java/com/replayer/app/   the code's package, older than the app's i
   and no open port. Usenet files go through one more source of the same kind. Expired links are re-resolved silently, at most twice, at the same position. MPV gets there through
   a `replayer://` stream protocol registered with libmpv by `native/mpvstream`.
 
-Both apps follow one shared standard. Rule numbers in the code and docs, such as `B642` or `F61`, are in [replayer-standard](https://git.nebula.sarl/Hammr7/replayer-standard), at the version the `STANDARD` file names.
+Both apps follow one shared standard. Rule numbers in the code and docs, such as `B642` or `F61`, are in [replayer-standard](https://github.com/nubusoft/replayer-standard), at the version the `STANDARD` file names.
 
 Further design notes: [docs/ui.md](docs/ui.md) (UI standard: navigation, layout, focus, player),
 [docs/usenet.md](docs/usenet.md), [docs/preloading.md](docs/preloading.md) (what is got ready and kept), [docs/remote-config.md](docs/remote-config.md),

@@ -40,8 +40,8 @@ class FakeReleases(private val name: String, private val tag: String, private va
     var public = true
     /** Instead of any answer. */
     var fails: Response.Status? = null
-    val repo get() = "https://localhost:$listeningPort/Hammr7/$name"
-    private val api = if (github) "/repos/Hammr7/$name" else "/api/v1/repos/Hammr7/$name"
+    val repo get() = "https://localhost:$listeningPort/nubusoft/$name"
+    private val api = if (github) "/repos/nubusoft/$name" else "/api/v1/repos/nubusoft/$name"
     val releases by lazy { if (github) Releases(repo, "https://localhost:$listeningPort$api") else Releases(repo) }
 
     fun json(): JSONObject {
@@ -56,7 +56,7 @@ class FakeReleases(private val name: String, private val tag: String, private va
     }
 
     override fun serve(session: IHTTPSession): Response {
-        val page = "/Hammr7/$name/releases/download/$tag/"
+        val page = "/nubusoft/$name/releases/download/$tag/"
         if (github && session.uri.startsWith(page)) return newFixedLengthResponse(Response.Status.REDIRECT, "text/plain", "")
             .apply { addHeader("Location", "https://localhost:$listeningPort/objects/${session.uri.removePrefix(page)}?signed=1") }
         fails?.let { return newFixedLengthResponse(it, "text/plain", "") }
