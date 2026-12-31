@@ -15,6 +15,7 @@ plugins {
 }
 
 android {
+    // The code's package, from before the app's id changed: only applicationId is what Android and people know.
     namespace = "com.replayer.app"
     // Pinned NDK for the Rust libdovi binding (native/dovi, built by cargoNdk below).
     ndkVersion = "30.0.16248370"
@@ -23,7 +24,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.replayer.app"
+        applicationId = "com.nubusoft.replayer"
         // Android 7.0: old TV boxes. MPV needs Android 8, so below it ExoPlayer is the only engine (mpvAvailable).
         minSdk = 24
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

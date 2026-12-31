@@ -4,10 +4,10 @@
 # adb shell cmd connectivity set-chain3-enabled false
 
 # Its first setup, skipped with no network: the new version would be offered over it, and "Not now" silences it for good.
-stop com.replayer.app
+stop com.nubusoft.replayer
 shell cmd connectivity set-chain3-enabled true
-shell cmd connectivity set-package-networking-enabled false com.replayer.app
-launch com.replayer.app
+shell cmd connectivity set-package-networking-enabled false com.nubusoft.replayer
+launch com.nubusoft.replayer
 wait 60 ^(Skip all|Omitir todo)$
 key DPAD_LEFT
 focus ^(Skip all|Omitir todo)$
@@ -15,15 +15,15 @@ key DPAD_CENTER
 wait 20 ^(Settings|Ajustes)$
 
 # Closed first: Android closes a running app whose permission changes, and Replayer would open saying so.
-stop com.replayer.app
-shell cmd connectivity set-package-networking-enabled true com.replayer.app
+stop com.nubusoft.replayer
+shell cmd connectivity set-package-networking-enabled true com.nubusoft.replayer
 # As on a first time: nothing left open of an earlier run's questions, and Android's page for allowing it opens too.
 shell for p in com.google.android.packageinstaller com.android.packageinstaller com.android.tv.settings; do am force-stop $p; done
-shell appops set com.replayer.app REQUEST_INSTALL_PACKAGES default
-shell dumpsys package com.replayer.app | grep -m1 versionName= > /data/local/tmp/replayer-check && test -s /data/local/tmp/replayer-check
+shell appops set com.nubusoft.replayer REQUEST_INSTALL_PACKAGES default
+shell dumpsys package com.nubusoft.replayer | grep -m1 versionName= > /data/local/tmp/replayer-check && test -s /data/local/tmp/replayer-check
 
 # Found on opening, with nothing pressed.
-launch com.replayer.app
+launch com.nubusoft.replayer
 wait 60 ^(Replayer [0-9.]+ is available|Replayer [0-9.]+ está disponible)$
 expect ^(Android will ask you to let Replayer|Android te pedirá que permitas a Replayer)
 expect ^(Not now|Ahora no)$
@@ -39,7 +39,7 @@ key DPAD_CENTER
 sleep 2
 focus Replayer
 # After an earlier run Android's page may show the switch on, though it isn't allowed: the first press then only puts it off.
-shell for i in 1 2; do input keyevent DPAD_CENTER; sleep 4; appops get com.replayer.app REQUEST_INSTALL_PACKAGES | grep -q allow && exit 0; done; echo not allowed; exit 1
+shell for i in 1 2; do input keyevent DPAD_CENTER; sleep 4; appops get com.nubusoft.replayer REQUEST_INSTALL_PACKAGES | grep -q allow && exit 0; done; echo not allowed; exit 1
 
 # Its question comes by itself, with the focus on Cancel. Refused, Android usually goes back to its page, and Replayer, under it, says so, with Update still there.
 wait 60 (want to update this app|quieres actualizar esta)
@@ -47,21 +47,21 @@ focus ^(Cancel|Cancelar)$
 key DPAD_CENTER
 gone 30 (want to update this app|quieres actualizar esta)
 # Back from Android's page, unless it closed by itself: in Replayer it would be "Not now".
-shell sleep 3; dumpsys activity activities | grep -m1 topResumedActivity | grep -q com.replayer.app/ || input keyevent BACK
+shell sleep 3; dumpsys activity activities | grep -m1 topResumedActivity | grep -q com.nubusoft.replayer/ || input keyevent BACK
 wait 30 (The installation wasn't accepted|No se ha aceptado la instalación)
 focus ^(Update|Actualizar)$
 
 # Again with no network: what is installed is what was downloaded before. Android asks nothing now that Replayer may install its own update.
-shell cmd connectivity set-package-networking-enabled false com.replayer.app
+shell cmd connectivity set-package-networking-enabled false com.nubusoft.replayer
 key DPAD_CENTER
-shell for i in $(seq 90); do v=$(dumpsys package com.replayer.app | grep -m1 versionName=); test -n "$v" && test "$v" != "$(cat /data/local/tmp/replayer-check)" && exit 0; sleep 2; done; echo still the older version; exit 1
+shell for i in $(seq 90); do v=$(dumpsys package com.nubusoft.replayer | grep -m1 versionName=); test -n "$v" && test "$v" != "$(cat /data/local/tmp/replayer-check)" && exit 0; sleep 2; done; echo still the older version; exit 1
 shell rm /data/local/tmp/replayer-check
-shell cmd connectivity set-package-networking-enabled true com.replayer.app
+shell cmd connectivity set-package-networking-enabled true com.nubusoft.replayer
 shell cmd connectivity set-chain3-enabled false
 
 # The new version opens and has nothing newer to find.
-stop com.replayer.app
-launch com.replayer.app
+stop com.nubusoft.replayer
+launch com.nubusoft.replayer
 wait 60 ^(Settings|Ajustes)$
 sleep 5
 absent (is available|está disponible)$
@@ -77,4 +77,4 @@ key DPAD_RIGHT
 focus ^(Check now|Buscar ahora)$
 key DPAD_CENTER
 wait 30 ^(You have the latest version\.|Tienes la última versión\.)$
-nolog Process: com\.(replayer|trvl)\.app,
+nolog Process: com\.nubusoft\.replayer,

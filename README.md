@@ -149,8 +149,8 @@ A release build is signed with the keystore given by the Gradle properties `TRVL
 and `TRVL_KEY_ALIAS`. Without them the release stays unsigned.
 `-Preplayer.perf=true` builds a release-speed APK signed with the debug key, for testing on your own devices only.
 
-Debug and perf builds are another app, **Replayer dev** (`com.replayer.app.dev`), with its own data: they sit beside a released
-Replayer and never touch what it has stored. The icon and TV banner of both carry a band that says DEV (`app/src/dev/`).
+Debug and perf builds are another app, **Replayer dev** (`com.nubusoft.replayer.dev`), with its own data: they sit beside a released
+Replayer (`com.nubusoft.replayer`) and never touch what it has stored. The icon and TV banner of both carry a band that says DEV (`app/src/dev/`).
 
 The Baseline Profile (`:baselineprofile`) is generated on a TV and a phone (Android 13+, emulators will do) in one run, with the
 catalog already synced in Replayer dev on both:
@@ -162,7 +162,7 @@ ANDROID_SERIAL=<tv>,<phone> ./gradlew :app:generateBaselineProfile -Preplayer.pe
 ## How it works
 
 ```
-app/src/main/java/com/replayer/app/
+app/src/main/java/com/replayer/app/   the code's package, older than the app's id
   net/       the only HTTP code path: https only, size caps, timeouts
   nebula/    Nebula catalog: boot config, signed manifests, encrypted boxes, SQLite, sync, resolver
   origin/    Origin catalog: a Newznab-style API

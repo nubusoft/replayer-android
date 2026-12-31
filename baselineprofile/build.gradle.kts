@@ -17,7 +17,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // As app/build.gradle.kts: a perf build is Replayer dev.
         val perf = providers.gradleProperty("replayer.perf").orNull == "true"
-        buildConfigField("String", "APP_ID", if (perf) "\"com.replayer.app.dev\"" else "\"com.replayer.app\"")
+        buildConfigField("String", "APP_ID", if (perf) "\"com.nubusoft.replayer.dev\"" else "\"com.nubusoft.replayer\"")
     }
 
     buildFeatures.buildConfig = true

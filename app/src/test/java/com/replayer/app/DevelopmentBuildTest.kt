@@ -33,14 +33,14 @@ import kotlin.concurrent.thread
 class DevelopmentBuildTest {
     @Test fun `it has its own id and name`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("com.replayer.app.dev", context.packageName)
+        assertEquals("com.nubusoft.replayer.dev", context.packageName)
         assertEquals("Replayer dev", context.applicationInfo.loadLabel(context.packageManager).toString())
     }
 
     /** F173 */
     @Test fun `it tells servers so, wherever it asks`() {
-        assertEquals("replayer-android/1.0.0", userAgentOf("com.replayer.app", "1.0.0"))
-        assertEquals("replayer-android-dev/1.0.0", userAgentOf("com.replayer.app.dev", "1.0.0"))
+        assertEquals("replayer-android/1.0.0", userAgentOf("com.nubusoft.replayer", "1.0.0"))
+        assertEquals("replayer-android-dev/1.0.0", userAgentOf("com.nubusoft.replayer.dev", "1.0.0"))
         assertEquals("replayer-android-dev/${BuildConfig.VERSION_NAME}", USER_AGENT)
         Playback.secrets = Secrets(ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("agent", Context.MODE_PRIVATE))
         assertEquals(USER_AGENT, Playback.resolverConfig().userAgent)

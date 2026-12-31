@@ -66,7 +66,7 @@ class HoldsData : Exception("there is data here")
  */
 class Handover(private val context: Context) {
     /** `com.trvl.app`, and a development build's own. */
-    val trvl = "com.trvl.app" + context.packageName.removePrefix("com.replayer.app")
+    val trvl = "com.trvl.app" + context.packageName.removePrefix("com.nubusoft.replayer")
     private val authority = "$trvl.handover"
 
     private val staged = AtomicFile(File(context.filesDir, STAGED))
