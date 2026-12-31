@@ -2,9 +2,10 @@
 # enough. English or Spanish. The times are in the device's log, as replayer.check: from the press to playing, and to ten seconds of film. It is
 # paused before each picture: a full film is much for an emulator. It ends on ExoPlayer. When MPV gives a film up, ExoPlayer takes it over and the
 # ten seconds are ExoPlayer's: that fails at the end.
-# Not seen passing whole: on a busy TV emulator ExoPlayer plays the three, and MPV gives them up on opening.
+# Not seen passing whole: on the Android 16 TV emulator ExoPlayer plays the three, and MPV only Big Buck Bunny. With the other two, that emulator's
+# decoder takes MPV's first packets and gives no picture back; decoding in software, MPV plays them there.
 
-shell printf %s 's=$(date +%s); state() { dumpsys media_session | grep -m1 "state=PlaybackState" | sed "s/.*{state=\([A-Z]*\).*, position=\([0-9]*\), buf.*updated=\([0-9]*\).*/\1 \2 \3/"; }; input keyevent DPAD_CENTER; first=; for i in $(seq 100); do sleep 1; set -- $(state); [ "$1" = PLAYING ] || continue; now=$(cut -d. -f1 /proc/uptime); at=$(( $2 / 1000 + now - $3 / 1000 )); took=$(( $(date +%s) - s )); [ -z "$first" ] && first=$at && playing=$took; [ $(( at - first )) -ge 10 ] && log -t replayer.check "$FILM: playing after $playing s, ten seconds of it by $took s" && input keyevent MEDIA_PAUSE && exit 0; [ $took -gt 120 ] && break; done; input keyevent MEDIA_PAUSE; log -t replayer.check "$FILM: not ten seconds of it: first played after ${playing:-never} s, now $(state)"' > /data/local/tmp/replayer-play.sh
+shell printf %s 's=$(date +%s); state() { dumpsys media_session | grep -m1 "state=PlaybackState" | sed "s/.*{state=\([A-Z]*\).*, position=\([0-9]*\), buf.*updated=\([0-9]*\).*/\1 \2 \3/"; }; input keyevent DPAD_CENTER; first=; for i in $(seq 230); do sleep 1; set -- $(state); [ "$1" = PLAYING ] || continue; now=$(cut -d. -f1 /proc/uptime); at=$(( $2 / 1000 + now - $3 / 1000 )); took=$(( $(date +%s) - s )); [ -z "$first" ] && first=$at && playing=$took; [ $(( at - first )) -ge 10 ] && log -t replayer.check "$FILM: playing after $playing s, ten seconds of it by $took s" && input keyevent MEDIA_PAUSE && exit 0; [ $took -gt 240 ] && break; done; input keyevent MEDIA_PAUSE; log -t replayer.check "$FILM: not ten seconds of it: first played after ${playing:-never} s, now $(state)"' > /data/local/tmp/replayer-play.sh
 
 stop com.nubusoft.replayer
 launch com.nubusoft.replayer
@@ -17,6 +18,9 @@ focus ^(Playback|Reproducción)$
 key DPAD_CENTER
 sleep 1
 key DPAD_DOWN 10
+key DPAD_RIGHT
+focus ^MPV
+key DPAD_LEFT
 focus ^ExoPlayer$
 key DPAD_CENTER
 stop com.nubusoft.replayer
@@ -185,5 +189,5 @@ key DPAD_CENTER
 stop com.nubusoft.replayer
 shell rm /data/local/tmp/replayer-play.sh
 nolog replayer\.check.*not ten seconds
-nolog replayer\.mpv.*video can't be shown
+nolog replayer\.mpv.*(video can't be shown|not responding)
 nolog (FATAL EXCEPTION|ANR in com\.)
