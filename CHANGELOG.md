@@ -4,13 +4,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Version 1.1.0, the first one published by Nubusoft.
+
+### Added
+- Moving everything from the previous Replayer (`com.replayer.app`), from its version 1.0.1 on: its settings, addons, accounts, servers, list, watched marks and
+  themes. It is offered each time this one opens while it has nothing of yours, and never replaces what you have here.
+
 ### Changed
+- The app's id is `com.nubusoft.replayer`. To Android it is a new app, which is installed beside the previous one and doesn't update it.
+- New versions are looked for at `github.com/nubusoft/replayer-android`.
+- Exported themes carry the new id. Those exported before are read the same.
 - A new version's notes are shown in the app's language.
 - A new version that was downloaded and checked is used again if Android's question was refused, instead of downloading it again.
 
 ### Fixed
 - An update that Android refuses, or that has no room, says so.
 - The sentence before an install no longer asks to press Back at once, which cancelled it on Android 16.
+
+### Removed
+- Moving from trvl, and updating it to do so. The previous Replayer still takes its data.
 
 ## [1.0.0] - 2026-12-30
 
