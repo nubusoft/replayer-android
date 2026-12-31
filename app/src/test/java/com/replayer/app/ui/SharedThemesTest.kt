@@ -26,7 +26,8 @@ class SharedThemesTest {
         assertEquals(files.keys, Themes.map { it.id }.toSet())
         val context = ApplicationProvider.getApplicationContext<Context>()
         val differ = Themes.flatMap { theme ->
-            val standard = values(JSONObject(files.getValue(theme.id).readText()))
+            // Its files may still say the app's id before this one, which is read the same (F83).
+            val standard = values(JSONObject(files.getValue(theme.id).readText().replace("\"com.replayer.app\"", "\"com.nubusoft.replayer\"")))
             val app = values(JSONObject(ThemeFile.write(theme, context.getString(theme.label))))
             (standard.keys + app.keys).filter { standard[it] != app[it] }.map { "${theme.id} $it: ${app[it]} | ${standard[it]}" }
         }
