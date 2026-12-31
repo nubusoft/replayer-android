@@ -59,7 +59,7 @@ def main():
     subprocess.run(adb + ["logcat", "-c"], timeout=30)
     cat = subprocess.Popen(adb + ["logcat", "-v", "time"], stdout=open(out / "logcat.txt", "wb"), stderr=subprocess.DEVNULL)
     def logged(): return (out / "logcat.txt").read_text("utf-8", "replace").splitlines()
-    worth = os.environ.get("LOG", r"replayer|trvl|AndroidRuntime|FATAL|ANR in|PackageInstaller.*(fail|error)")
+    worth = os.environ.get("LOG", r"replayer|AndroidRuntime|FATAL|ANR in|PackageInstaller.*(fail|error)")
     def tail(): return "\n".join(re.sub(r"https?://\S+", "<url>", l)[:220] for l in [l for l in logged() if re.search(worth, l, re.I) and not re.search(r"uiautomator|RuntimeInit|boot image|lock profiling|Shutting down VM", l)][-25:])
     log = open(out / "run.log", "w")
     lines = [(n, l.strip()) for n, l in enumerate(steps.read_text().splitlines(), 1) if l.strip() and not l.strip().startswith("#")]

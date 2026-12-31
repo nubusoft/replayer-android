@@ -41,8 +41,8 @@ android {
         manifestPlaceholders["icon"] = "@mipmap/ic_launcher"
         manifestPlaceholders["roundIcon"] = "@mipmap/ic_launcher_round"
         manifestPlaceholders["banner"] = "@drawable/banner"
-        // The app Replayer takes over from (trvl/Handover.kt).
-        manifestPlaceholders["trvl"] = "com.trvl.app"
+        // The previous Replayer, whose data this one takes over (handover/Handover.kt).
+        manifestPlaceholders["previous"] = "com.replayer.app"
     }
 
     // Release key lives outside the repo: path and password come from ~/.gradle/gradle.properties
@@ -97,7 +97,7 @@ android {
         manifestPlaceholders["icon"] = "@mipmap/ic_launcher_dev"
         manifestPlaceholders["roundIcon"] = "@mipmap/ic_launcher_dev"
         manifestPlaceholders["banner"] = "@drawable/banner_dev"
-        manifestPlaceholders["trvl"] = "com.trvl.app.dev"
+        manifestPlaceholders["previous"] = "com.replayer.app.dev"
         sourceSets.getByName(name).res.directories.add("src/dev/res")
     }
 

@@ -34,9 +34,9 @@ import com.replayer.app.data.UserPrefs
 import com.replayer.app.debrid.Debrid
 import com.replayer.app.network.NetworkServer
 import com.replayer.app.network.Protocol
-import com.replayer.app.trvl.FakeTrvl
-import com.replayer.app.trvl.Handover
-import com.replayer.app.trvl.ImportActivity
+import com.replayer.app.handover.FakePrevious
+import com.replayer.app.handover.Handover
+import com.replayer.app.handover.ImportActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -178,11 +178,11 @@ class SetupTest {
 
     /** B981, B982 */
     @Test fun `its pages are the same in the same order on every kind of device, and Start ends it on Home`() {
-        assertEquals(SetupPage.entries, setupPages(trvl = true))
+        assertEquals(SetupPage.entries, setupPages(previous = true))
         for (device in DEVICES) {
             fresh()
             open(device)
-            val pages = setupPages(trvl = false)
+            val pages = setupPages(previous = false)
             pages.forEachIndexed { i, page ->
                 at(page, i + 1, 4)
                 val next = if (page == SetupPage.MORE) R.string.setup_start else R.string.setup_next
@@ -359,36 +359,44 @@ class SetupTest {
     }
 
     /** B982 */
-    @Test fun `with trvl here its page comes first, and Start from scratch goes on`() {
-        FakeTrvl(context).install()
+    @Test fun `with the previous Replayer here its page comes first, and Start from scratch goes on`() {
+        FakePrevious(context).install()
         open()
-        at(SetupPage.TRVL, 1, 5)
+        at(SetupPage.PREVIOUS, 1, 5)
         assertEquals(true, shown(R.string.import_offer))
         wait("the focus isn't on bringing it") { focused(R.string.import_title) }
         press(R.string.setup_fresh)
         at(SetupPage.LOOK, 2, 5)
         assertEquals(false, prefs.setupDone)
         back()
-        at(SetupPage.TRVL, 1, 5)
+        at(SetupPage.PREVIOUS, 1, 5)
         shadowOf(context).clearNextStartedActivities()
         press(R.string.import_title)
         assertEquals(ImportActivity::class.java.name, shadowOf(context).nextStartedActivity?.component?.className)
         assertEquals("not brought yet", false, prefs.setupDone)
     }
 
-    @Test fun `a trvl that hands nothing over yet is to be updated, and another app isn't trvl`() {
-        val trvl = FakeTrvl(context).install(provides = false)
+    @Test fun `one that hands nothing over yet is to be updated there, and another app isn't it`() {
+        val previous = FakePrevious(context).install(provides = false)
         open()
-        at(SetupPage.TRVL, 1, 5)
-        assertEquals(true, shown(R.string.import_needs_update) && shown(R.string.import_update))
-        trvl.install(FakeTrvl.THEIRS)
+        at(SetupPage.PREVIOUS, 1, 5)
+        assertEquals("no button but to start from scratch", listOf(true, false, false), listOf(R.string.import_needs_update, R.string.import_offer, R.string.install_permission_hint).map { shown(it) })
+        assertEquals(0, rule.onAllNodes(hasText(text(R.string.import_title)) and hasClickAction()).fetchSemanticsNodes().size)
+        wait("the focus isn't on starting from scratch") { focused(R.string.setup_fresh) }
+        // Updated meanwhile, and back here.
+        activity!!.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        previous.install()
+        activity!!.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        wait("it isn't offered") { shown(R.string.import_offer) }
+        wait("the focus isn't on bringing it") { focused(R.string.import_title) }
+        previous.install(FakePrevious.THEIRS)
         open()
         at(SetupPage.LOOK, 1, 4)
     }
 
     /** F150, B982 */
-    @Test fun `trvl's page comes back alone at every start while nothing is set up, and goes to Home`() {
-        FakeTrvl(context).install()
+    @Test fun `the previous app's page comes back alone at every start while nothing is set up, and goes to Home`() {
+        FakePrevious(context).install()
         for (device in DEVICES) {
             fresh()
             open(device)
@@ -406,20 +414,20 @@ class SetupTest {
         }
     }
 
-    @Test fun `trvl's page alone goes when trvl does`() {
-        val trvl = FakeTrvl(context).install()
+    @Test fun `the previous app's page alone goes when it does`() {
+        val previous = FakePrevious(context).install()
         prefs.setupDone = true
         open()
         wait("it isn't offered") { shown(R.string.import_offer) }
         activity!!.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
-        trvl.uninstall()
+        previous.uninstall()
         activity!!.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         wait("Home isn't shown") { !shown(R.string.import_offer) && shown(R.string.addon_add) }
     }
 
     /** F148 */
-    @Test fun `with anything of the person's here trvl is never offered, whether the setup was over or not`() {
-        FakeTrvl(context).install()
+    @Test fun `with anything of the person's here the import is never offered, whether the setup was over or not`() {
+        FakePrevious(context).install()
         prefs.setupDone = true
         prefs.volumeBoost = 150
         assertEquals("settings alone aren't data", true, due())
@@ -431,8 +439,8 @@ class SetupTest {
         }
     }
 
-    @Test fun `what arrives during the setup takes trvl's page away`() {
-        FakeTrvl(context).install()
+    @Test fun `what arrives during the setup takes the previous app's page away`() {
+        FakePrevious(context).install()
         open()
         press(R.string.setup_fresh)
         at(SetupPage.LOOK, 2, 5)
@@ -441,8 +449,8 @@ class SetupTest {
     }
 
     /** F150 */
-    @Test fun `Settings has no way to bring trvl's data`() {
-        FakeTrvl(context).install()
+    @Test fun `Settings has no way to bring the previous app's data`() {
+        FakePrevious(context).install()
         prefs.setupDone = true
         for (device in DEVICES) {
             open(device)
@@ -451,28 +459,15 @@ class SetupTest {
             val sections = listOf(R.string.addons, R.string.content_providers, R.string.tmdb, R.string.interface_title, R.string.playback, R.string.subtitles, R.string.storage, R.string.settings_about)
             for (section in sections) {
                 press(section)
-                assertEquals("${text(section)} on $device", false, shown(R.string.import_title) || shown(R.string.import_update))
+                assertEquals("${text(section)} on $device", false, shown(R.string.import_title))
                 if (device == PHONE) press(R.string.back)
             }
         }
     }
 
-    /** F150: Android opens its own page the first time, and doesn't come back from it by itself. */
-    @Test fun `where Replayer may not install yet, the offer to update trvl says how to come back`() {
-        val trvl = FakeTrvl(context).install(provides = false)
-        val system = shadowOf(context.packageManager)
-        for ((allowed, provides) in listOf(false to false, true to false, false to true)) {
-            system.setCanRequestPackageInstalls(allowed)
-            trvl.install(provides = provides)
-            open()
-            at(SetupPage.TRVL, 1, 5)
-            assertEquals("allowed: $allowed, nothing to update: $provides", !allowed && !provides, shown(R.string.install_permission_hint))
-        }
-    }
-
     /** B980 */
-    @Test fun `Settings opens it again, from the page after trvl's and changing nothing`() {
-        FakeTrvl(context).install()
+    @Test fun `Settings opens it again, from the page after the previous app's and changing nothing`() {
+        FakePrevious(context).install()
         prefs.setupDone = true
         prefs.prepare = false
         Playback.secrets.setTmdbKey("k")
@@ -523,13 +518,13 @@ class SetupTest {
 
     /** B335. What a page writes for itself is refused by ThemesTest; here it is seen to change, while it is on screen. */
     @Test fun `every page follows a theme changed under it, in its colours, measures, corners and type`() {
-        FakeTrvl(context).install()
+        FakePrevious(context).install()
         for (device in listOf(TV, PHONE)) {
             fresh()
             open(device)
             for (page in SetupPage.entries) {
                 at(page, page.ordinal + 1, 5)
-                val next = when (page) { SetupPage.TRVL -> R.string.setup_fresh; SetupPage.MORE -> R.string.setup_start; else -> R.string.setup_next }
+                val next = when (page) { SetupPage.PREVIOUS -> R.string.setup_fresh; SetupPage.MORE -> R.string.setup_start; else -> R.string.setup_next }
                 fun gap() = box(next).let { b -> box(R.string.setup_skip_all).let { a -> if (device == TV) b.left - a.right else b.top - a.bottom } }
                 val where = "$page on $device"
                 val before = colours()

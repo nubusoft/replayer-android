@@ -11,10 +11,10 @@
     <!-- Installing Replayer's own updates (data/AppUpdate.kt); the second skips Android's question once Replayer installed one. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
-    <!-- Offering to uninstall trvl once its data is here (trvl/ImportActivity.kt). Android asks as well. -->
+    <!-- Offering to uninstall the previous Replayer once its data is here (handover/ImportActivity.kt). Android asks as well. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <queries>
-        <package android:name="${trvl}" />
+        <package android:name="${previous}" />
     </queries>
     <!-- One APK for TVs (no touchscreen) and phones. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -43,15 +43,15 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- trvl opens this to move a person's data here. Whoever else does gets no more than the same page: it only reads from trvl (trvl/Handover.kt). -->
+        <!-- The previous Replayer opens this to move a person's data here. Whoever else does gets no more than the same page: it only reads from that app (handover/Handover.kt). -->
         <activity
-            android:name=".trvl.ImportActivity"
+            android:name=".handover.ImportActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
             android:configChanges="locale|layoutDirection|orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|density|fontScale|colorMode">
             <intent-filter>
-                <action android:name="com.replayer.app.action.IMPORT_FROM_TRVL" />
+                <action android:name="com.nubusoft.replayer.action.IMPORT" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>

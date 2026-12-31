@@ -38,20 +38,19 @@ with any other files (`SHA256SUMS`). With a new version of libmpv-android, check
    `**Instalación**` or `**Installation**` (standard B816). Version 1.0.0 shows all of it up to the first `**Instalación**`: so Spanish goes first.
 5. A release is four files: the APK, Replayer's own source, `SOURCES.tsv` and `SHA256SUMS`. Without the source, as below, it isn't published.
 6. It is published on the project's Forgejo, below. The addresses are in `data/Releases.kt` and go into every APK: apps already installed go on asking
-   there, but where a person has put another repository (standard B810), which trvl's address doesn't follow.
+   there, but where a person has put another repository (standard B810).
 
 ### Before publishing: the checks on an emulator
 
 `tools/ui-run.py <serial> <steps file> <empty folder>` (with `adb` in the `PATH`) runs each of these on an Android TV emulator, with nobody in the loop.
 Both take what is public and leave the emulator changed, so never on a device in use. An app can't see a draft: before publishing, put the draft's
-files in a release of a public repository of your own, whose address goes in Settings → About → Releases repository of the older Replayer. trvl's address
-doesn't follow that setting: its check always takes trvl's public release.
+files in a release of a public repository of your own, whose address goes in Settings → About → Releases repository of the older Replayer.
 
 - `tools/checks/update.steps`: an older Replayer finds the latest release, says so when Android's question is refused, installs it without downloading it
-  again and is then the latest. It needs an older one, signed with the production key and just installed (never opened), with no trvl beside it. To make one: in a throwaway worktree, lower `versionCode` and
+  again and is then the latest. It needs an older one, signed with the production key and just installed (never opened), with no previous Replayer (`com.replayer.app`) beside it. To make one: in a throwaway worktree, lower `versionCode` and
   `versionName` in `app/build.gradle.kts`, `./gradlew :app:assembleRelease`, and install that APK. The change is never committed.
-- `tools/checks/trvl-move.steps`: from an old trvl to Replayer with its data. It needs a trvl older than its last version, signed with the production key and
-  with something of the person's in it, and the Replayer to publish with nothing in it.
+- `tools/checks/previous-move.steps`: from the previous Replayer to this one with its data. It needs `com.replayer.app` 1.0.1, signed with the production key and
+  with something of the person's in it, and the Replayer to publish with nothing in it. It hasn't been run yet.
 
 The picture and the texts of every step (`NNN.png`, `NNN.txt`), `run.log` and the device's log of the whole run (`logcat.txt`) land in that folder. It
 stops at the first step that fails and says which one.
@@ -78,7 +77,7 @@ A published release's assets aren't changed, but for adding a source archive (be
 
 Forgejo gives no checksum of an asset, so each release has this one, of every other asset. It is what `sha256sum *` (or `shasum -a 256 *`) writes in the
 folder of the assets: for each file, 64 hexadecimal digits in lower case, two spaces (or a space and `*`), and the name with no folder. The app
-takes the size from the release and the SHA-256 from here, both for its own update and for trvl, whose repository's releases have one too. With no such file, no line for the APK, more than one, or a line in another
+takes the size from the release and the SHA-256 from here. With no such file, no line for the APK, more than one, or a line in another
 form, it refuses the APK: silently on opening, with a message if the person asked. It guards against a damaged or half-made release; against a
 forged one there is Android's check of the certificate, since whoever could change the APK there could change this file too.
 
@@ -111,31 +110,28 @@ later, the archive is added to the release, or a new release corrects the addres
 
 The repository that About names is public by then, as `licences_help` says.
 
-## Moving from trvl
+## Moving from the previous Replayer
 
-The trvl that people have hands nothing over, so Replayer first installs the last one over it (`trvl/LastTrvl.kt`, standard F150), which keeps its data.
-It takes the asset `trvl-X.Y.Z.apk` of the latest release `vX.Y.Z` of trvl's own repository (`TRVL_REPO` in `data/Releases.kt`; how it is published is
-in that repository's `docs/release.md`), and gives it to Android's installer only with the size and the
-SHA-256 that the release publishes, trvl's package, Replayer's own certificate and a higher `versionCode` than the one installed. That release has to be
-public before Replayer's first one, or whoever has trvl can't bring their data. Android asks the person. What was
-downloaded and checked stays in the cache until trvl is updated, so trying again doesn't download it again. A
-development build looks for `com.trvl.app.dev`, which no release has: there, install trvl's own debug build by hand.
+Replayer was first published as `com.replayer.app`. Its last version, 1.0.1, hands its data to this one; an older one hands nothing over, and this app then
+only says to open it and accept that update (standard F150). Nothing is brought from trvl, the app's first name (F179).
 
-The rules of the rest are the standard's F144 to F149. In detail, for trvl to match (`trvl/Handover.kt`; `FakeTrvl` in the tests is an example):
+The rules are the standard's F144 to F149 and F178. In detail, for the previous app to match (`handover/Handover.kt`; `FakePrevious` in the tests is an example):
 
-- trvl opens the action `com.replayer.app.action.IMPORT_FROM_TRVL` in Replayer's package, with nothing in it. Replayer never takes data from an intent.
-- The packages are `com.trvl.app` and `com.replayer.app`, each with `.dev` in a development build. Both signed with the same certificate.
-- The provider's authority is trvl's package and `.handover`. `openFile` gives `/manifest.json`, `/settings.json`, `/secrets.json`, `/library.json` and
+- The previous app opens the action `com.nubusoft.replayer.action.IMPORT` in this one's package, with nothing in it. No data is ever taken from an intent.
+- The packages are `com.replayer.app` and `com.nubusoft.replayer`, each with `.dev` in a development build. Both signed with the same certificate, which each side checks.
+- The provider's authority is the previous package and `.handover`. `openFile` gives `/manifest.json`, `/settings.json`, `/secrets.json`, `/library.json` and
   `/themes/<name>`; `query` of `/themes` lists the names, one to a row, in `_display_name`: `imported-<uuid>.tokens.json`, as they are stored.
 - `settings.json`: each stored name with its value, a text, a number or a yes or no; and `x_language`, the language chosen for the app in Android 13 or
-  later. Replayer puts it in place there; before, it has no such choice and follows the device.
-- `secrets.json`: each stored name with its value opened, always a text (`usenet`, `network` and `catalogSettings` are JSON inside a text), but for
-  `usenetLimit`, a number. One that is stored and can't be opened is `null`: that is how it gets named. One that isn't stored isn't there.
+  later. This app puts it in place there; before, it has no such choice and follows the device.
+- `secrets.json`: each stored name with its value opened, always a text (`usenet`, `network`, `addons` and `catalogSettings` are JSON inside a text), but for
+  `usenetLimit`, a number. One that is stored and can't be opened is `null`: that is how it gets named. One that isn't stored isn't there. Origin's address
+  is in `catalogSettings` and its key is `originKey`: without either it is named as missing.
 - `library.json`: the stored JSON itself, `{}` if there is none.
-- 256 KiB at most for the manifest and each theme, 2 MiB for the settings and the secrets, 32 MiB for the library. A stream that is cut short is refused.
+- 256 KiB at most for the manifest and each theme, 2 MiB for the settings, 32 MiB for the secrets (addons carry their logos) and the library. A stream that
+  is cut short is refused. All of it has 30 seconds.
 
-Replayer writes all of it, the secrets sealed, in one file (`handover.json`), which is the moment it is taken. It is put in place at the next start,
+This app writes all of it, the secrets sealed, in one file (`handover.json`), which is the moment it is taken. It is put in place at the next start,
 before anything reads the app's data, and done again if that was cut short.
 
-When it shows that the data is in place, and each time it shows it again, Replayer calls the method `taken` of the provider, with nothing in it. trvl
-checks the caller as for its files, and from then on only offers to open Replayer. A trvl that has no such method changes nothing here.
+When it shows that the data is in place, and each time it shows it again, this app calls the method `taken` of the provider, with nothing in it. The
+previous app checks the caller as for its files. One that has no such method changes nothing here.

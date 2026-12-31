@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright the Replayer authors
-package com.replayer.app.trvl
+package com.replayer.app.handover
 
 import android.app.LocaleManager
 import android.content.Context
@@ -15,6 +15,7 @@ import android.util.Log
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.core.util.AtomicFile
+import com.replayer.app.addon.Addon
 import com.replayer.app.data.APP_LANGUAGES
 import com.replayer.app.data.Library
 import com.replayer.app.data.Playback
@@ -28,6 +29,7 @@ import com.replayer.app.nebula.ConfigImporter
 import com.replayer.app.network.NetworkServer
 import com.replayer.app.network.parseServers
 import com.replayer.app.network.toJson
+import com.replayer.app.origin.Origin
 import com.replayer.app.themes.ThemeFile
 import com.replayer.app.usenet.UsenetAccount
 import com.replayer.app.usenet.parseAccounts
@@ -43,16 +45,16 @@ import java.io.IOException
 import java.util.Locale
 import kotlin.concurrent.thread
 
-/** What can be left out of what trvl hands over, for the person to enter again. */
-enum class Part { ALLDEBRID, TORBOX, TMDB, NEBULA, USENET, NETWORK, THEMES }
+/** What can be left out of what the previous Replayer hands over, for the person to enter again. */
+enum class Part { ALLDEBRID, TORBOX, TMDB, NEBULA, ORIGIN, ADDONS, USENET, NETWORK, THEMES }
 
-/** All of trvl's, checked, and its secrets already sealed with Replayer's key. */
+/** All of the previous Replayer's, checked, and its secrets already sealed with Replayer's key. */
 class Handed internal constructor(val missing: Set<Part>, internal val staged: JSONObject) {
     override fun toString() = "Handed(redacted)"
 }
 
 /** Why nothing can be taken (standard F147). */
-enum class Why { ABSENT, NEWER, UNREADABLE, SPACE, /** It gave nothing in time. */ SILENT, DOWNLOAD, /** What was downloaded isn't what the release says. */ DAMAGED, /** What was downloaded isn't trvl's, or isn't newer. */ NOT_LAST, DECLINED }
+enum class Why { ABSENT, NEWER, UNREADABLE, SPACE, /** It gave nothing in time. */ SILENT }
 
 /** Nothing can be taken. [what] it was, for the log: never a value, nor an error's own text, which may quote one. */
 class HandoverRefused(val why: Why, val what: String) : Exception("$why: $what")
@@ -61,34 +63,34 @@ class HandoverRefused(val why: Why, val what: String) : Exception("$why: $what")
 class HoldsData : Exception("there is data here")
 
 /**
- * Takes over the data of trvl, the app Replayer replaces (standard F144 to F149). [read] gets and checks everything; [stage] leaves it whole on
+ * Takes over the data of the previous Replayer, the same app under its first id, `com.replayer.app` (standard F144 to F150). [read] gets and checks everything; [stage] leaves it whole on
  * the disk, which is the moment it is taken; [apply] puts it in place when the app starts again, before anything reads it.
  */
 class Handover(private val context: Context) {
-    /** `com.trvl.app`, and a development build's own. */
-    val trvl = "com.trvl.app" + context.packageName.removePrefix("com.nubusoft.replayer")
-    private val authority = "$trvl.handover"
+    /** `com.replayer.app`, and a development build's own. Not this code's package, which has the same name. */
+    val previous = "com.replayer.app" + context.packageName.removePrefix("com.nubusoft.replayer")
+    private val authority = "$previous.handover"
 
     private val staged = AtomicFile(File(context.filesDir, STAGED))
     private fun prefs(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
-    fun installed() = context.packageManager.run { checkSignatures(context.packageName, trvl) != PackageManager.SIGNATURE_UNKNOWN_PACKAGE }
+    fun installed() = context.packageManager.run { checkSignatures(context.packageName, previous) != PackageManager.SIGNATURE_UNKNOWN_PACKAGE }
 
-    /** trvl itself: its package, signed with Replayer's own certificate. */
-    fun genuine() = context.packageManager.checkSignatures(context.packageName, trvl) == PackageManager.SIGNATURE_MATCH
+    /** The previous Replayer itself: its package, signed with Replayer's own certificate. */
+    fun genuine() = context.packageManager.checkSignatures(context.packageName, previous) == PackageManager.SIGNATURE_MATCH
 
-    /** Whether it hands its data over, which only the last trvl does (F150), with a provider that is its own (F144). */
+    /** Whether it hands its data over, which it does from 1.0.1 on (F150), with a provider that is its own (F144). */
     @Suppress("DEPRECATION")
-    fun provides() = genuine() && context.packageManager.resolveContentProvider(authority, 0)?.packageName == trvl
+    fun provides() = genuine() && context.packageManager.resolveContentProvider(authority, 0)?.packageName == previous
 
-    /** Tells trvl that its data is in place here, so that it only offers to open Replayer (F149). If it can't be told, nothing changes here. Blocking. */
+    /** Tells the previous Replayer that its data is in place here, so that it only offers to open Replayer (F149). If it can't be told, nothing changes here. Blocking. */
     fun tell() {
         if (!provides()) return
         try {
             context.contentResolver.call("content://$authority".toUri(), "taken", null, null)
-            Log.i(TAG, "told trvl")
+            Log.i(TAG, "told the previous app")
         } catch (_: Exception) {
-            Log.w(TAG, "trvl couldn't be told")
+            Log.w(TAG, "the previous app couldn't be told")
         }
     }
 
@@ -99,7 +101,7 @@ class Handover(private val context: Context) {
             secrets.usenetAccounts.isNotEmpty() || secrets.networkServers.isNotEmpty() || Library(prefs("library").getString("json", null)) {}.counts().toList().any { it > 0 }
     }
 
-    /** Whether to offer it (standard F150): trvl is here, nothing of the person's is, and it wasn't brought already, as a trvl with nothing in it leaves nothing here. */
+    /** Whether to offer it (standard F150): the previous Replayer is here, nothing of the person's is, and it wasn't brought already, as one with nothing in it leaves nothing here. */
     fun offers() = genuine() && !prefs(RESULT).getBoolean(TAKEN, false) && !holds()
 
     /** Whoever asks, nothing of the person's is ever replaced. Throws [HoldsData]. */
@@ -115,25 +117,25 @@ class Handover(private val context: Context) {
         return withTimeoutOrNull(limit) { answer.await() } ?: throw HandoverRefused(Why.SILENT, "no answer in time")
     }
 
-    /** Everything trvl has, checked. Nothing of Replayer's changes. Blocking. Throws [HandoverRefused] and [HoldsData]. */
+    /** Everything the previous Replayer has, checked. Nothing of Replayer's changes. Blocking. Throws [HandoverRefused] and [HoldsData]. */
     fun read(): Handed {
         mustBeEmpty()
-        if (!provides()) throw HandoverRefused(Why.ABSENT, trvl)
-        Log.i(TAG, "asking trvl")
+        if (!provides()) throw HandoverRefused(Why.ABSENT, previous)
+        Log.i(TAG, "asking the previous app")
         val manifest = json("manifest.json", SMALL)
         val format = manifest.opt("format") as? Int ?: throw HandoverRefused(Why.UNREADABLE, "manifest.json")
         if (format != FORMAT) throw HandoverRefused(Why.NEWER, "format $format")
         val settings = settings(json("settings.json", MEDIUM))
         val language = settings.remove("x_language") as? String
-        val secrets = json("secrets.json", MEDIUM)
+        val secrets = json("secrets.json", LARGE)
         val library = Library(json("library.json", LARGE).toString()) {}
         val missing = sortedSetOf<Part>()
         val themes = themes { missing += Part.THEMES }
-        Log.i(TAG, "trvl answered ${4 + themes.length()} files")
+        Log.i(TAG, "the previous app answered ${4 + themes.length()} files")
 
         val sealed = JSONObject()
         fun seal(name: String, clear: String) = sealed.put(name, try { Playback.secrets.encrypt(clear) } catch (_: Exception) { throw HandoverRefused(Why.UNREADABLE, "AndroidKeyStore") })
-        /** A secret that trvl has: null, with [part] missing, if trvl couldn't open it or [valid] refuses it. */
+        /** A secret that is there: null, with [part] missing, if the previous app couldn't open it or [valid] refuses it. */
         fun <T : Any> secret(name: String, part: Part, valid: (String) -> T?): T? {
             if (!secrets.has(name)) return null
             return (secrets.opt(name) as? String)?.let { runCatching { valid(it) }.getOrNull() }.also { if (it == null) missing += part }
@@ -154,9 +156,21 @@ class Handover(private val context: Context) {
         val network = servers("network", Part.NETWORK, NetworkServer.MAX, NetworkServer::id, { parseServers(it).single() }) { it.toJson(includePassword = true) }
         (secrets.opt("usenetLimit") as? Int)?.let { sealed.put("usenetLimit", it) }
 
-        // Of the providers' settings, only whether Nebula is on.
-        val on = runCatching { JSONObject(secrets.getString("catalogSettings")).opt("nebula") as? Boolean }.getOrNull()
-        if (on != null) sealed.put("catalogSettings", JSONObject().put("nebula", on).toString())
+        servers("addons", Part.ADDONS, Int.MAX_VALUE, Addon::id, { Addon.parse(it.getJSONObject(0)) }, Addon::toJson)
+
+        // Whether Nebula is on, and Origin's address, which comes with its key or not at all (F52).
+        val catalogs = runCatching { JSONObject(secrets.getString("catalogSettings")) }.getOrDefault(JSONObject())
+        val kept = JSONObject()
+        (catalogs.opt("nebula") as? Boolean)?.let { kept.put("nebula", it) }
+        val url = (catalogs.opt("url") as? String).orEmpty()
+        if (url.isNotEmpty() || secrets.has("originKey")) {
+            val key = secret("originKey", Part.ORIGIN) { it.also { key -> Origin(url, key) } }
+            if (key == null) missing += Part.ORIGIN else {
+                seal("originKey", key)
+                kept.put("url", url).put("enabled", catalogs.opt("enabled") == true)
+            }
+        }
+        if (kept.length() > 0) sealed.put("catalogSettings", kept.toString())
 
         val boot = settings.opt("catalog_boot")
         val nebula = boot != null && runCatching { Boot.parse(JSONObject(boot as String)) }.isSuccess
@@ -172,7 +186,7 @@ class Handover(private val context: Context) {
         return Handed(missing, all)
     }
 
-    /** The settings as they are stored, but for what was only about trvl's own version and its downloaded catalog (F145). */
+    /** The settings as they are stored, but for what was only about that app's own version and its downloaded catalog (F145). */
     private fun settings(stored: JSONObject) = JSONObject().apply {
         for (name in stored.keys()) if (name.removePrefix("x_") !in NOT_TAKEN) stored.get(name).let { if (it is String || it is Boolean || it is Int || it is Long) put(name, it) }
     }
@@ -193,7 +207,7 @@ class Handover(private val context: Context) {
 
     private fun json(name: String, most: Int): JSONObject = text(name, most).let { try { JSONObject(it) } catch (_: Exception) { throw HandoverRefused(Why.UNREADABLE, name) } }
 
-    /** One of trvl's files, [most] bytes at most, from its stream. */
+    /** One of its files, [most] bytes at most, from its stream. */
     private fun text(name: String, most: Int): String = asked(name) {
         val from: Uri = "content://$authority/$name".toUri()
         context.contentResolver.openFileDescriptor(from, "r")?.let { pipe ->
@@ -206,7 +220,7 @@ class Handover(private val context: Context) {
                     if (all.size() + n > most) throw IOException()
                     all.write(buffer, 0, n)
                 }
-                // Whether trvl got to the end, where it can say so.
+                // Whether the other side got to the end, where it can say so.
                 if (pipe.canDetectErrors()) pipe.checkError()
                 all.toByteArray().toString(Charsets.UTF_8)
             }
@@ -240,7 +254,7 @@ class Handover(private val context: Context) {
             replace(prefs("settings"), all.getJSONObject("settings").put(UserPrefs.SETUP_DONE, true))
             replace(prefs("secrets"), all.getJSONObject("secrets"))
             replace(prefs("library"), JSONObject().put("json", all.getString("library")))
-            // A folder goes with its server (F139), and trvl's may not have come.
+            // A folder goes with its server (F139), which may not have come.
             UserPrefs(prefs("settings")).keepServers(all.getJSONArray("servers").texts().toSet())
             val dir = File(context.filesDir, "themes").apply { mkdirs() }
             dir.listFiles().orEmpty().forEach { it.delete() }

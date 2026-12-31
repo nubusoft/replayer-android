@@ -40,9 +40,8 @@ Info panel rows left out, or told in part (B676):
 - **B643**: the app's own mix down to stereo, on both engines. It needs an output of two channels: headphones, a phone's speakers, an optical link
   or HDMI that takes no more. On ExoPlayer it was measured up to what Android is given, on MPV with FFmpeg on a computer.
 - **Opening again after an update**, on Android 7 to 9 (`Reopener`): tested off a device only. It takes two releases signed alike.
-- **F144 to F150**: moving from trvl (`trvl/`) was seen whole on the TV emulator, with development builds of both apps and a server on the computer in
-  the place of the release, and with the release-signed pair on a Google TV Streamer. Not seen: trvl's real release,
-  nor its page alone at a later start.
+- **F144 to F150**: moving from the previous Replayer (`handover/`) was seen in tests only, against a made-up one. The same steps were seen whole on a
+  TV emulator and a Google TV Streamer when they brought trvl's data, before the app's id changed.
 - **B652**: the boost on MPV, the same effect as on ExoPlayer, on a session of the app's own.
 - **B900 to B919**: the Network tab and its folders in the catalog were seen on a TV box with replayer-standard's test servers only, not with
   Nextcloud, Windows or a NAS. Not seen there: a server's menu, genres and sagas from TMDB, and the preview of a plain file.
@@ -54,7 +53,7 @@ Info panel rows left out, or told in part (B676):
   or a phone. Above all: a film with request headers on MPV, and an addon that takes long.
   That mpv opens nothing that a playlist names (F175) was seen on a TV emulator with the real one (`MpvReferencesDeviceTest`, androidTest).
 - **B980 to B986**: the first setup was seen once on a TV box: its pages, Back and opening it again. Not seen there: something arriving from the phone beside its list, and coming back from
-  Android's own pages while trvl is updated.
+  the previous Replayer once it has updated itself.
 - MPV letting its decoder go while the app is away, and making it again once if it is lost while playing (`docs/ui.md`, Audio).
 - **A real phone**: its layouts, upright and on its side, and the phone page were seen on emulators and in Chrome only.
 - **A real box with Android 7**: its decoders, HDMI sound, 32-bit ARM and 1 GB of memory. Seen on one with Android 7.1: the TV's screens for a box

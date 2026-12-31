@@ -37,18 +37,6 @@ internal fun <T : Any> JSONArray.readable(name: String, key: (T) -> Any, read: (
 class UserPrefs(private val sp: SharedPreferences, private val language: () -> String = { "es" }) {
     val revision = mutableIntStateOf(0)
 
-    /** Names of versions up to 0.7.2 that changed (standard F41, F42). One that is there again was written by an older version since: it is the last word. */
-    init {
-        val all = sp.all
-        val old = RENAMED.filterKeys { it in all }
-        if (old.isNotEmpty()) sp.edit {
-            for ((from, to) in old) {
-                when (val v = all[from]) { is String -> putString(to, v); is Boolean -> putBoolean(to, v); is Long -> putLong(to, v); is Int -> putInt(to, v) }
-                remove(from)
-            }
-        }
-    }
-
     /** Most wanted first: they pick the file, its audio and its subtitles. Until set: the audio language of versions up to 0.5.0, else the app's. */
     var trackCombos: List<TrackCombo>
         get() = text("track_combos")?.let { runCatching { JSONArray(it) }.getOrNull() }
@@ -306,9 +294,5 @@ class UserPrefs(private val sp: SharedPreferences, private val language: () -> S
 
     internal companion object {
         const val SETUP_DONE = "setup_done"
-
-        /** What only this app has begins with `x_`. */
-        val RENAMED = listOf("interface_mode", "opening", "player_engine", "update_check", "update_found", "update_declined", "catalog_updated", "audio_language")
-            .associateWith { "x_$it" } + ("network_titles" to "provider_network")
     }
 }

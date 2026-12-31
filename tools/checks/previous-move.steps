@@ -1,0 +1,42 @@
+# The move from the previous Replayer on an Android TV (docs/release.md, Before publishing): a com.replayer.app 1.0.1 with something of the
+# person's in it and this app with nothing, to this app with that data. It can't be run twice without installing both again. English or Spanish.
+# Not run yet: it was written before that version of the previous app was there to try it with.
+shell dumpsys package com.replayer.app | grep -m1 versionName= | grep -qE '=1\.0\.([1-9]|[1-9][0-9]+)$'
+stop com.replayer.app
+stop com.nubusoft.replayer
+
+# Its page stands before Home, on the main button.
+launch com.nubusoft.replayer
+wait 40 ^(The previous Replayer is on this device|El Replayer anterior está en este dispositivo)
+focus ^(Bring your data from the previous Replayer|Traer tus datos del Replayer anterior)$
+
+# Start from scratch goes on without it, and the next start offers it again.
+key DPAD_LEFT
+focus ^(Start from scratch|Empezar de cero)$
+key DPAD_CENTER
+gone 10 ^(Start from scratch|Empezar de cero)$
+stop com.nubusoft.replayer
+launch com.nubusoft.replayer
+wait 40 ^(Start from scratch|Empezar de cero)$
+focus ^(Bring your data from the previous Replayer|Traer tus datos del Replayer anterior)$
+key DPAD_CENTER
+
+# What it brought, and the offer to uninstall the previous app, which stays here to be looked at.
+wait 60 ^(Your data is now in this Replayer\.|Tus datos ya están en este Replayer\.)$
+absent ^(Couldn't bring|No se pudo traer)
+focus ^(Uninstall the previous Replayer|Desinstalar el Replayer anterior)$
+key DPAD_RIGHT
+focus ^(Close|Cerrar)$
+key DPAD_CENTER
+
+# The previous app says at its start that this one is installed.
+launch com.replayer.app
+wait 40 ^(The new Replayer is already installed|El nuevo Replayer ya está instalado)
+expect ^(Open the new Replayer|Abrir el nuevo Replayer)$
+
+# This one doesn't offer it again.
+stop com.nubusoft.replayer
+launch com.nubusoft.replayer
+wait 60 ^(Settings|Ajustes)$
+absent (previous Replayer|Replayer anterior)
+nolog Process: com\.(nubusoft\.replayer|replayer\.app),

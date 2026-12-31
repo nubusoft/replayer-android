@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright the Replayer authors
-package com.replayer.app.trvl
+package com.replayer.app.handover
 
 import android.app.Application
 import android.app.LocaleManager
@@ -21,8 +21,7 @@ import com.replayer.app.data.UserPrefs
 import com.replayer.app.debrid.Debrid
 import com.replayer.app.player.Opening
 import com.replayer.app.themes.ThemeFile
-import com.replayer.app.trvl.FakeTrvl.Companion.later
-import com.replayer.app.trvl.FakeTrvl.Companion.released
+import com.replayer.app.handover.FakePrevious.Companion.full
 import com.replayer.app.ui.InterfaceMode
 import com.replayer.app.ui.importedThemes
 import org.json.JSONArray
@@ -47,7 +46,7 @@ import java.io.File
 class HandoverTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val handover = Handover(context)
-    private val trvl = FakeTrvl(context)
+    private val previous = FakePrevious(context)
 
     private fun stored(name: String) = context.getSharedPreferences(name, Context.MODE_PRIVATE)
     private fun prefs() = UserPrefs(stored("settings"))
@@ -78,86 +77,128 @@ class HandoverTest {
         listOf("nebula.sqlite", "nebula.sqlite-wal", "network.sqlite").forEach { File(context.filesDir, it).writeText("old") }
     }
 
-    @Test fun `the released trvl's data is here after the start, under today's names`() {
-        trvl.released().install()
+    @Test fun `the previous Replayer's data is here after the start, as it was`() {
+        previous.full().install()
         filled()
         val handed = take()
         assertEquals(emptySet<Part>() to emptySet<Part>(), handed.missing to handover.result())
         assertTrue(handover.holds())
         assertEquals("list, watched marks and resume points", Triple(1, 2, 2), library().counts())
         prefs().run {
-            assertEquals(listOf(InterfaceMode.TV, false, 150, Quality.FHD, true, 130), listOf(interfaceMode, updateCheck, volumeBoost, maxQuality, catalogNotice, subtitleStyle.size))
+            assertEquals(listOf(InterfaceMode.TV, Opening.of("cinema"), false, 150, Quality.FHD, true, 130, false), listOf(interfaceMode, opening, updateCheck, volumeBoost, maxQuality, catalogNotice, subtitleStyle.size, networkTitles))
             assertEquals(TrackCombo.defaults("en"), trackCombos)
             assertEquals("0123456789abcdef", catalogBoot?.fingerprint)
-            assertNull("trvl's own versions", updateFound ?: updateDeclined)
+            assertEquals(listOf(FakePrevious.NAS), networkFavourites.map { it.server })
+            assertNull("that app's own versions", updateFound ?: updateDeclined ?: updateReopen)
+            assertEquals("the catalog is due", 0L, catalogUpdated)
             assertTrue("nothing left to set up (F174)", setupDone)
         }
-        assertFalse(stored("settings").all.keys.any { "update_found" in it || "update_declined" in it || "audio_language" == it })
         Playback.secrets.run {
             assertEquals(listOf("ad-key-made-up", "tb-key-made-up", "tmdb-key-made-up"), listOf(key(Debrid.ALLDEBRID), key(Debrid.TORBOX), tmdbKey()))
             assertEquals(listOf("https://resolver.example.org/r", "resolver-secret"), ProviderField.entries.map(::provider))
             assertEquals("news.example.org" to "news-password", usenetAccounts.single().run { host to password })
-            assertEquals(listOf("", false, true, 30), listOf(originUrl, originEnabled, nebulaEnabled, usenetLimit))
+            assertEquals("nas.example.org" to "nas-password", networkServers.single().run { host to password })
+            assertEquals(listOf("https://origin.example.org", true, false, 30), listOf(originUrl, originEnabled, nebulaEnabled, usenetLimit))
+            assertEquals("origin-key-made-up", decrypt(stored("secrets").getString("originKey", null)!!))
+            assertEquals(Triple("https://addon.example.org/addon-key-made-up", true, setOf(com.replayer.app.addon.Part.TITLES)), addons.single().run { Triple(address, enabled, off) })
             assertFalse("a secret that Replayer doesn't know", stored("secrets").contains("oldKey"))
         }
         library().run {
             assertEquals(ResumePoint(600_000, 9_000_000), resumePoint("m:19995"))
             assertEquals(setOf(1 to 1), watchedEpisodes(card(1399, MediaType.SERIES)))
             assertEquals(2, watching().size)
-            assertEquals(Triple("1:2", "off", true), tracksFor("nebula://1/2")?.run { Triple(audio, subtitle, old) })
-            assertEquals(true, seriesTracksFor(card(1399, MediaType.SERIES))?.subtitleOff)
+            assertEquals("1" to false, tracksFor("nebula://1/2")?.run { audio to old })
+            assertEquals("an older form", "1:2" to true, tracksFor("nebula://3/4")?.run { audio to old })
+            assertEquals(true to 1.25f, seriesTracksFor(card(1399, MediaType.SERIES))?.run { subtitleOff to speed })
             assertEquals(true, softwareAudioFor(card(19995, MediaType.MOVIE), "nebula://1/2"))
         }
-        assertEquals("only trvl's theme", listOf(FakeTrvl.THEME + ThemeFile.EXTENSION), File(context.filesDir, "themes").list()!!.toList())
+        assertEquals("only that app's theme", listOf(FakePrevious.THEME + ThemeFile.EXTENSION), File(context.filesDir, "themes").list()!!.toList())
         assertEquals("what was downloaded for the data before", emptyList<String>(), context.filesDir.list()!!.filter { "sqlite" in it || it.startsWith("handover") })
         handover.told()
         assertNull(handover.result())
     }
 
-    @Test fun `the later trvl's data is here as it was`() {
-        trvl.later().install()
-        assertEquals(emptySet<Part>(), take().missing)
-        prefs().run {
-            assertEquals(listOf(InterfaceMode.TV, Opening.of("cinema"), false, false), listOf(interfaceMode, opening, updateCheck, networkTitles))
-            assertEquals(listOf(FakeTrvl.NAS), networkFavourites.map { it.server })
-            assertEquals("the catalog is due", 0L, catalogUpdated)
-            assertNull(updateReopen)
+    /** F52: Origin comes whole or not at all. */
+    @Test fun `an Origin without its key, its address or a good one is named, and the rest of its settings come`() {
+        previous.full().install()
+        val whole = previous.files.getValue("secrets.json")
+        for (settings in listOf("""{"url": "http://origin.example.org", "enabled": true, "nebula": false}""", """{"nebula": false}""")) {
+            previous.files["secrets.json"] = JSONObject(whole).put("catalogSettings", settings).toString()
+            assertEquals(settings, setOf(Part.ORIGIN), handover.read().missing)
         }
-        assertEquals("nas.example.org" to "nas-password", Playback.secrets.networkServers.single().run { host to password })
-        assertEquals(1.25f, library().seriesTracksFor(card(1399, MediaType.SERIES))?.speed)
-        assertEquals("1" to false, library().tracksFor("nebula://1/2")?.run { audio to old })
+        previous.files["secrets.json"] = JSONObject(whole).apply { remove("originKey") }.toString()
+        assertEquals(setOf(Part.ORIGIN), take().missing)
+        assertEquals("" to false, Playback.secrets.run { originUrl to nebulaEnabled })
     }
 
-    @Test fun `only trvl signed with Replayer's certificate is asked`() {
-        trvl.released()
+    @Test fun `without Origin nothing is missing`() {
+        previous.full().install()
+        previous.files["secrets.json"] = JSONObject(previous.files.getValue("secrets.json")).put("catalogSettings", """{"nebula": false}""").apply { remove("originKey") }.toString()
+        assertEquals(emptySet<Part>(), take().missing)
+        assertEquals("" to false, Playback.secrets.run { originUrl to nebulaEnabled })
+    }
+
+    /** F144, F178: what the other side answers to and looks at. */
+    @Test fun `a development build asks a development build, by its provider's name`() {
+        assertEquals("com.replayer.app.dev", handover.previous)
+        previous.full().install()
+        assertEquals("com.replayer.app.dev", context.packageManager.resolveContentProvider("com.replayer.app.dev.handover", 0)?.packageName)
+        assertTrue(handover.provides())
+    }
+
+    /** F144 */
+    @Test fun `a provider of that name in another package is not asked`() {
+        previous.full().install(provides = false)
+        previous.install(FakePrevious.OURS, owner = "com.example.other")
+        assertFalse(handover.provides())
+        assertEquals(Why.ABSENT to 0, refused() to previous.asked)
+    }
+
+    /** F150 */
+    @Test fun `one before 1_0_1 gives nothing`() {
+        previous.install(provides = false)
+        assertEquals(true to false, handover.genuine() to handover.provides())
+        assertEquals(Why.ABSENT to 0, refused() to previous.asked)
+    }
+
+    /** F179 */
+    @Test fun `trvl is no previous Replayer`() {
+        val packages = org.robolectric.Shadows.shadowOf(context.packageManager)
+        @Suppress("DEPRECATION")
+        for (name in listOf("com.trvl.app", "com.trvl.app.dev")) packages.installPackage(android.content.pm.PackageInfo().apply { packageName = name; signatures = arrayOf(android.content.pm.Signature(FakePrevious.OURS)) })
+        assertFalse(handover.installed() || handover.offers())
+    }
+
+    @Test fun `only a previous Replayer signed with Replayer's certificate is asked`() {
+        previous.full()
         assertEquals("not there", Why.ABSENT, refused())
         assertFalse(handover.installed())
-        trvl.install(FakeTrvl.THEIRS)
+        previous.install(FakePrevious.THEIRS)
         assertTrue(handover.installed())
-        assertEquals("another's", Why.ABSENT to 0, refused() to trvl.asked)
-        trvl.install()
+        assertEquals("another's", Why.ABSENT to 0, refused() to previous.asked)
+        previous.install()
         assertEquals(emptySet<Part>(), handover.read().missing)
     }
 
-    @Test fun `a format of a later trvl is refused`() {
-        trvl.released().install()
+    @Test fun `a format it doesn't know is refused`() {
+        previous.full().install()
         for ((manifest, said) in listOf("""{"format": 2}""" to Why.NEWER, """{"format": "1"}""" to Why.UNREADABLE, "{}" to Why.UNREADABLE)) {
-            trvl.files["manifest.json"] = manifest
+            previous.files["manifest.json"] = manifest
             assertEquals(said, refused())
         }
     }
 
     @Test fun `what can't be read whole changes nothing`() {
-        trvl.released().install()
+        previous.full().install()
         filled()
         val before = everything()
         for (name in listOf("manifest.json", "settings.json", "secrets.json", "library.json")) {
-            val good = trvl.files.getValue(name)
+            val good = previous.files.getValue(name)
             for (bad in listOf(null, "", good.dropLast(1), "[]", "x".repeat(40 shl 20))) {
-                if (bad == null) trvl.files.remove(name) else trvl.files[name] = bad
+                if (bad == null) previous.files.remove(name) else previous.files[name] = bad
                 assertEquals(name, Why.UNREADABLE, refused())
             }
-            trvl.files[name] = good
+            previous.files[name] = good
         }
         handover.read()
         assertEquals("reading isn't taking", before, everything())
@@ -166,7 +207,7 @@ class HandoverTest {
     }
 
     @Test fun `a taking cut short while it was written is none, and one cut short while applied is finished`() {
-        trvl.released().install()
+        previous.full().install()
         filled()
         val before = everything()
         val file = File(context.filesDir, "handover.json")
@@ -183,20 +224,20 @@ class HandoverTest {
         assertTrue(Secrets(stored("secrets")).has(Debrid.ALLDEBRID))
     }
 
-    @Test fun `what trvl couldn't open, or isn't valid, is left out and named`() {
-        trvl.later().install()
-        val whole = trvl.files.getValue("secrets.json")
+    @Test fun `what the previous app couldn't open, or isn't valid, is left out and named`() {
+        previous.full().install()
+        val whole = previous.files.getValue("secrets.json")
         val parts = mapOf(
-            "alldebrid.key" to Part.ALLDEBRID, "torbox.key" to Part.TORBOX, "tmdb_api_key" to Part.TMDB, "usenet" to Part.USENET, "network" to Part.NETWORK,
+            "alldebrid.key" to Part.ALLDEBRID, "torbox.key" to Part.TORBOX, "tmdb_api_key" to Part.TMDB, "usenet" to Part.USENET, "network" to Part.NETWORK, "originKey" to Part.ORIGIN, "addons" to Part.ADDONS,
             "provider_url" to Part.NEBULA, "provider_secret" to Part.NEBULA,
         )
         for ((name, part) in parts) for (bad in listOf(JSONObject.NULL, "", 5)) {
-            trvl.files["secrets.json"] = JSONObject(whole).put(name, bad).toString()
+            previous.files["secrets.json"] = JSONObject(whole).put(name, bad).toString()
             val handed = handover.read()
             assertEquals("$name $bad", setOf(part), handed.missing)
         }
-        trvl.files["secrets.json"] = JSONObject().apply { parts.keys.forEach { put(it, JSONObject.NULL) } }.toString()
-        trvl.files["themes/${FakeTrvl.THEME}${ThemeFile.EXTENSION}"] = "no theme"
+        previous.files["secrets.json"] = JSONObject().apply { parts.keys.forEach { put(it, JSONObject.NULL) } }.toString()
+        previous.files["themes/${FakePrevious.THEME}${ThemeFile.EXTENSION}"] = "no theme"
         take()
         assertEquals(Part.entries.toSet(), handover.result())
         assertEquals("a folder goes with its server", 0, prefs().networkFavourites.size)
@@ -204,7 +245,7 @@ class HandoverTest {
     }
 
     @Test fun `with no room it says so and changes nothing`() {
-        trvl.released().install()
+        previous.full().install()
         val handed = handover.read()
         // A folder where the file goes: it can't be written.
         File(context.filesDir, "handover.json.new/x").mkdirs()
@@ -213,11 +254,11 @@ class HandoverTest {
         assertEquals(emptyMap<String, Any>(), stored("settings").all)
     }
 
-    @Test fun `the language chosen in trvl is Replayer's own, and none follows the device`() {
-        trvl.released().install()
+    @Test fun `the language chosen there is Replayer's own, and none follows the device`() {
+        previous.full().install()
         val locales = context.getSystemService(LocaleManager::class.java)
         for ((tag, own) in listOf("es" to "es", "en-GB" to "en", null to "", "es-ES" to "es", "fr" to "", "not one" to "", 5 to "")) {
-            trvl.files["settings.json"] = JSONObject().put("x_language", tag).toString()
+            previous.files["settings.json"] = JSONObject().put("x_language", tag).toString()
             stored("library").edit(commit = true) { clear() }
             stored("secrets").edit(commit = true) { clear() }
             Playback.secrets = Secrets(stored("secrets"))
@@ -228,31 +269,31 @@ class HandoverTest {
     }
 
     @Test @Config(sdk = [32]) fun `before Android 13 the language stays the device's`() {
-        trvl.released().install()
-        trvl.files["settings.json"] = """{"x_language": "es", "volume_boost": 150}"""
+        previous.full().install()
+        previous.files["settings.json"] = """{"x_language": "es", "volume_boost": 150}"""
         take()
         assertEquals(150, prefs().volumeBoost)
         assertFalse(File(context.filesDir, "handover.json").exists())
     }
 
     @Test fun `one server that can't be read leaves the others`() {
-        trvl.released().install()
-        val secrets = JSONObject(trvl.files.getValue("secrets.json"))
-        trvl.files["secrets.json"] = secrets.put("usenet", JSONArray(secrets.getString("usenet")).put(JSONObject().put("host", "nas.example.org")).toString()).toString()
+        previous.full().install()
+        val secrets = JSONObject(previous.files.getValue("secrets.json"))
+        previous.files["secrets.json"] = secrets.put("usenet", JSONArray(secrets.getString("usenet")).put(JSONObject().put("host", "nas.example.org")).toString()).toString()
         assertEquals(setOf(Part.USENET), take().missing)
         assertEquals(1, Playback.secrets.usenetAccounts.size)
     }
 
     @Test fun `a catalog that isn't one is named, and its secrets stay behind`() {
-        trvl.released().install()
-        trvl.files["settings.json"] = """{"catalog_boot": "{}", "volume_boost": 150}"""
+        previous.full().install()
+        previous.files["settings.json"] = """{"catalog_boot": "{}", "volume_boost": 150}"""
         assertEquals(setOf(Part.NEBULA), take().missing)
         assertNull(Playback.secrets.provider(ProviderField.URL))
     }
 
     @Test fun `a file's name can't leave the folder of themes`() {
-        trvl.released().install()
-        trvl.files["themes/../${FakeTrvl.THEME}${ThemeFile.EXTENSION}"] = trvl.files.getValue("themes/${FakeTrvl.THEME}${ThemeFile.EXTENSION}")
+        previous.full().install()
+        previous.files["themes/../${FakePrevious.THEME}${ThemeFile.EXTENSION}"] = previous.files.getValue("themes/${FakePrevious.THEME}${ThemeFile.EXTENSION}")
         assertEquals(setOf(Part.THEMES), take().missing)
         assertEquals(1, File(context.filesDir, "themes").list()!!.size)
     }
@@ -278,25 +319,25 @@ class HandoverTest {
 
     /** F148, whoever asks for it */
     @Test fun `with anything of the person's here nothing is read or taken, and nothing changes`() {
-        trvl.released().install()
+        previous.full().install()
         val handed = handover.read()
         Playback.secrets.setKey(Debrid.TORBOX, "own-key")
-        val (before, asked) = everything() to trvl.asked
+        val (before, asked) = everything() to previous.asked
         assertThrows(HoldsData::class.java) { handover.read() }
         assertThrows("something came after it was read", HoldsData::class.java) { handover.stage(handed) }
         handover.apply()
-        assertEquals(before to asked, everything() to trvl.asked)
+        assertEquals(before to asked, everything() to previous.asked)
         assertFalse(handover.offers())
     }
 
     /** F150: until the person brings the data. */
-    @Test fun `it is offered while nothing is here, and once brought no more, even if trvl had nothing`() {
-        assertFalse("no trvl", handover.offers())
-        trvl.install(FakeTrvl.THEIRS)
+    @Test fun `it is offered while nothing is here, and once brought no more, even if there was nothing`() {
+        assertFalse("not there", handover.offers())
+        previous.install(FakePrevious.THEIRS)
         assertFalse("another's", handover.offers())
-        trvl.install(provides = false)
+        previous.install(provides = false)
         assertTrue("one to be updated first", handover.offers())
-        trvl.install()
+        previous.install()
         assertTrue(handover.offers())
         take()
         handover.told()
@@ -304,23 +345,23 @@ class HandoverTest {
     }
 
     @Test fun `no secret is in a log, an error or a file`() {
-        fun clean(where: String, text: String) = assertEquals(where, emptyList<String>(), FakeTrvl.SECRETS.filter { it in text })
-        trvl.later().install()
+        fun clean(where: String, text: String) = assertEquals(where, emptyList<String>(), FakePrevious.SECRETS.filter { it in text })
+        previous.full().install()
         ShadowLog.clear()
-        val good = trvl.files.getValue("secrets.json")
-        trvl.files["secrets.json"] = good.dropLast(1)
+        val good = previous.files.getValue("secrets.json")
+        previous.files["secrets.json"] = good.dropLast(1)
         val e = assertThrows(HandoverRefused::class.java) { handover.read() }
         clean("the error", e.stackTraceToString())
-        trvl.files["secrets.json"] = JSONObject(good).put("usenet", "[\"news-password\"]").put("network", "nas-password").put("alldebrid.key", JSONArray(listOf("ad-key-made-up"))).toString()
+        previous.files["secrets.json"] = JSONObject(good).put("usenet", "[\"news-password\"]").put("network", "nas-password").put("alldebrid.key", JSONArray(listOf("ad-key-made-up"))).toString()
         clean("what is left out", handover.read().run { "$this $missing" })
-        trvl.files["secrets.json"] = good
+        previous.files["secrets.json"] = good
         val handed = handover.read()
         handover.stage(handed)
         clean("what is staged", File(context.filesDir, "handover.json").readText())
         handover.apply()
         clean("what is stored", everything().toString())
         handover.tell()
-        assertEquals("each step leaves its line", listOf("asking trvl", "asking trvl", "trvl answered 5 files", "asking trvl", "trvl answered 5 files", "staged", "applied", "told trvl"),
+        assertEquals("each step leaves its line", listOf("asking the previous app", "asking the previous app", "the previous app answered 5 files", "asking the previous app", "the previous app answered 5 files", "staged", "applied", "told the previous app"),
             ShadowLog.getLogsForTag("replayer.handover").filter { it.type == android.util.Log.INFO }.map { it.msg })
         clean("the log", ShadowLog.getLogs().joinToString("\n") { "${it.tag} ${it.msg} ${it.throwable?.stackTraceToString()}" })
     }

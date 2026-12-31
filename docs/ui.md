@@ -633,13 +633,14 @@ first: refused, it stays in the field and is not saved; no clear answer, it is s
 no button: Update already asks it.
 
 ## First setup (`ui/Setup.kt`, standard B980 to B986, F174)
-A few pages over Home the first time, while nothing of the person's is here (`setupDue`, asked by `MainActivity`): trvl's if it can be offered, Look, Sources,
+A few pages over Home the first time, while nothing of the person's is here (`setupDue`, asked by `MainActivity`): the previous Replayer's if it can be offered, Look, Sources,
 "Before you press Play" and what is left in Settings. A route (`Route.Setup`), so Home gets ready under it, and the opening covers it.
 - **Each control is Settings' own** (`LanguageRow`, `ThemeChoices`, `TextSizeRow`, `OpeningRow`, `PreviewRow`, `PrepareRow`, `AddonAheadRow`) and so are the forms, opened over the
   page: a change is made once. A new page is an entry of `SetupPage`.
-- **It is over** (`UserPrefs.setupDone`) when it is finished or skipped, when trvl's data comes, and as soon as anything of the person's is stored (`SetupOver`); the one on screen stays.
-- **trvl's page** (`SetupPage.TRVL`, F148, F150) is the only place that offers to bring trvl's data. It comes back at every start, alone and with neither the count of pages nor "Skip
-  all", for as long as `Handover.offers` says: trvl is installed, nothing of the person's is here and nothing was brought. Something stored during the setup takes it away. `Handover`
+- **It is over** (`UserPrefs.setupDone`) when it is finished or skipped, when the previous Replayer's data comes, and as soon as anything of the person's is stored (`SetupOver`); the one on screen stays.
+- **The previous Replayer's page** (`SetupPage.PREVIOUS`, B982, F148, F150) is the only place that offers to bring its data. It comes back at every start, alone and with neither the count of pages nor "Skip
+  all", for as long as `Handover.offers` says: that app is installed, nothing of the person's is here and nothing was brought. One before 1.0.1
+  hands nothing over: the page says to update it, and "Start from scratch" is its only button and has the focus. Something stored during the setup takes it away. `Handover`
   itself refuses to read or take anything over a person's data (`HoldsData`), whoever asks.
 - On a TV the phone's page is served for as long as Sources is shown, also while something is added by hand. A development build with test values in `local.properties` has data
   from its first start: there it is seen only from Settings → About.

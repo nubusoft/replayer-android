@@ -138,34 +138,6 @@ class UserPrefsTest {
         for (bad in listOf(null, "x", "{}", """{"bytes": 67108863}""", """{"bytes": -1}""", """{"percent": 0}""", """{"percent": 81}""", """{"percent": "9"}""")) assertEquals("$bad", gb to gb, limit(bad))
     }
 
-    /** F41, F42: the names of versions up to 0.7.2, each with its value. */
-    @Test fun `old names are changed once, with their values`() {
-        val old = mapOf(
-            "interface_mode" to "TV", "opening" to "cinema", "player_engine" to "MPV", "update_check" to false, "update_found" to "0.9.0", "update_declined" to "0.8.0",
-            "catalog_updated" to 1_766_000_000_000L, "audio_language" to "en", "network_titles" to false,
-        )
-        assertEquals("all of them", old.keys, UserPrefs.RENAMED.keys)
-        val shared = mapOf("theme" to "light", "prefer_atmos" to false, "sub_size" to 130)
-        stored.edit().apply {
-            for ((k, v) in old + shared) when (v) { is String -> putString(k, v); is Boolean -> putBoolean(k, v); is Long -> putLong(k, v); is Int -> putInt(k, v) }
-        }.commit()
-        val prefs = UserPrefs(stored)
-        val now = shared + old.mapKeys { (k, _) -> if (k == "network_titles") "provider_network" else "x_$k" }
-        assertEquals(now, stored.all)
-        assertEquals(listOf(InterfaceMode.TV, Opening.of("cinema"), false, "0.9.0", "0.8.0", 1_766_000_000_000L, false), prefs.run { listOf(interfaceMode, opening, updateCheck, updateFound, updateDeclined, catalogUpdated, networkTitles) })
-        assertEquals(TrackCombo.defaults("en"), prefs.trackCombos)
-        // Again: nothing is written.
-        var written = 0
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> written++ }
-        stored.registerOnSharedPreferenceChangeListener(listener)
-        UserPrefs(stored)
-        assertEquals(now to 0, stored.all to written)
-        // What an older version wrote since is the last word.
-        stored.edit().putString("opening", "wood").commit()
-        assertEquals(Opening.of("wood"), UserPrefs(stored).opening)
-        assertEquals(now + ("x_opening" to "wood"), stored.all)
-    }
-
     private fun store(name: String, value: Any) = stored.edit().apply {
         when (value) { is String -> putString(name, value); is Boolean -> putBoolean(name, value); is Long -> putLong(name, value); is Int -> putInt(name, value) }
     }.commit()

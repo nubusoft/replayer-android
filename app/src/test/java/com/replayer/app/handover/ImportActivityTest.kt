@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright the Replayer authors
-package com.replayer.app.trvl
+package com.replayer.app.handover
 
 import android.app.Application
 import android.content.Context
@@ -20,9 +20,7 @@ import com.replayer.app.data.Playback
 import com.replayer.app.data.Secrets
 import com.replayer.app.data.TestKeyStore
 import com.replayer.app.debrid.Debrid
-import com.replayer.app.trvl.FakeTrvl.Companion.released
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.replayer.app.handover.FakePrevious.Companion.full
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,21 +35,15 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.CountDownLatch
 
-private class StubTrvl(context: Context, private val body: suspend ((Float) -> Unit) -> Unit) : LastTrvl(context) {
-    override suspend fun install(progress: (Float) -> Unit) = body(progress)
-}
-
 /** F147 to F150, as they are seen. */
-@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [36], qualifiers = "en-rUS-w960dp-h540dp-land-television-xhdpi-notouch")
 class ImportActivityTest {
     @get:Rule val rule = createEmptyComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val handover = Handover(context)
-    private val trvl = FakeTrvl(context).released()
+    private val previous = FakePrevious(context).full()
     private val restart = ImportActivity.restart
-    private val lastTrvl = ImportActivity.lastTrvl
     private val limit = ImportActivity.limit
     private var restarted = 0
     private lateinit var activity: ActivityScenario<ImportActivity>
@@ -66,13 +58,12 @@ class ImportActivityTest {
     @After fun end() {
         activity.close()
         ImportActivity.restart = restart
-        ImportActivity.lastTrvl = lastTrvl
         ImportActivity.limit = limit
     }
 
     private fun open() {
-        // As trvl does.
-        val asked = Intent("com.replayer.app.action.IMPORT_FROM_TRVL").setPackage(context.packageName)
+        // As the previous app does.
+        val asked = Intent("com.nubusoft.replayer.action.IMPORT").setPackage(context.packageName)
         assertEquals(ImportActivity::class.java.name, context.packageManager.resolveActivity(asked, 0)?.activityInfo?.name)
         activity = ActivityScenario.launch(asked.setClass(context, ImportActivity::class.java))
     }
@@ -88,14 +79,14 @@ class ImportActivityTest {
     private val staged get() = File(context.filesDir, "handover.json").exists()
 
     @Test fun `with nothing in Replayer it is taken without a question`() {
-        trvl.install()
+        previous.install()
         open()
         until { restarted == 1 }
         assertEquals(true, staged)
-        assertEquals("not in place yet", emptyList<String>(), trvl.calls)
+        assertEquals("not in place yet", emptyList<String>(), previous.calls)
     }
 
-    /** trvl answers after all, and everything it gives is read; then a while for anybody who would still take it. */
+    /** The previous app answers after all, and everything it gives is read; then a while for anybody who would still take it. */
     private fun late(silent: CountDownLatch) {
         silent.countDown()
         until { Thread.getAllStackTraces().keys.none { it.name == "handover" } }
@@ -104,16 +95,16 @@ class ImportActivityTest {
     }
 
     /** F147 */
-    @Test fun `a trvl that never answers is given up, and what it says later is not taken`() {
+    @Test fun `one that never answers is given up, and what it says later is not taken`() {
         val silent = CountDownLatch(1)
-        trvl.silent = silent
-        trvl.install()
+        previous.silent = silent
+        previous.install()
         ImportActivity.limit = 300
         open()
         wait(text(R.string.import_failed, text(R.string.import_why_silent)))
         focused(R.string.retry)
         late(silent)
-        trvl.silent = null
+        previous.silent = null
         ImportActivity.limit = limit
         press(R.string.retry)
         until { restarted == 1 }
@@ -121,12 +112,12 @@ class ImportActivityTest {
     }
 
     /** F147 */
-    @Test fun `waiting for trvl can be cancelled, and what it says later is not taken`() {
+    @Test fun `waiting for it can be cancelled, and what it says later is not taken`() {
         val silent = CountDownLatch(1)
-        trvl.silent = silent
-        trvl.install()
+        previous.silent = silent
+        previous.install()
         open()
-        until { trvl.asked == 1 }
+        until { previous.asked == 1 }
         focused(R.string.cancel)
         press(R.string.cancel)
         leads()
@@ -138,38 +129,28 @@ class ImportActivityTest {
 
     /** F148 */
     @Test fun `with data in Replayer nothing is asked or taken, and it goes on to the app`() {
-        trvl.install()
+        previous.install()
         Playback.secrets.setKey(Debrid.TORBOX, "own")
         open()
         leads()
-        assertEquals(Triple(0, false, 0), Triple(restarted, staged, trvl.asked))
+        assertEquals(Triple(0, false, 0), Triple(restarted, staged, previous.asked))
         assertEquals("own", Playback.secrets.key(Debrid.TORBOX))
-        assertEquals("nothing was taken", emptyList<String>(), trvl.calls)
+        assertEquals("nothing was taken", emptyList<String>(), previous.calls)
     }
 
-    @Test fun `with data in Replayer trvl isn't updated either`() {
-        trvl.install(provides = false)
-        Playback.secrets.setKey(Debrid.TORBOX, "own")
-        var updated = 0
-        ImportActivity.lastTrvl = { StubTrvl(it) { updated++ } }
-        openFromSetup()
-        until { closed() }
-        assertEquals(0 to false, updated to staged)
-    }
-
-    @Test fun `an app that isn't trvl gives nothing, and it can be tried again`() {
-        trvl.install(FakeTrvl.THEIRS)
+    @Test fun `an app that isn't the previous Replayer gives nothing, and it can be tried again`() {
+        previous.install(FakePrevious.THEIRS)
         open()
         wait(text(R.string.import_failed, text(R.string.import_why_absent)))
         assertEquals(0 to false, restarted to staged)
-        trvl.install()
+        previous.install()
         press(R.string.retry)
         until { restarted == 1 }
     }
 
-    @Test fun `once taken it names what is missing and offers to uninstall trvl, while it is there`() {
-        trvl.files["secrets.json"] = JSONObject(trvl.files.getValue("secrets.json")).put("alldebrid.key", JSONObject.NULL).put("usenet", JSONObject.NULL).toString()
-        trvl.install()
+    @Test fun `once taken it names what is missing and offers to uninstall the previous app, while it is there`() {
+        previous.files["secrets.json"] = JSONObject(previous.files.getValue("secrets.json")).put("alldebrid.key", JSONObject.NULL).put("usenet", JSONObject.NULL).toString()
+        previous.install()
         handover.stage(handover.read())
         handover.apply()
         open()
@@ -179,9 +160,9 @@ class ImportActivityTest {
         started()
         press(R.string.import_uninstall)
         val asked = started()
-        assertEquals(Intent.ACTION_DELETE to "package:${trvl.name}", asked?.action to asked?.dataString)
+        assertEquals(Intent.ACTION_DELETE to "package:${previous.name}", asked?.action to asked?.dataString)
         activity.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
-        trvl.uninstall()
+        previous.uninstall()
         activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
         focused(R.string.close)
         assertEquals(false, shown(text(R.string.import_uninstall)))
@@ -190,77 +171,40 @@ class ImportActivityTest {
         assertNull("said once", handover.result())
     }
 
-    @Test fun `trvl is told once its data is in place, and again when the result is next shown`() {
-        trvl.install()
+    @Test fun `the previous app is told once its data is in place, and again when the result is next shown`() {
+        previous.install()
         handover.stage(handover.read())
         handover.apply()
         open()
-        until { trvl.calls == listOf("taken") }
+        until { previous.calls == listOf("taken") }
         activity.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
         activity.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
-        until { trvl.calls == listOf("taken", "taken") }
+        until { previous.calls == listOf("taken", "taken") }
     }
 
-    @Test fun `a trvl that can't be told changes nothing, and another app isn't told`() {
-        trvl.deaf = true
-        trvl.install()
+    @Test fun `one that can't be told changes nothing, and another app isn't told`() {
+        previous.deaf = true
+        previous.install()
         handover.stage(handover.read())
         handover.apply()
         open()
-        until { trvl.calls.size == 1 }
+        until { previous.calls.size == 1 }
         focused(R.string.import_uninstall)
         assertEquals(true, shown(text(R.string.import_done)) && handover.result() != null)
-        trvl.install(FakeTrvl.THEIRS)
+        previous.install(FakePrevious.THEIRS)
         handover.tell()
-        assertEquals(1, trvl.calls.size)
+        assertEquals(1, previous.calls.size)
     }
 
-    /** Neither from the setup nor from trvl. */
+    /** Neither from the setup nor from the previous app. */
     private fun openHere() { activity = ActivityScenario.launch(ImportActivity::class.java) }
-
-    @Test fun `a trvl that hands nothing over is updated first, and then taken`() {
-        trvl.install(provides = false)
-        val asked = CompletableDeferred<(Float) -> Unit>()
-        val done = CompletableDeferred<Unit>()
-        ImportActivity.lastTrvl = { StubTrvl(it) { p -> asked.complete(p); done.await() } }
-        openFromSetup()
-        wait(text(R.string.update_downloading))
-        focused(R.string.cancel)
-        until { asked.isCompleted }
-        asked.getCompleted()(1f)
-        wait(text(R.string.update_installing))
-        trvl.install()
-        done.complete(Unit)
-        until { restarted == 1 }
-        assertEquals(true, staged)
-    }
-
-    @Test fun `an update refused says why, and cancelling it goes back to the setup`() {
-        trvl.install(provides = false)
-        var why = Why.DECLINED
-        ImportActivity.lastTrvl = { StubTrvl(it) { throw HandoverRefused(why, "test") } }
-        openFromSetup()
-        wait(text(R.string.import_failed, text(R.string.import_why_declined)))
-        why = Why.DOWNLOAD
-        press(R.string.retry)
-        wait(text(R.string.import_failed, text(R.string.import_why_download)))
-        why = Why.DAMAGED
-        press(R.string.retry)
-        wait(text(R.string.import_failed, text(R.string.import_why_damaged)))
-        ImportActivity.lastTrvl = { StubTrvl(it) { CompletableDeferred<Unit>().await() } }
-        press(R.string.retry)
-        wait(text(R.string.update_downloading))
-        press(R.string.cancel)
-        activity.onActivity { assertEquals(true, it.isFinishing) }
-        assertEquals(0 to false, restarted to staged)
-    }
 
     /** B982: nothing but the setup offers it. */
     @Test fun `opened by anything else it takes nothing and leads to the app`() {
-        trvl.install()
+        previous.install()
         openHere()
         leads()
-        assertEquals(0 to 0, restarted to trvl.asked)
+        assertEquals(0 to 0, restarted to previous.asked)
     }
 
     /** B982: the question was asked in the setup, and closing goes back to it. */
@@ -271,7 +215,7 @@ class ImportActivityTest {
     }
 
     @Test fun `opened from the first setup it goes straight on, once`() {
-        trvl.install()
+        previous.install()
         openFromSetup()
         until { restarted == 1 }
         activity.close()
@@ -283,12 +227,20 @@ class ImportActivityTest {
     }
 
     @Test fun `from the first setup, what fails or is left goes back to it`() {
-        trvl.install(provides = false)
-        ImportActivity.lastTrvl = { StubTrvl(it) { throw HandoverRefused(Why.DOWNLOAD, "test") } }
+        previous.files["library.json"] = "no JSON"
+        previous.install()
         openFromSetup()
-        wait(text(R.string.import_failed, text(R.string.import_why_download)))
+        wait(text(R.string.import_failed, text(R.string.import_why_unreadable)))
         press(R.string.close)
         activity.onActivity { assertEquals(true, it.isFinishing) }
         assertNull("no second Replayer over it", started())
+    }
+
+    /** F150: the app's own page then says how to update it. */
+    @Test fun `asked for with one before 1_0_1 it takes nothing and leads to the app`() {
+        previous.install(provides = false)
+        open()
+        leads()
+        assertEquals(Triple(0, false, 0), Triple(restarted, staged, previous.asked))
     }
 }

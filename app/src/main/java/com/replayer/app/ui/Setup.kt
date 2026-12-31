@@ -61,23 +61,23 @@ import com.replayer.app.data.Library
 import com.replayer.app.data.Playback
 import com.replayer.app.data.UserPrefs
 import com.replayer.app.debrid.Debrid
-import com.replayer.app.trvl.Handover
-import com.replayer.app.trvl.ImportActivity
+import com.replayer.app.handover.Handover
+import com.replayer.app.handover.ImportActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** The first setup's pages (standard B982 to B986), in order. */
 internal enum class SetupPage(@StringRes val title: Int) {
-    TRVL(R.string.import_title), LOOK(R.string.setup_look), SOURCES(R.string.setup_sources), AHEAD(R.string.setup_ahead), MORE(R.string.setup_more)
+    PREVIOUS(R.string.import_title), LOOK(R.string.setup_look), SOURCES(R.string.setup_sources), AHEAD(R.string.setup_ahead), MORE(R.string.setup_more)
 }
 
-/** The same on every kind of device; [trvl]: it is there to bring its data. */
-internal fun setupPages(trvl: Boolean) = SetupPage.entries.filter { it != SetupPage.TRVL || trvl }
+/** The same on every kind of device; [previous]: that app is there to bring its data. */
+internal fun setupPages(previous: Boolean) = SetupPage.entries.filter { it != SetupPage.PREVIOUS || previous }
 
 /**
  * Whether the app starts on [SetupScreen]: with the first setup, only while it was never over and nothing of the person's is here (standard B980,
- * F174), and after it with trvl's page alone, at every start for as long as it can be offered (B982, F150).
+ * F174), and after it with the previous Replayer's page alone, at every start for as long as it can be offered (B982, F150).
  */
 internal fun setupDue(prefs: UserPrefs, handover: Handover): Boolean {
     if (!prefs.setupDone && handover.holds()) prefs.setupDone = true
@@ -120,8 +120,8 @@ private fun Source.arrived(): Boolean {
 
 /**
  * The first setup (standard B980 to B986): a few pages before Home, each skippable, whose controls are Settings' own, in force and
- * saved at once. [again]: asked for in Settings, without trvl's page. Once it was over,
- * trvl's page is all there is. [onEnd]: finished or skipped.
+ * saved at once. [again]: asked for in Settings, without the previous Replayer's page. Once it was over,
+ * that page is all there is. [onEnd]: finished or skipped.
  */
 @Composable
 internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Unit) {
@@ -138,10 +138,10 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
         onPauseOrDispose { }
     }
     @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
-    // Something stored meanwhile ends the setup ([SetupOver]), and trvl is offered no more (F148).
-    val trvl = offered && (alone || !prefs.setupDone)
-    if (alone && !trvl) return LaunchedEffect(Unit) { onEnd() }
-    val pages = if (alone) listOf(SetupPage.TRVL) else setupPages(trvl)
+    // Something stored meanwhile ends the setup ([SetupOver]), and the previous app is offered no more (F148).
+    val previous = offered && (alone || !prefs.setupDone)
+    if (alone && !previous) return LaunchedEffect(Unit) { onEnd() }
+    val pages = if (alone) listOf(SetupPage.PREVIOUS) else setupPages(previous)
     var at by rememberSaveable { mutableStateOf(pages.first()) }
     val page = at.takeIf { it in pages } ?: pages.first()
     val index = pages.indexOf(page)
@@ -160,7 +160,8 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
     ) {
         val source = adding
         if (source != null) return@Box SourceForm(source, catalog) { adding = null; added = true }
-        key(page) {
+        // The previous app may be updated while its page is shown: its main button is then another.
+        key(page, page == SetupPage.PREVIOUS && update) {
             val main = remember { FocusRequester() }
             val here = remember { FocusRequester() }
             val last = remember { FocusRequester() }
@@ -184,10 +185,7 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                     verticalArrangement = Arrangement.spacedBy(Tokens.s3),
                 ) {
                     when (page) {
-                        SetupPage.TRVL -> {
-                            Text(stringResource(if (update) R.string.import_needs_update else R.string.import_offer))
-                            if (update) InstallHint()
-                        }
+                        SetupPage.PREVIOUS -> Text(stringResource(if (update) R.string.import_needs_update else R.string.import_offer))
                         SetupPage.LOOK -> LookPage(last)
                         SetupPage.SOURCES -> SourcesPage(phone, here) { adding = it }
                         SetupPage.AHEAD -> {
@@ -200,10 +198,11 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                 }
                 SetupButtons {
                     if (!alone) TvOutlinedButton(onEnd) { Text(stringResource(R.string.setup_skip_all)) }
-                    if (page == SetupPage.TRVL) {
+                    if (page == SetupPage.PREVIOUS) {
                         val activity = LocalActivity.current
-                        TvOutlinedButton(next) { Text(stringResource(R.string.setup_fresh)) }
-                        TvButton({ activity?.let(ImportActivity::bring) }, Modifier.focusRequester(main)) { Text(stringResource(if (update) R.string.import_update else R.string.import_title)) }
+                        // The previous app updates itself: until it has, there is nothing to press here but this.
+                        TvOutlinedButton(next, if (update) Modifier.focusRequester(main) else Modifier) { Text(stringResource(R.string.setup_fresh)) }
+                        if (!update) TvButton({ activity?.let(ImportActivity::bring) }, Modifier.focusRequester(main)) { Text(stringResource(R.string.import_title)) }
                     } else TvButton(next, Modifier.focusRequester(main)) { Text(stringResource(if (page == pages.last()) R.string.setup_start else R.string.setup_next)) }
                 }
             }

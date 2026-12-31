@@ -26,11 +26,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import com.replayer.app.R
 import com.replayer.app.debrid.Debrid
-import com.replayer.app.trvl.ImportStep
-import com.replayer.app.trvl.Part
-import com.replayer.app.trvl.Why
+import com.replayer.app.handover.ImportStep
+import com.replayer.app.handover.Part
+import com.replayer.app.handover.Why
 
-/** Moving from trvl (standard F144 to F150): updating trvl, reading it and what came of it. The offer is the setup's (Setup.kt). */
+/** Moving from the previous Replayer (standard F144 to F150): reading it and what came of it. The offer is the setup's (Setup.kt). */
 @Composable
 fun ImportScreen(step: ImportStep, onCancel: () -> Unit, onRetry: () -> Unit, onUninstall: () -> Unit, onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = Tokens.background, contentColor = Tokens.textPrimary) {
@@ -39,17 +39,11 @@ fun ImportScreen(step: ImportStep, onCancel: () -> Unit, onRetry: () -> Unit, on
             Column(Modifier.widthIn(max = Specs.Dialog.maxWidth).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Tokens.s2)) {
                 Text(stringResource(R.string.import_title), style = MaterialTheme.typography.titleLarge)
                 // Another page, another first button.
-                // The download's progress is the same page.
-                val page: Any = if (step is ImportStep.Updating) ImportStep.Updating::class else step
-                val first = remember(page) { FocusRequester() }
+                val first = remember(step) { FocusRequester() }
                 when (step) {
                     ImportStep.Working -> Unit
                     ImportStep.Reading -> {
                         CircularProgressIndicator()
-                        Buttons { TvOutlinedButton(onCancel, Modifier.focusRequester(first)) { Text(stringResource(R.string.cancel)) } }
-                    }
-                    is ImportStep.Updating -> {
-                        InstallProgress(step.progress)
                         Buttons { TvOutlinedButton(onCancel, Modifier.focusRequester(first)) { Text(stringResource(R.string.cancel)) } }
                     }
                     is ImportStep.Failed -> {
@@ -63,12 +57,12 @@ fun ImportScreen(step: ImportStep, onCancel: () -> Unit, onRetry: () -> Unit, on
                         Text(stringResource(R.string.import_done))
                         if (step.missing.isNotEmpty()) Text(stringResource(R.string.import_missing, step.missing.map { it.label() }.joinToString(", ")), color = Tokens.danger)
                         Buttons {
-                            if (step.trvlInstalled) TvButton(onUninstall, Modifier.focusRequester(first)) { Text(stringResource(R.string.import_uninstall)) }
-                            TvOutlinedButton(onClose, if (step.trvlInstalled) Modifier else Modifier.focusRequester(first)) { Text(stringResource(R.string.close)) }
+                            if (step.previousInstalled) TvButton(onUninstall, Modifier.focusRequester(first)) { Text(stringResource(R.string.import_uninstall)) }
+                            TvOutlinedButton(onClose, if (step.previousInstalled) Modifier else Modifier.focusRequester(first)) { Text(stringResource(R.string.close)) }
                         }
                     }
                 }
-                key(page) { FocusOnce(first, true) }
+                key(step) { FocusOnce(first, true) }
             }
         }
     }
@@ -84,10 +78,6 @@ private val Why.text: Int get() = when (this) {
     Why.UNREADABLE -> R.string.import_why_unreadable
     Why.SPACE -> R.string.import_why_space
     Why.SILENT -> R.string.import_why_silent
-    Why.DOWNLOAD -> R.string.import_why_download
-    Why.DAMAGED -> R.string.import_why_damaged
-    Why.NOT_LAST -> R.string.import_why_not_trvl
-    Why.DECLINED -> R.string.import_why_declined
 }
 
 @Composable
@@ -96,6 +86,8 @@ private fun Part.label(): String = when (this) {
     Part.TORBOX -> Debrid.TORBOX.label
     Part.TMDB -> stringResource(R.string.tmdb)
     Part.NEBULA -> "Nebula"
+    Part.ORIGIN -> "Origin"
+    Part.ADDONS -> stringResource(R.string.addons)
     Part.USENET -> "Usenet"
     Part.NETWORK -> stringResource(R.string.network_servers)
     Part.THEMES -> stringResource(R.string.theme_file)

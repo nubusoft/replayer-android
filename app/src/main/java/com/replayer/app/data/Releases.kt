@@ -12,9 +12,6 @@ import org.json.JSONObject
 /** Where the project is, on a Forgejo: the one place to change. The apps already installed go on looking where theirs says. */
 private const val PROJECT = "https://git.nebula.sarl/Hammr7"
 const val REPLAYER_REPO = "$PROJECT/replayer-android"
-/** Only for its last version (standard F150). */
-const val TRVL_REPO = "$PROJECT/trvl-android"
-
 
 /** The release has no `SHA256SUMS` that says what the file is. */
 class NoSums : IOException("no usable SHA256SUMS")

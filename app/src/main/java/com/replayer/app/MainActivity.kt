@@ -21,8 +21,8 @@ import com.replayer.app.ui.App
 import com.replayer.app.ui.HeldKeys
 import com.replayer.app.ui.ReplayerTheme
 import com.replayer.app.ui.appTheme
-import com.replayer.app.trvl.Handover
-import com.replayer.app.trvl.ImportActivity
+import com.replayer.app.handover.Handover
+import com.replayer.app.handover.ImportActivity
 import com.replayer.app.ui.opens
 import com.replayer.app.ui.setupDue
 import com.replayer.app.work.HomeRows
@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
         val opening = opens(again = opened || savedInstanceState != null, asked = requested.value != null)
         opened = true
         val handover = Handover(this)
-        // What came from trvl, if the app closed before saying it.
+        // What came from the previous Replayer, if the app closed before saying it.
         if (handover.result() != null) startActivity(Intent(this, ImportActivity::class.java))
         val setup = setupDue(userPrefs, handover)
         setContent {
