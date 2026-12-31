@@ -59,7 +59,8 @@ stops at the first step that fails and says which one.
 
 ### Publishing on GitHub
 
-At `github.com/nubusoft/replayer-android`.
+At `github.com/nubusoft/replayer-android`. `tools/publish.sh <folder>`, with the token in `GH_TOKEN`, does steps 2 to 6 in one go for a folder with every asset and
+`release-notes.md`; it goes no further than a draft if anything differs, and refuses a tag that is already there.
 
 1. The commit is in the repository, and the repository is public: to whoever hasn't signed in, a private one answers 404, which installed apps take as no
    news. Trying first in a private one is fine.
