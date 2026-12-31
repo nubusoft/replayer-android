@@ -4,7 +4,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-Version 1.1.0, the first one published by Nubusoft.
+## [1.1.0] - 2026-12-31
+
+The first one published by Nubusoft, on GitHub. It was tried on an Android TV emulator with Android 16 only.
 
 ### Added
 - Moving everything from the previous Replayer (`com.replayer.app`), from its version 1.0.1 on: its settings, addons, accounts, servers, list, watched marks and
