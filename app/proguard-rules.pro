@@ -11,7 +11,7 @@
 }
 # native/mpvstream calls these by name from mpv's threads (JNI_OnLoad looks them up); MpvStream reads MPVLib's private
 # nativeInstance by reflection (kept by libmpv's own rule above in its consumer proguard.txt).
--keep class com.replayer.app.player.MpvStream {
+-keep class com.nubusoft.replayer.player.MpvStream {
     static *** cb*(...);
     private static native <methods>;
 }

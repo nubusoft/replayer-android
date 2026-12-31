@@ -1,0 +1,318 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright the Replayer authors
+package com.nubusoft.replayer.ui
+
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.annotation.StringRes
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.nubusoft.replayer.R
+import com.nubusoft.replayer.data.AppUpdates
+import com.nubusoft.replayer.data.CatalogStore
+import com.nubusoft.replayer.data.Library
+import com.nubusoft.replayer.data.Playback
+import com.nubusoft.replayer.data.UserPrefs
+import com.nubusoft.replayer.debrid.Debrid
+import com.nubusoft.replayer.handover.Handover
+import com.nubusoft.replayer.handover.ImportActivity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+
+/** The first setup's pages (standard B982 to B986), in order. */
+internal enum class SetupPage(@StringRes val title: Int) {
+    PREVIOUS(R.string.import_title), LOOK(R.string.setup_look), SOURCES(R.string.setup_sources), AHEAD(R.string.setup_ahead), MORE(R.string.setup_more)
+}
+
+/** The same on every kind of device; [previous]: that app is there to bring its data. */
+internal fun setupPages(previous: Boolean) = SetupPage.entries.filter { it != SetupPage.PREVIOUS || previous }
+
+/**
+ * Whether the app starts on [SetupScreen]: with the first setup, only while it was never over and nothing of the person's is here (standard B980,
+ * F174), and after it with the previous Replayer's page alone, at every start for as long as it can be offered (B982, F150).
+ */
+internal fun setupDue(prefs: UserPrefs, handover: Handover): Boolean {
+    if (!prefs.setupDone && handover.holds()) prefs.setupDone = true
+    return !prefs.setupDone || handover.offers()
+}
+
+/** Ends the first setup for good as soon as something of the person's is stored, whoever stores it (F174). One that is on screen stays. */
+@Composable
+internal fun SetupOver(library: Library, prefs: UserPrefs) {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        if (prefs.setupDone) return@LaunchedEffect
+        val secrets = Playback.secrets
+        // What says that something may have been stored. Whether it was is asked outside: it reads the files again.
+        snapshotFlow {
+            listOf(prefs.revision.intValue, library.revision.intValue, secrets.originUrl, secrets.addons, secrets.usenetAccounts, secrets.networkServers, secrets.hasTmdbKey(), Debrid.entries.map(secrets::has))
+        }.first { withContext(Dispatchers.IO) { Handover(context).holds() } }
+        prefs.setupDone = true
+    }
+}
+
+/** What can come from the phone, or from Settings' own forms (standard B984). [block]: that block's name in Settings. */
+private enum class Source(@StringRes val label: Int, @StringRes val block: Int) {
+    ADDONS(R.string.setup_have_addons, R.string.addons), TMDB(R.string.setup_have_tmdb, R.string.tmdb),
+    DEBRID(R.string.setup_have_debrid, R.string.content_providers), SERVERS(R.string.setup_have_servers, R.string.network_servers)
+}
+
+@Composable
+private fun Source.arrived(): Boolean {
+    val secrets = Playback.secrets
+    val prefs = LocalPrefs.current
+    @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
+    return when (this) {
+        Source.ADDONS -> prefs.catalogBoot != null || secrets.originUrl.isNotEmpty() || secrets.addons.isNotEmpty()
+        Source.TMDB -> secrets.hasTmdbKey()
+        Source.DEBRID -> Debrid.entries.any(secrets::has) || secrets.usenetAccounts.isNotEmpty()
+        Source.SERVERS -> secrets.networkServers.isNotEmpty()
+    }
+}
+
+/**
+ * The first setup (standard B980 to B986): a few pages before Home, each skippable, whose controls are Settings' own, in force and
+ * saved at once. [again]: asked for in Settings, without the previous Replayer's page. Once it was over,
+ * that page is all there is. [onEnd]: finished or skipped.
+ */
+@Composable
+internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = LocalPrefs.current
+    val handover = remember { Handover(context) }
+    val alone = remember { !again && prefs.setupDone }
+    var offered by remember { mutableStateOf(!again && handover.offers()) }
+    var update by remember { mutableStateOf(!handover.provides()) }
+    // It may have been updated or uninstalled meanwhile.
+    LifecycleResumeEffect(Unit) {
+        offered = !again && handover.offers()
+        update = !handover.provides()
+        onPauseOrDispose { }
+    }
+    @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
+    // Something stored meanwhile ends the setup ([SetupOver]), and the previous app is offered no more (F148).
+    val previous = offered && (alone || !prefs.setupDone)
+    if (alone && !previous) return LaunchedEffect(Unit) { onEnd() }
+    val pages = if (alone) listOf(SetupPage.PREVIOUS) else setupPages(previous)
+    var at by rememberSaveable { mutableStateOf(pages.first()) }
+    val page = at.takeIf { it in pages } ?: pages.first()
+    val index = pages.indexOf(page)
+    val tv = isTv()
+    var adding by rememberSaveable { mutableStateOf<Source?>(null) }
+    /** Back from Settings' form: the focus goes where it was opened from. */
+    var added by remember(page) { mutableStateOf(false) }
+    // Up here, for the phone to go on while something is added by hand.
+    val phone = if (tv && page == SetupPage.SOURCES) rememberSetupPhone() else null
+    val next = { if (page == pages.last()) onEnd() else at = pages[index + 1] }
+
+    BackHandler { if (adding != null) { adding = null; added = true } else if (index > 0) at = pages[index - 1] else onEnd() }
+    Box(
+        // A TV's keyboard floats over the page, which Android moves by itself, as in the tabs.
+        Modifier.fillMaxSize().then(if (tv) Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).tvOverscan() else Modifier.safeDrawingPadding().padding(Tokens.s2)),
+    ) {
+        val source = adding
+        if (source != null) return@Box SourceForm(source, catalog) { adding = null; added = true }
+        // The previous app may be updated while its page is shown: its main button is then another.
+        key(page, page == SetupPage.PREVIOUS && update) {
+            val main = remember { FocusRequester() }
+            val here = remember { FocusRequester() }
+            val last = remember { FocusRequester() }
+            val scroll = rememberScrollState()
+            Column(
+                // The last page has nothing to focus but its buttons, in a row: up and down are free to move a long one.
+                Modifier.fillMaxSize().then(if (tv && page == SetupPage.MORE) Modifier.keysScroll(scroll) else Modifier),
+                verticalArrangement = Arrangement.spacedBy(Tokens.s2),
+            ) {
+                Column {
+                    if (!alone) Text(stringResource(R.string.setup_step, index + 1, pages.size), color = Tokens.textMuted)
+                    Text(stringResource(page.title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
+                Column(
+                    // The group goes before the scroll: as tall as what it holds, it would reach below the buttons, and Up from them would find nothing.
+                    Modifier.weight(1f).fillMaxWidth().focusProperties {
+                        // From the buttons, the last row even if it is still below what is seen (B416).
+                        onEnter = { if (requestedFocusDirection == FocusDirection.Up) last.requestFocus(FocusDirection.Up) else if (requestedFocusDirection in SIDEWAYS) cancelFocusChange() }
+                        onExit = { if (requestedFocusDirection in SIDEWAYS) cancelFocusChange() }
+                    }.focusGroup().fadeCut(scroll).verticalScroll(scroll),
+                    verticalArrangement = Arrangement.spacedBy(Tokens.s3),
+                ) {
+                    when (page) {
+                        SetupPage.PREVIOUS -> Text(stringResource(if (update) R.string.import_needs_update else R.string.import_offer))
+                        SetupPage.LOOK -> LookPage(last)
+                        SetupPage.SOURCES -> SourcesPage(phone, here) { adding = it }
+                        SetupPage.AHEAD -> {
+                            if (tv) PreviewRow()
+                            PrepareRow()
+                            Box(Modifier.focusRequester(last).focusGroup()) { AddonAheadRow() }
+                        }
+                        SetupPage.MORE -> MorePage()
+                    }
+                }
+                SetupButtons {
+                    if (!alone) TvOutlinedButton(onEnd) { Text(stringResource(R.string.setup_skip_all)) }
+                    if (page == SetupPage.PREVIOUS) {
+                        val activity = LocalActivity.current
+                        // The previous app updates itself: until it has, there is nothing to press here but this.
+                        TvOutlinedButton(next, if (update) Modifier.focusRequester(main) else Modifier) { Text(stringResource(R.string.setup_fresh)) }
+                        if (!update) TvButton({ activity?.let(ImportActivity::bring) }, Modifier.focusRequester(main)) { Text(stringResource(R.string.import_title)) }
+                    } else TvButton(next, Modifier.focusRequester(main)) { Text(stringResource(if (page == pages.last()) R.string.setup_start else R.string.setup_next)) }
+                }
+            }
+            // Opened after a touch, which a TV can also get, nothing could hold the focus until a key was pressed.
+            val input = LocalInputModeManager.current
+            if (tv) LaunchedEffect(Unit) { input.requestInputMode(InputMode.Keyboard) }
+            FocusOnce(if (added && tv) here else main, true)
+        }
+    }
+}
+
+private val SIDEWAYS = listOf(FocusDirection.Left, FocusDirection.Right)
+
+/** At the right: a row, or a column on an upright phone. */
+@Composable
+private fun SetupButtons(content: @Composable () -> Unit) {
+    if (isPhone() && !isPhoneSideways()) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(Tokens.s1), Alignment.End) { content() }
+    else FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(Tokens.s1, Alignment.End), Arrangement.spacedBy(Tokens.s1)) { content() }
+}
+
+/** B983: the page itself is the sample. [last] gets the last row. The language first, as it changes the words of all that follows. */
+@Composable
+private fun LookPage(last: FocusRequester) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) LanguageRow()
+    SettingRow(stringResource(R.string.theme), stringResource(R.string.theme_help)) { ThemeChoices() }
+    if (isTv()) TextSizeRow()
+    Box(Modifier.focusRequester(last).focusGroup()) { if (isTv()) OpeningRow() else TextSizeRow() }
+}
+
+/** The phone's page on a TV, and whether Android lets the phone reach it; null while it is asked. */
+private class SetupPhone(val page: PhonePage?, val denied: Boolean)
+
+@Composable
+private fun rememberSetupPhone(): SetupPhone {
+    val withNetwork = rememberLocalNetwork()
+    var granted by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(Unit) { withNetwork { granted = it } }
+    return SetupPhone(if (granted == true) rememberPhonePage() else null, denied = granted == false)
+}
+
+/** B984. With [phone], a TV: its code and what has arrived. Without, a button to each form. */
+@Composable
+private fun SourcesPage(phone: SetupPhone?, here: FocusRequester, onOpen: (Source) -> Unit) {
+    Text(stringResource(R.string.setup_sources_help), color = Tokens.textSecondary)
+    if (phone == null) return SettingList {
+        for (s in Source.entries) {
+            val arrived = s.arrived()
+            SettingsNavRow(stringResource(s.label), Modifier.semantics { selected = arrived }, mark = { Mark(arrived) }) { onOpen(s) }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(Tokens.s4)) {
+        Column(Modifier.weight(1f), Arrangement.spacedBy(Tokens.s1)) {
+            if (phone.denied) Text(stringResource(R.string.remote_permission), color = Tokens.danger)
+            phone.page?.let { PhonePageCode(it) }
+        }
+        Column(Modifier.weight(1f), Arrangement.spacedBy(Tokens.s2)) {
+            for (s in Source.entries) {
+                val arrived = s.arrived()
+                Row(Modifier.semantics(mergeDescendants = true) { selected = arrived }, Arrangement.spacedBy(Tokens.s1), Alignment.CenterVertically) {
+                    Mark(arrived)
+                    Text(stringResource(s.label), style = MaterialTheme.typography.titleMedium)
+                }
+            }
+            TvOutlinedButton({ onOpen(Source.ADDONS) }, Modifier.focusRequester(here)) { Text(stringResource(R.string.setup_add_here)) }
+        }
+    }
+}
+
+/** Its place is kept, so that nothing moves when it comes. */
+@Composable
+private fun Mark(arrived: Boolean) = Box(Modifier.size(Tokens.s3)) { if (arrived) Icon(Icons.Rounded.Check, null, tint = Tokens.accentText) }
+
+/** Settings' own block for [source], with its form open, over the setup. */
+@Composable
+private fun SourceForm(source: Source, catalog: CatalogStore, onBack: () -> Unit) {
+    val open = remember { mutableStateOf(true) }
+    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(Tokens.s2)) {
+        // A remote has its own Back.
+        if (!isTv()) Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
+            Text(stringResource(source.block), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        val scroll = rememberScrollState()
+        Column(Modifier.weight(1f).fillMaxWidth().fadeCut(scroll).verticalScroll(scroll), Arrangement.spacedBy(Tokens.s3)) {
+            when (source) {
+                Source.ADDONS -> AddonsSection(catalog, open)
+                Source.TMDB -> TmdbSection()
+                Source.DEBRID -> { Debrid.entries.forEach { DebridSection(it) }; UsenetSection() }
+                Source.SERVERS -> NetworkServersSection(open)
+            }
+        }
+    }
+}
+
+/** B986: what wasn't asked, and the section of Settings that has it. */
+@Composable
+private fun MorePage() {
+    val tv = isTv()
+    // Under its name where there is no room beside it, and closer to it than to the next.
+    val under = isPhone() && !isPhoneSideways()
+    Text(stringResource(R.string.setup_more_help), color = Tokens.textSecondary)
+    SettingList {
+        for ((name, section) in listOfNotNull(
+            R.string.setup_more_languages to R.string.playback, R.string.setup_more_quality to R.string.playback, R.string.setup_more_sound to R.string.playback,
+            (R.string.setup_more_screen to R.string.playback).takeIf { tv }, R.string.setup_more_subtitles to R.string.subtitles,
+            R.string.setup_more_storage to R.string.storage, (R.string.setup_more_update to R.string.settings_about).takeIf { AppUpdates.enabled },
+            (R.string.setup_more_phone to R.string.remote_configure).takeIf { tv },
+        )) if (under) Column {
+            Text(stringResource(name), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(section), color = Tokens.textMuted)
+        } else SettingRow(stringResource(name)) { Text(stringResource(section), color = Tokens.textMuted) }
+    }
+}

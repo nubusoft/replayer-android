@@ -16,7 +16,7 @@ plugins {
 
 android {
     // The code's package, from before the app's id changed: only applicationId is what Android and people know.
-    namespace = "com.replayer.app"
+    namespace = "com.nubusoft.replayer"
     // Pinned NDK for the Rust libdovi binding (native/dovi, built by cargoNdk below).
     ndkVersion = "30.0.16248370"
     compileSdk {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright the Replayer authors
-//! A `replayer://` stream protocol for libmpv whose callbacks call `com.replayer.app.player.MpvStream`, so mpv reads the video
+//! A `replayer://` stream protocol for libmpv whose callbacks call `com.nubusoft.replayer.player.MpvStream`, so mpv reads the video
 //! through the app's own Media3 DataSource (parallel ranges, size caps, expired-link recovery) instead of FFmpeg's HTTP.
 //!
 //! `mpv_stream_cb_add_ro` is looked up at runtime (dlopen/dlsym) in the libmpv.so the libmpv-android AAR already
@@ -133,7 +133,7 @@ pub unsafe extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void
         }
         let env = e as *mut JNIEnv;
         let f = &**env;
-        let local = (f.v1_2.FindClass)(env, c"com/replayer/app/player/MpvStream".as_ptr());
+        let local = (f.v1_2.FindClass)(env, c"com/nubusoft/replayer/player/MpvStream".as_ptr());
         if local.is_null() || failed(env) {
             return -1;
         }
@@ -162,7 +162,7 @@ pub unsafe extern "system" fn JNI_OnLoad(vm: *mut JavaVM, _reserved: *mut c_void
 /// first word is the `mpv_handle*` (libmpv-android 1.1.0's `libplayer.so` passes exactly that to `mpv_initialize`;
 /// checked by disassembly on every ABI, see MpvStream.kt). Returns mpv's result: >= 0 on success.
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_com_replayer_app_player_MpvStream_nativeRegister(
+pub unsafe extern "system" fn Java_com_nubusoft_replayer_player_MpvStream_nativeRegister(
     _env: *mut JNIEnv,
     _class: jclass,
     instance: jlong,
@@ -194,7 +194,7 @@ pub unsafe extern "system" fn Java_com_replayer_app_player_MpvStream_nativeRegis
 static UNDERRUNS: AtomicI32 = AtomicI32::new(0);
 
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_com_replayer_app_player_MpvStream_nativeUnderruns(_env: *mut JNIEnv, _class: jclass) -> jint {
+pub extern "system" fn Java_com_nubusoft_replayer_player_MpvStream_nativeUnderruns(_env: *mut JNIEnv, _class: jclass) -> jint {
     UNDERRUNS.load(Ordering::Relaxed)
 }
 

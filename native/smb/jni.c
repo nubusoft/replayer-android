@@ -7,7 +7,7 @@
 
 #include "client.h"
 
-#define METHOD(type, name) JNIEXPORT type JNICALL Java_com_replayer_app_network_SmbNative_##name
+#define METHOD(type, name) JNIEXPORT type JNICALL Java_com_nubusoft_replayer_network_SmbNative_##name
 
 /* A copy that ends in 0. Null without memory, or if it has a 0 inside. */
 static char *text(JNIEnv *env, jbyteArray bytes)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright the Replayer authors
-//! `com.replayer.app.player.Dovi.toProfile81(byte[]): byte[]?`: one HEVC UNSPEC62 NAL unit (2-byte header included,
+//! `com.nubusoft.replayer.player.Dovi.toProfile81(byte[]): byte[]?`: one HEVC UNSPEC62 NAL unit (2-byte header included,
 //! emulation prevention bytes in place, no start code) rewritten from Dolby Vision profile 7 to 8.1. Null when the
 //! RPU can't be parsed or converted; the caller then drops it. `Dovi.enhancementLayer` tells MEL from FEL.
 
@@ -51,7 +51,7 @@ unsafe fn read(env: *mut JNIEnv, input: jbyteArray) -> Option<Vec<u8>> {
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_com_replayer_app_player_Dovi_enhancementLayer(
+pub unsafe extern "system" fn Java_com_nubusoft_replayer_player_Dovi_enhancementLayer(
     env: *mut JNIEnv,
     _class: jclass,
     input: jbyteArray,
@@ -62,7 +62,7 @@ pub unsafe extern "system" fn Java_com_replayer_app_player_Dovi_enhancementLayer
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "system" fn Java_com_replayer_app_player_Dovi_toProfile81(
+pub unsafe extern "system" fn Java_com_nubusoft_replayer_player_Dovi_toProfile81(
     env: *mut JNIEnv,
     _class: jclass,
     input: jbyteArray,

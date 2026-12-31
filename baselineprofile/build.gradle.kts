@@ -6,7 +6,7 @@ plugins {
 }
 
 android {
-    namespace = "com.replayer.baselineprofile"
+    namespace = "com.nubusoft.replayer.baselineprofile"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }

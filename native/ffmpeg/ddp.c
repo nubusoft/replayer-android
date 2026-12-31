@@ -73,18 +73,18 @@ static int ddp_encode(Ddp *d, const float *in, int frames, uint8_t *out, int roo
     return size;
 }
 
-JNIEXPORT jlong JNICALL Java_com_replayer_app_player_DolbyEncoder_open(JNIEnv *env, jobject self, jboolean plus, jint in_rate, jint out_rate, jint bit_rate) {
+JNIEXPORT jlong JNICALL Java_com_nubusoft_replayer_player_DolbyEncoder_open(JNIEnv *env, jobject self, jboolean plus, jint in_rate, jint out_rate, jint bit_rate) {
     return (jlong) (intptr_t) ddp_open(plus, in_rate, out_rate, bit_rate);
 }
 
 // Both buffers are direct and start at their first byte.
-JNIEXPORT jint JNICALL Java_com_replayer_app_player_DolbyEncoder_encode(JNIEnv *env, jobject self, jlong ddp, jobject in, jint frames, jobject out) {
+JNIEXPORT jint JNICALL Java_com_nubusoft_replayer_player_DolbyEncoder_encode(JNIEnv *env, jobject self, jlong ddp, jobject in, jint frames, jobject out) {
     const float *from = (*env)->GetDirectBufferAddress(env, in);
     uint8_t *to = (*env)->GetDirectBufferAddress(env, out);
     if (!from || !to || frames < 0 || (*env)->GetDirectBufferCapacity(env, in) < (jlong) frames * 6 * (jlong) sizeof(float)) return -1;
     return ddp_encode((Ddp *) (intptr_t) ddp, from, frames, to, (int) (*env)->GetDirectBufferCapacity(env, out));
 }
 
-JNIEXPORT void JNICALL Java_com_replayer_app_player_DolbyEncoder_close(JNIEnv *env, jobject self, jlong ddp) {
+JNIEXPORT void JNICALL Java_com_nubusoft_replayer_player_DolbyEncoder_close(JNIEnv *env, jobject self, jlong ddp) {
     ddp_close((Ddp *) (intptr_t) ddp);
 }
