@@ -1,0 +1,187 @@
+# The demo's three films on an Android TV, about ten seconds of each on both engines. What com.nubusoft.replayer has left after previous-move.steps is
+# enough. English or Spanish. The times are in the device's log, as replayer.check: from the press to playing, and to ten seconds of film. They depend on
+# where the demo's addresses lead. It is paused before each picture: a full film is much for an emulator. It ends on ExoPlayer.
+# Not seen passing whole: on a TV emulator, with those addresses giving far less than the films need, only one gave ten seconds in time.
+
+shell printf %s 's=$(date +%s); state() { dumpsys media_session | grep -m1 "state=PlaybackState" | sed "s/.*{state=\([A-Z]*\).*, position=\([0-9]*\), buf.*updated=\([0-9]*\).*/\1 \2 \3/"; }; input keyevent DPAD_CENTER; first=; for i in $(seq 100); do sleep 1; set -- $(state); [ "$1" = PLAYING ] || continue; now=$(cut -d. -f1 /proc/uptime); at=$(( $2 / 1000 + now - $3 / 1000 )); took=$(( $(date +%s) - s )); [ -z "$first" ] && first=$at && playing=$took; [ $(( at - first )) -ge 10 ] && log -t replayer.check "$FILM: playing after $playing s, ten seconds of it by $took s" && input keyevent MEDIA_PAUSE && exit 0; [ $took -gt 120 ] && break; done; input keyevent MEDIA_PAUSE; log -t replayer.check "$FILM: not ten seconds of it: first played after ${playing:-never} s, now $(state)"' > /data/local/tmp/replayer-play.sh
+
+stop com.nubusoft.replayer
+launch com.nubusoft.replayer
+wait 60 ^(Settings|Ajustes)$
+key DPAD_LEFT 2
+key DPAD_DOWN 9
+focus ^(Settings|Ajustes)$
+key DPAD_RIGHT 6
+focus ^(Playback|Reproducción)$
+key DPAD_CENTER
+sleep 1
+key DPAD_DOWN 10
+focus ^ExoPlayer$
+key DPAD_CENTER
+stop com.nubusoft.replayer
+
+launch com.nubusoft.replayer
+wait 60 ^(Movies|Películas)$
+key DPAD_LEFT 2
+key DPAD_UP 9
+sleep 3
+key DPAD_LEFT
+key DPAD_DOWN
+key DPAD_CENTER
+wait 40 ^Tears of Steel$
+key DPAD_RIGHT
+key DPAD_DOWN 2
+focus ^Big Buck Bunny$
+key DPAD_CENTER
+wait 40 ^(Files|Archivos) \(1\)$
+key DPAD_DOWN 3
+focus ^(Files|Archivos) \(1\)$
+key DPAD_CENTER
+sleep 3
+shell FILM='Big Buck Bunny, ExoPlayer' sh /data/local/tmp/replayer-play.sh
+stop com.nubusoft.replayer
+
+launch com.nubusoft.replayer
+wait 60 ^(Movies|Películas)$
+key DPAD_LEFT 2
+key DPAD_UP 9
+sleep 3
+key DPAD_LEFT
+key DPAD_DOWN
+key DPAD_CENTER
+wait 40 ^Tears of Steel$
+key DPAD_RIGHT
+key DPAD_DOWN 2
+key DPAD_RIGHT 1
+focus ^Sintel$
+key DPAD_CENTER
+wait 40 ^(Files|Archivos) \(1\)$
+key DPAD_DOWN 3
+focus ^(Files|Archivos) \(1\)$
+key DPAD_CENTER
+sleep 3
+shell FILM='Sintel, ExoPlayer' sh /data/local/tmp/replayer-play.sh
+stop com.nubusoft.replayer
+
+launch com.nubusoft.replayer
+wait 60 ^(Movies|Películas)$
+key DPAD_LEFT 2
+key DPAD_UP 9
+sleep 3
+key DPAD_LEFT
+key DPAD_DOWN
+key DPAD_CENTER
+wait 40 ^Tears of Steel$
+key DPAD_RIGHT
+key DPAD_DOWN 2
+key DPAD_RIGHT 2
+focus ^Tears of Steel$
+key DPAD_CENTER
+wait 40 ^(Files|Archivos) \(1\)$
+key DPAD_DOWN 3
+focus ^(Files|Archivos) \(1\)$
+key DPAD_CENTER
+sleep 3
+shell FILM='Tears of Steel, ExoPlayer' sh /data/local/tmp/replayer-play.sh
+stop com.nubusoft.replayer
+
+stop com.nubusoft.replayer
+launch com.nubusoft.replayer
+wait 60 ^(Settings|Ajustes)$
+key DPAD_LEFT 2
+key DPAD_DOWN 9
+focus ^(Settings|Ajustes)$
+key DPAD_RIGHT 6
+focus ^(Playback|Reproducción)$
+key DPAD_CENTER
+sleep 1
+key DPAD_DOWN 10
+key DPAD_RIGHT
+focus ^MPV
+key DPAD_CENTER
+stop com.nubusoft.replayer
+
+launch com.nubusoft.replayer
+wait 60 ^(Movies|Películas)$
+key DPAD_LEFT 2
+key DPAD_UP 9
+sleep 3
+key DPAD_LEFT
+key DPAD_DOWN
+key DPAD_CENTER
+wait 40 ^Tears of Steel$
+key DPAD_RIGHT
+key DPAD_DOWN 2
+focus ^Big Buck Bunny$
+key DPAD_CENTER
+wait 40 ^(Files|Archivos) \(1\)$
+key DPAD_DOWN 3
+focus ^(Files|Archivos) \(1\)$
+key DPAD_CENTER
+sleep 3
+shell FILM='Big Buck Bunny, MPV' sh /data/local/tmp/replayer-play.sh
+stop com.nubusoft.replayer
+
+launch com.nubusoft.replayer
+wait 60 ^(Movies|Películas)$
+key DPAD_LEFT 2
+key DPAD_UP 9
+sleep 3
+key DPAD_LEFT
+key DPAD_DOWN
+key DPAD_CENTER
+wait 40 ^Tears of Steel$
+key DPAD_RIGHT
+key DPAD_DOWN 2
+key DPAD_RIGHT 1
+focus ^Sintel$
+key DPAD_CENTER
+wait 40 ^(Files|Archivos) \(1\)$
+key DPAD_DOWN 3
+focus ^(Files|Archivos) \(1\)$
+key DPAD_CENTER
+sleep 3
+shell FILM='Sintel, MPV' sh /data/local/tmp/replayer-play.sh
+stop com.nubusoft.replayer
+
+launch com.nubusoft.replayer
+wait 60 ^(Movies|Películas)$
+key DPAD_LEFT 2
+key DPAD_UP 9
+sleep 3
+key DPAD_LEFT
+key DPAD_DOWN
+key DPAD_CENTER
+wait 40 ^Tears of Steel$
+key DPAD_RIGHT
+key DPAD_DOWN 2
+key DPAD_RIGHT 2
+focus ^Tears of Steel$
+key DPAD_CENTER
+wait 40 ^(Files|Archivos) \(1\)$
+key DPAD_DOWN 3
+focus ^(Files|Archivos) \(1\)$
+key DPAD_CENTER
+sleep 3
+shell FILM='Tears of Steel, MPV' sh /data/local/tmp/replayer-play.sh
+stop com.nubusoft.replayer
+
+stop com.nubusoft.replayer
+launch com.nubusoft.replayer
+wait 60 ^(Settings|Ajustes)$
+key DPAD_LEFT 2
+key DPAD_DOWN 9
+focus ^(Settings|Ajustes)$
+key DPAD_RIGHT 6
+focus ^(Playback|Reproducción)$
+key DPAD_CENTER
+sleep 1
+key DPAD_DOWN 10
+focus ^MPV
+key DPAD_LEFT
+focus ^ExoPlayer$
+key DPAD_CENTER
+stop com.nubusoft.replayer
+shell rm /data/local/tmp/replayer-play.sh
+nolog replayer\.check.*not ten seconds
+nolog (FATAL EXCEPTION|ANR in com\.)
