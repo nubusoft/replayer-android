@@ -49,8 +49,10 @@ files in a release of a public repository of your own, whose address goes in Set
 - `tools/checks/update.steps`: an older Replayer finds the latest release, says so when Android's question is refused, installs it without downloading it
   again and is then the latest. It needs an older one, signed with the production key and just installed (never opened), with no previous Replayer (`com.replayer.app`) beside it. To make one: in a throwaway worktree, lower `versionCode` and
   `versionName` in `app/build.gradle.kts`, `./gradlew :app:assembleRelease`, and install that APK. The change is never committed.
-- `tools/checks/previous-move.steps`: from the previous Replayer to this one with its data. It needs `com.replayer.app` 1.0.1, signed with the production key and
-  with something of the person's in it, and the Replayer to publish with nothing in it. It hasn't been run yet.
+- `tools/checks/previous-move.steps`: from the previous Replayer to this one with its data, on real builds of both signed with the production key. It installs
+  them itself, starting from nothing, and stops twice for made-up data to be given through Configure from phone: what, and how it goes on, is in its first lines.
+  Its steps about a failed installation go once a release has the new app.
+- `tools/checks/demo-play.steps`: after it, the three films of the demo addon on both engines, with the time each took to start.
 
 The picture and the texts of every step (`NNN.png`, `NNN.txt`), `run.log` and the device's log of the whole run (`logcat.txt`) land in that folder. It
 stops at the first step that fails and says which one.

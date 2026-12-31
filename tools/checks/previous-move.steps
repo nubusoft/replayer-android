@@ -1,27 +1,113 @@
-# The move from the previous Replayer on an Android TV (docs/release.md, Before publishing): a com.replayer.app 1.0.1 with something of the
-# person's in it and this app with nothing, to this app with that data. It can't be run twice without installing both again. English or Spanish.
-# Not run yet: it was written before that version of the previous app was there to try it with.
-shell dumpsys package com.replayer.app | grep -m1 versionName= | grep -qE '=1\.0\.([1-9]|[1-9][0-9]+)$'
+# The move from the previous Replayer on an Android TV (docs/release.md, Before publishing): com.replayer.app 1.0.0 just installed, its last version
+# over it with the person's things, and this app with nothing, which ends with those things. English or Spanish. It uninstalls both apps first and leaves
+# both installed. Before it, the three APKs signed as releases: adb push each to /data/local/tmp/ as replayer-1.0.0.apk, replayer-1.0.1.apk and
+# replayer-1.1.0.apk. It stops twice at the code of Configure from phone, ten minutes at most, for its page to be given what each place says, made up all
+# of it, and goes on after: adb shell touch /data/local/tmp/replayer-given
+
+shell rm -f /data/local/tmp/replayer-given; pm uninstall com.nubusoft.replayer; pm uninstall com.replayer.app; ! pm list packages | grep -qE ':com\.(nubusoft\.replayer|replayer\.app)$'
+shell pm install /data/local/tmp/replayer-1.0.0.apk
+launch com.replayer.app
+wait 60 ^(Skip all|Omitir todo)$
+key DPAD_LEFT
+focus ^(Skip all|Omitir todo)$
+key DPAD_CENTER
+wait 30 ^(Settings|Ajustes)$
+
+# Given here: a releases repository, which only that version can keep (About). Any https address of one.
+key DPAD_LEFT
+key DPAD_DOWN 9
+focus ^(Settings|Ajustes)$
+key DPAD_RIGHT
+key DPAD_DOWN
+focus ^(Configure from phone|Configurar desde el móvil)$
+key DPAD_CENTER
+shell for i in $(seq 280); do test -e /data/local/tmp/replayer-given && exec rm /data/local/tmp/replayer-given; sleep 1; done; echo nothing was given; exit 1
+
+# Its last version, over it: the page of the move stands before Home, and goes on without it.
 stop com.replayer.app
-stop com.nubusoft.replayer
+shell pm install -r /data/local/tmp/replayer-1.0.1.apk
+launch com.replayer.app
+wait 60 ^(Replayer is moving|Replayer se muda)$
+expect ^(Replayer is now published by Nubusoft|Replayer pasa a publicarse como Nubusoft)
+focus ^(Install the new Replayer|Instalar el nuevo Replayer)$
+key DPAD_RIGHT
+focus ^(Not now|Ahora no)$
+key DPAD_CENTER
+wait 30 ^(Settings|Ajustes)$
 
-# Its page stands before Home, on the main button.
+# Given here: the addon https://replayer.nubusoft.com/demo/manifest.json, a TMDB key, a TorBox key, a server "Made-up NAS" by SMB, the Forest theme and
+# subtitles at 150 %. A made-up key is only saved while its service can't be reached.
+key DPAD_LEFT
+key DPAD_DOWN 9
+focus ^(Settings|Ajustes)$
+key DPAD_RIGHT
+key DPAD_DOWN
+focus ^(Configure from phone|Configurar desde el móvil)$
+key DPAD_CENTER
+shell for i in $(seq 280); do test -e /data/local/tmp/replayer-given && exec rm /data/local/tmp/replayer-given; sleep 1; done; echo nothing was given; exit 1
+key DPAD_CENTER
+
+# Sintel, the second of the demo's films, in My List and watched.
+key DPAD_LEFT 2
+key DPAD_UP 9
+sleep 3
+key DPAD_LEFT
+key DPAD_DOWN
+focus ^(Movies|Películas)$
+key DPAD_CENTER
+wait 40 ^Tears of Steel$
+key DPAD_RIGHT
+key DPAD_DOWN 2
+key DPAD_RIGHT
+wait 15 ^Sintel$
+key DPAD_CENTER
+wait 40 ^(Files|Archivos) \(1\)$
+expect ^Sintel$
+key DPAD_DOWN
+focus ^(Add to My List|Añadir a Mi lista)$
+key DPAD_CENTER
+wait 10 ^(In My List|En Mi lista)$
+key DPAD_DOWN
+focus ^(Mark as watched|Marcar como visto)$
+key DPAD_CENTER
+wait 10 ^(Watched|Visto)$
+
+# What installing says while no release has the new app. Once one does, these four steps have to go: it would be installed.
+stop com.replayer.app
+launch com.replayer.app
+wait 60 ^(Install the new Replayer|Instalar el nuevo Replayer)$
+key DPAD_CENTER
+wait 60 ^(Couldn’t update|Couldn't update|No se pudo actualizar)
+focus ^(Install the new Replayer|Instalar el nuevo Replayer)$
+nolog (FATAL EXCEPTION|ANR in com\.)
+
+# The new app by itself: its page is the first of its setup. Start from scratch goes on, and with nothing stored the next start offers it again.
+shell pm install /data/local/tmp/replayer-1.1.0.apk
 launch com.nubusoft.replayer
-wait 40 ^(The previous Replayer is on this device|El Replayer anterior está en este dispositivo)
+wait 60 ^(The previous Replayer is on this device\. This one|El Replayer anterior está en este dispositivo\. Este)
 focus ^(Bring your data from the previous Replayer|Traer tus datos del Replayer anterior)$
-
-# Start from scratch goes on without it, and the next start offers it again.
 key DPAD_LEFT
 focus ^(Start from scratch|Empezar de cero)$
-key DPAD_CENTER
-gone 10 ^(Start from scratch|Empezar de cero)$
+
+# From the previous app: it says that this one is there, and opens its import.
 stop com.nubusoft.replayer
+stop com.replayer.app
+launch com.replayer.app
+wait 60 ^(The new Replayer is already installed|El nuevo Replayer ya está instalado)
+absent ^(Install the new Replayer|Instalar el nuevo Replayer)$
+focus ^(Open the new Replayer|Abrir el nuevo Replayer)$
+key DPAD_CENTER
+wait 60 ^(Your data is now in this Replayer\.|Tus datos ya están en este Replayer\.)$
+absent ^(Couldn't bring|No se pudo traer)
+focus ^(Uninstall the previous Replayer|Desinstalar el Replayer anterior)$
+log 20 replayer\.handover.*the new app has it all
+
+# Again from its own button, with nothing stored.
+shell pm clear com.nubusoft.replayer
 launch com.nubusoft.replayer
-wait 40 ^(Start from scratch|Empezar de cero)$
+wait 60 ^(The previous Replayer is on this device\. This one|El Replayer anterior está en este dispositivo\. Este)
 focus ^(Bring your data from the previous Replayer|Traer tus datos del Replayer anterior)$
 key DPAD_CENTER
-
-# What it brought, and the offer to uninstall the previous app, which stays here to be looked at.
 wait 60 ^(Your data is now in this Replayer\.|Tus datos ya están en este Replayer\.)$
 absent ^(Couldn't bring|No se pudo traer)
 focus ^(Uninstall the previous Replayer|Desinstalar el Replayer anterior)$
@@ -29,14 +115,65 @@ key DPAD_RIGHT
 focus ^(Close|Cerrar)$
 key DPAD_CENTER
 
-# The previous app says at its start that this one is installed.
-launch com.replayer.app
-wait 40 ^(The new Replayer is already installed|El nuevo Replayer ya está instalado)
-expect ^(Open the new Replayer|Abrir el nuevo Replayer)$
-
-# This one doesn't offer it again.
+# Started again, it offers nothing and has it all: the addon and its three films, the list, what was watched.
 stop com.nubusoft.replayer
 launch com.nubusoft.replayer
-wait 60 ^(Settings|Ajustes)$
+wait 60 ^Big Buck Bunny$
 absent (previous Replayer|Replayer anterior)
-nolog Process: com\.(nubusoft\.replayer|replayer\.app),
+expect ^Sintel$
+expect ^Tears of Steel$
+key DPAD_LEFT
+key DPAD_UP 9
+sleep 3
+key DPAD_LEFT
+key DPAD_DOWN 3
+focus ^(My List|Mi lista)$
+key DPAD_CENTER
+wait 20 ^Sintel$
+absent ^(Big Buck Bunny|Tears of Steel)$
+key DPAD_RIGHT
+key DPAD_DOWN 2
+key DPAD_CENTER
+wait 40 ^(Files|Archivos) \(1\)$
+expect ^(In My List|En Mi lista)$
+expect ^(Watched|Visto)$
+key BACK
+wait 20 ^(Settings|Ajustes)$
+
+# Its settings: the addon, the keys, the server, and no repository: that one stays behind (F145). The theme is for the pictures.
+key DPAD_LEFT 2
+key DPAD_DOWN 9
+focus ^(Settings|Ajustes)$
+key DPAD_RIGHT 2
+key DPAD_CENTER
+wait 10 ^Blender open movies$
+key DPAD_RIGHT
+key DPAD_CENTER
+wait 10 ^Made-up NAS · SMB$
+expect ^(Key saved|Clave guardada)
+key DPAD_RIGHT
+key DPAD_CENTER
+wait 10 ^(Title logos|Logos de los títulos)$
+expect ^(Key saved|Clave guardada)
+key DPAD_RIGHT 3
+key DPAD_CENTER
+sleep 1
+key DPAD_RIGHT 2
+key DPAD_CENTER
+wait 10 ^Replayer 1\.1\.0$
+absent github\.com/example
+
+# Nobody else reads the previous app: the shell is not the new Replayer.
+shell r=$(content read --uri content://com.replayer.app.handover/manifest.json 2>&1); echo "$r" | grep -q 'SecurityException: only for the new Replayer'
+shell r=$(content read --uri content://com.replayer.app.handover/secrets.json 2>&1); echo "$r" | grep -q 'SecurityException: only for the new Replayer'
+
+# The previous app, afterwards: only that the new one is there.
+stop com.nubusoft.replayer
+stop com.replayer.app
+launch com.replayer.app
+wait 60 ^(The new Replayer is already installed|El nuevo Replayer ya está instalado)
+absent ^(Install the new Replayer|Instalar el nuevo Replayer)$
+focus ^(Open the new Replayer|Abrir el nuevo Replayer)$
+key DPAD_CENTER
+wait 60 ^Big Buck Bunny$
+nolog (FATAL EXCEPTION|ANR in com\.)

@@ -40,8 +40,8 @@ Info panel rows left out, or told in part (B676):
 - **B643**: the app's own mix down to stereo, on both engines. It needs an output of two channels: headphones, a phone's speakers, an optical link
   or HDMI that takes no more. On ExoPlayer it was measured up to what Android is given, on MPV with FFmpeg on a computer.
 - **Opening again after an update**, on Android 7 to 9 (`Reopener`): tested off a device only. It takes two releases signed alike.
-- **F144 to F150**: moving from the previous Replayer (`handover/`) was seen in tests only, against a made-up one. The same steps were seen whole on a
-  TV emulator and a Google TV Streamer when they brought trvl's data, before the app's id changed.
+- **F144 to F150**: moving from the previous Replayer (`handover/`) was seen whole on an Android 16 TV emulator only, between two builds signed for release:
+  not on a phone, a tablet or an older Android, nor with the new app coming from a release, as none has it yet.
 - **B652**: the boost on MPV, the same effect as on ExoPlayer, on a session of the app's own.
 - **B900 to B919**: the Network tab and its folders in the catalog were seen on a TV box with replayer-standard's test servers only, not with
   Nextcloud, Windows or a NAS. Not seen there: a server's menu, genres and sagas from TMDB, and the preview of a plain file.

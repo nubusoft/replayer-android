@@ -38,7 +38,8 @@ def main():
     def screen():
         """(texts, focused texts); empty while the screen can't be read, as during an animation."""
         for _ in range(4):
-            r = subprocess.run(adb + ["exec-out", "uiautomator", "dump", "/dev/tty"], capture_output=True, timeout=30)
+            try: r = subprocess.run(adb + ["exec-out", "uiautomator", "dump", "/dev/tty"], capture_output=True, timeout=30)
+            except subprocess.TimeoutExpired: continue
             x = r.stdout.decode("utf-8", "replace"); i, j = x.find("<?xml"), x.rfind("</hierarchy>")
             if i >= 0 and j > i:
                 try: root = ET.fromstring(x[i:j + 12])
@@ -91,7 +92,10 @@ def main():
         except subprocess.TimeoutExpired: ok = False; why = "adb didn't answer"
         if cmd in ("key", "launch", "stop", "type"): time.sleep(0.5)
         png = out / f"{i:03d}.png"
-        with open(png, "wb") as f: subprocess.run(adb + ["exec-out", "screencap", "-p"], stdout=f, timeout=30)
+        # A busy device may not answer in time: the step is judged by its own command, with no picture of it.
+        with open(png, "wb") as f:
+            try: subprocess.run(adb + ["exec-out", "screencap", "-p"], stdout=f, timeout=30)
+            except subprocess.TimeoutExpired: pass
         texts, focused = screen()
         (out / f"{i:03d}.txt").write_text("\n".join(texts) + "\n--focused--\n" + "\n".join(focused) + "\n")
         log.write(f"{i:03d} {'ok  ' if ok else 'FAIL'} {int((time.monotonic() - t0) * 1000):6d} ms  line {n}: {line}{'' if ok else '  (' + why + ')'}\n"); log.flush()
