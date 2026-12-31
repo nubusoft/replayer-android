@@ -110,6 +110,24 @@ class MpvOptionsTest {
         assertFalse("closed", mpvLostPicture(emptyList(), loaded = true))
     }
 
+    /** B609, in the order of mpv's own events: the list changes before mpv selects anything, and nothing tells of the selection but the file being loaded. */
+    @Test fun `a film isn't given up for a list read before mpv chose`() {
+        fun givenUp(chosen: Boolean, beside: Boolean = false): Boolean {
+            var now = listOf(track("video", 1, false), track("audio", 1, false))
+            var told = emptyList<MpvTrack>()
+            val list = MpvTrackList({ beside }, { now }) { told = it }
+            list.started()
+            list.changed()
+            assertEquals("told together", !beside, told.isNotEmpty())
+            now = listOf(track("video", 1, chosen), track("audio", 1, true))
+            list.loaded()
+            return mpvLostPicture(told, loaded = true)
+        }
+        assertFalse(givenUp(chosen = true))
+        assertFalse(givenUp(chosen = true, beside = true))
+        assertTrue("its decoder didn't start", givenUp(chosen = false))
+    }
+
     @Test fun codecsMapToMedia3Mimes() {
         assertEquals("audio/eac3", mpvCodecMime("audio", "eac3"))
         assertEquals("audio/eac3-joc", mpvCodecMime("audio", "eac3", "Dolby Digital Plus + Dolby Atmos"))

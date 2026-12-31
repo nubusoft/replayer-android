@@ -171,6 +171,22 @@ internal class MpvDecoder {
 }
 
 /**
+ * When the tracks are read from mpv, and told. mpv says that its list changed as soon as it has found them, before it selects any, and doesn't say
+ * it again after selecting: that list can look like a film whose picture was dropped. What it chose is only known once the file is loaded, so they
+ * are always read again then. Of mpv's thread, which gives its events in order.
+ */
+internal class MpvTrackList(private val beside: () -> Boolean, private val read: () -> List<MpvTrack>, private val tell: (List<MpvTrack>) -> Unit) {
+    private var loaded = false
+
+    fun started() { loaded = false }
+
+    /** Those beside the video come after its own, and what plays first is chosen once, among all: they are told together. */
+    fun changed() { if (loaded || !beside()) tell(read()) }
+
+    fun loaded() { loaded = true; tell(read()) }
+}
+
+/**
  * Whether mpv plays on without the film's picture (standard B609). It deselects a video whose decoder or output can't start and goes on with
  * the sound; nothing here ever deselects one. [soundOnly]: playback began, and no picture had been decoded.
  * [tracks] has no picture of an audio file, so one of those is never taken for a film.

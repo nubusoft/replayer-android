@@ -112,6 +112,10 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
     private val coreLock = Any()
     private var firstFrame = false
     private var tracks = emptyList<MpvTrack>()
+    // Before init: mpv speaks as soon as it is listened to.
+    private val told = MpvTrackList({ besideUris.isNotEmpty() }, ::readTracks) { list ->
+        main.post { tracks = list; video = list.firstOrNull { it.type == "video" && it.selected }; showSubtitles(); logTracks(list); checkPicture(); invalidateIfAlive() }
+    }
     private var trackParams = TrackSelectionParameters.DEFAULT
     private var speed = 1f
     val traffic = Traffic()
@@ -348,17 +352,7 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
         if (property == SUBTITLES) { main.post { subtitles = ""; showSubtitles() }; return }
         if (property == DECODER) { main.post { onDecoder(null) }; return }
         if (property != "track-list") return
-        // Those beside the video come after its own, and what plays first is chosen once, among all: they are told together.
-        if (besideUris.isNotEmpty() && !allTracks) return
-        listTracks()
-    }
-
-    /** The file is loaded, with what is beside it. Of mpv's thread. */
-    @Volatile private var allTracks = false
-
-    private fun listTracks() {
-        val list = readTracks()
-        main.post { tracks = list; video = list.firstOrNull { it.type == "video" && it.selected }; showSubtitles(); logTracks(list); checkPicture(); invalidateIfAlive() }
+        told.changed()
     }
 
     override fun eventProperty(property: String, value: Long) {}
@@ -421,15 +415,15 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
 
     override fun event(eventId: Int) {
         if (eventId == MPVLib.MpvEvent.MPV_EVENT_START_FILE) {
-            allTracks = false
+            told.started()
             if (mpv.getPropertyString("path").let { it != null && MpvStream.idOf(it) == null }) return turnedElsewhere()
         }
-        if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) { allTracks = true; if (besideUris.isNotEmpty()) listTracks() }
+        if (eventId == MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED) told.loaded()
         // mpv holds the sound until the first picture is there, or until it knows that none comes.
         val soundOnly = eventId == MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART && mpv.getPropertyString(PIXELS) == null
         main.post {
             when (eventId) {
-                // The tracks may have been told before this, and aren't told again.
+                // Its tracks were told just before.
                 MPVLib.MpvEvent.MPV_EVENT_FILE_LOADED -> { loaded = true; ended = false; checkPicture() }
                 MPVLib.MpvEvent.MPV_EVENT_PLAYBACK_RESTART -> if (!checkPicture(soundOnly && !firstFrame && surfaceReady)) { buffering = false; if (loaded && !firstFrame) { firstFrame = true; newFrame = true } }
             }

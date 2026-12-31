@@ -23,6 +23,7 @@ The first one published by Nubusoft, on GitHub. It was tried on an Android TV em
 ### Fixed
 - An update that Android refuses, or that has no room, says so.
 - The sentence before an install no longer asks to press Back at once, which cancelled it on Android 16.
+- MPV no longer gives a film up on opening by mistake, which left it to ExoPlayer.
 
 ### Removed
 - Moving from trvl, and updating it to do so. The previous Replayer still takes its data.
