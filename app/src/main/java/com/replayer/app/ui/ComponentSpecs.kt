@@ -264,6 +264,8 @@ object Specs {
         val formInSight = 160.dp
         /** An addon's logo, or the icon in its place. */
         val addonLogo = 40.dp
+        /** TMDB's, in About: no taller than the letters of the app's own name there (B987). */
+        val tmdbLogo = 8.dp
     }
 
     /** A theme in Settings, drawn in its own colours. */

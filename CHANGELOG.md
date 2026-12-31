@@ -9,6 +9,7 @@ Version 1.1.0, the first one published by Nubusoft.
 ### Added
 - Moving everything from the previous Replayer (`com.replayer.app`), from its version 1.0.1 on: its settings, addons, accounts, servers, list, watched marks and
   themes. It is offered each time this one opens while it has nothing of yours, and never replaces what you have here.
+- TMDB's logo and its notice, in Settings → About.
 
 ### Changed
 - The app's id is `com.nubusoft.replayer`. To Android it is a new app, which is installed beside the previous one and doesn't update it.

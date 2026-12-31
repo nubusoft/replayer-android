@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -687,7 +688,7 @@ internal fun rememberServiceCheck(name: String): ServiceCheckState {
     return remember(name) { ServiceCheckState(name, scope) }
 }
 
-/** The version line, the updates, the first setup again ([onSetup]) and the licences. */
+/** The version line, the updates, the first setup again ([onSetup]), what TMDB asks to be said and the licences. */
 @Composable
 internal fun AboutSection(onSetup: () -> Unit = {}) {
     Text(
@@ -696,6 +697,11 @@ internal fun AboutSection(onSetup: () -> Unit = {}) {
     )
     if (AppUpdates.enabled) UpdateSection()
     TvOutlinedButton(onSetup) { Text(stringResource(R.string.setup_again)) }
+    // B987: whether or not there is a key.
+    Column(Modifier.padding(horizontal = Tokens.s1), Arrangement.spacedBy(Tokens.s1)) {
+        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.tmdb), stringResource(R.string.tmdb), Modifier.height(Specs.Settings.tmdbLogo))
+        Text(stringResource(R.string.tmdb_notice), style = MaterialTheme.typography.bodySmall, color = Tokens.textSecondary)
+    }
     // Plain text, the licences too, so a TV remote never needs to open a link.
     var reading by remember { mutableStateOf<Notice?>(null) }
     reading?.let { LicenceDialog(it) { reading = null } }

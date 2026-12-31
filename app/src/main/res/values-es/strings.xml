@@ -715,4 +715,5 @@
     <string name="setup_more_storage">Cuánto espacio pueden ocupar las películas guardadas</string>
     <string name="setup_more_update">Actualizaciones</string>
     <string name="setup_more_phone">Configurar desde el móvil, siempre disponible</string>
+    <string name="tmdb_notice">Este producto usa la API de TMDB, pero no está avalado ni certificado por TMDB.</string>
 </resources>

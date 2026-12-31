@@ -717,4 +717,5 @@
     <string name="setup_more_storage">How much space kept films may take</string>
     <string name="setup_more_update">Updates</string>
     <string name="setup_more_phone">Configure from phone, always there</string>
+    <string name="tmdb_notice">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
 </resources>

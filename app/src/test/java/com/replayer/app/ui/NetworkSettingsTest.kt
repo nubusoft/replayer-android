@@ -521,6 +521,21 @@ class NetworkSettingsTest {
         assertEquals(null, prefs.updateSource)
     }
 
+    /** B987 */
+    @Test fun `About shows TMDB's logo and notice with and without a key, below the app's name and no taller`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        Playback.secrets.setTmdbKey(null)
+        show { AboutSection() }
+        for (key in listOf(null, "k")) {
+            rule.runOnIdle { Playback.secrets.setTmdbKey(key) }
+            val name = rule.onNodeWithText(context.getString(com.replayer.app.R.string.version_line, com.replayer.app.BuildConfig.VERSION_NAME)).fetchSemanticsNode().boundsInRoot
+            val logo = rule.onNode(androidx.compose.ui.test.hasContentDescription(context.getString(com.replayer.app.R.string.tmdb))).assertExists().fetchSemanticsNode().boundsInRoot
+            rule.onNodeWithText("This product uses the TMDB API but is not endorsed or certified by TMDB.").assertExists()
+            assertEquals("$key", true, logo.top >= name.bottom && logo.height < name.height)
+            assertEquals("its shape", 273.42f / 35.52f, logo.width / logo.height, 0.1f)
+        }
+    }
+
     /** B490 */
     @Test fun `a licence opens from its entry, scrolls and closes with Back`() {
         show { AboutSection() }
