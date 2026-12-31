@@ -187,4 +187,12 @@ class MpvOptionsTest {
         for (e in listOf(-14, -15, -16)) assertEquals(androidx.media3.common.PlaybackException.ERROR_CODE_DECODER_INIT_FAILED, mpvErrorCode(e))
         assertEquals(androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FAILED, mpvErrorCode(-17))
     }
+
+    @Test fun `mpv isn't ready before it has started, whatever its cache says`() {
+        assertFalse("nothing shown yet", mpvReady(loaded = true, started = false, buffering = false, seeking = false))
+        assertTrue(mpvReady(loaded = true, started = true, buffering = false, seeking = false))
+        assertFalse(mpvReady(loaded = true, started = true, buffering = true, seeking = false))
+        assertFalse(mpvReady(loaded = true, started = true, buffering = false, seeking = true))
+        assertFalse(mpvReady(loaded = false, started = true, buffering = false, seeking = false))
+    }
 }

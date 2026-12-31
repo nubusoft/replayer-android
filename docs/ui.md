@@ -452,6 +452,7 @@ its content, reaches below the buttons, and Up from them finds nothing.
   would otherwise play the sound alone. From ExoPlayer there is no second try above 1080p, since MPV would have to decode it in software
   and hangs. With no engine left, or once playing, the error says so and offers Files. MPV tells it by deselecting the video, or by starting the
   sound with no picture decoded (`mpvLostPicture`), as its tracks are once the file is loaded: before, it has selected none (`MpvTrackList`).
+  It isn't ready until it has started (`mpvReady`), so a decoder that gives nothing is still a failure before playback starts.
 - **HDR rule** (`player/EngineChoice.kt`, no setting): HDR10/HDR10+/HLG/Dolby Vision always play on ExoPlayer,
   because MPV renders through OpenGL and tone-maps to SDR (and only ExoPlayer converts DV profile 7). Decided before
   starting from the catalog's `Source.hdr` (carried in `PlayRequest.hdr`); when the catalog doesn't say (Continue

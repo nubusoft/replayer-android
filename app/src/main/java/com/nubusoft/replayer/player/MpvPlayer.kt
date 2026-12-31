@@ -174,6 +174,7 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
     private fun checkCore() {
         if (released) return
         if (core.check { mpv.getPropertyBoolean("pause") }) {
+            Log.w("replayer.mpv", "not responding")
             fail(PlaybackException("mpv: not responding", null, PlaybackException.ERROR_CODE_TIMEOUT))
         } else main.postDelayed(::checkCore, CORE_CHECK_MS)
     }
@@ -482,8 +483,8 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
         val state = when {
             error != null || released || away -> STATE_IDLE
             ended -> STATE_ENDED
-            !loaded || buffering || seeking -> STATE_BUFFERING
-            else -> STATE_READY
+            mpvReady(loaded, started = firstFrame, buffering, seeking) -> STATE_READY
+            else -> STATE_BUFFERING
         }
         return builder
             .setPlaylist(listOf(

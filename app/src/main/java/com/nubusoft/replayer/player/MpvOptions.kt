@@ -196,6 +196,12 @@ internal fun mpvLostPicture(tracks: List<MpvTrack>, loaded: Boolean, soundOnly: 
     return loaded && videos.isNotEmpty() && (soundOnly || videos.none { it.selected })
 }
 
+/**
+ * Whether mpv is ready to play. Until it has [started] it isn't, though it says that it doesn't wait for its cache: taken as ready there, a
+ * decoder that then gives nothing would be a playback that stopped, and the other engine wouldn't take over.
+ */
+internal fun mpvReady(loaded: Boolean, started: Boolean, buffering: Boolean, seeking: Boolean): Boolean = loaded && started && !buffering && !seeking
+
 /** Whether the app mixes the sound down (standard B643): surround, and an [output] that takes two channels. mpv's own mix and Android's have no limiter. */
 internal fun mpvMixes(channels: Int?, output: String?, onlyStereo: Boolean): Boolean = channels != null && channels > 2 && (onlyStereo || output == "opensles")
 
