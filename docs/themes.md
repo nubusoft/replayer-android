@@ -37,7 +37,7 @@ Short on purpose; an exported file has every value.
     "medium": { "$value": { "value": 4, "unit": "px" } }
   },
   "layout": {
-    "$extensions": { "com.replayer.app": { "menu": "top", "featured": false } }
+    "$extensions": { "com.nubusoft.replayer": { "menu": "top", "featured": false } }
   }
 }
 ```
@@ -66,8 +66,8 @@ others to refer to or for another tool, and is ignored.
 
 A theme is light when its background is lighter than its text; nothing says it.
 
-What the standard has no type for is in the group `layout`, in `$extensions` under `com.replayer.app`, the place it keeps for that
-(a file that still says `com.trvl.app`, from before the app's name, is read the same and exported under the new one):
+What the standard has no type for is in the group `layout`, in `$extensions` under `com.nubusoft.replayer`, the place it keeps for that
+(a file that says `com.replayer.app` or `com.trvl.app`, the app's earlier ids, is read the same and exported under the new one):
 
 | Name | Value | What it is |
 |---|---|---|

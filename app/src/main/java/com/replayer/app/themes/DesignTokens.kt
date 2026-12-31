@@ -20,16 +20,16 @@ class ThemeRefused(val fault: Fault, val where: String = "", val detail: String 
 /**
  * Reads a design token file: Design Tokens Format Module 2025.10 and its Color Module (docs/themes.md). Groups, inherited types,
  * `$root`, `$extends`, both kinds of reference and every colour space. The file is untrusted: its depth is checked before
- * parsing and all the work it can ask for is counted. What it keeps for the first of [vendors] is read as the second's, unless it has that too.
+ * parsing and all the work it can ask for is counted. What it keeps for the old ones of [vendors] is read as the new one's, unless it has that too; of two old ones, the first counts.
  */
-internal class DesignTokens(text: String, vendors: Pair<String, String>? = null) {
+internal class DesignTokens(text: String, vendors: Pair<List<String>, String>? = null) {
     private val root: JSONObject
     private var work = 0
 
     init {
         if (depth(text) > MAX_DEPTH) throw ThemeRefused(ThemeRefused.Fault.NOT_JSON)
         root = try { JSONObject(text) } catch (_: JSONException) { throw ThemeRefused(ThemeRefused.Fault.NOT_JSON) }
-        vendors?.let { (old, new) -> rename(root, old, new) }
+        vendors?.let { (old, new) -> old.forEach { rename(root, it, new) } }
         checkGroup(root, emptyList())
         checkInheritance()
         // A broken reference is an error wherever it is, also in tokens Replayer has no use for.

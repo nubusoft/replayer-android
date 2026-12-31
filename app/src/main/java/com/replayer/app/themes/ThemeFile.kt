@@ -33,9 +33,9 @@ object ThemeFile {
     const val MAX_CHARS = 48 * 1024
     const val MIME = "application/design-tokens+json"
     const val EXTENSION = ".tokens.json"
-    private const val VENDOR = "com.replayer.app"
-    /** What files written before the app was called Replayer say (standard F83): read the same, never written. */
-    private const val OLD_VENDOR = "com.trvl.app"
+    private const val VENDOR = "com.nubusoft.replayer"
+    /** The app's earlier ids, the latest first (standard F83): files that say them are read the same, and never written. */
+    private val OLD_VENDORS = listOf("com.replayer.app", "com.trvl.app")
     private const val MAX_NAME = 30
     /** From here on a button's ends are half circles whatever its size. */
     private const val ROUND = 100.0
@@ -49,7 +49,7 @@ object ThemeFile {
     )
     private val FONTS = listOf("sans-serif" to FontFamily.Default, "serif" to FontFamily.Serif, "monospace" to FontFamily.Monospace)
 
-    private fun open(text: String) = DesignTokens(text, vendors = OLD_VENDOR to VENDOR)
+    private fun open(text: String) = DesignTokens(text, vendors = OLD_VENDORS to VENDOR)
 
     // ---- Writing ----
 

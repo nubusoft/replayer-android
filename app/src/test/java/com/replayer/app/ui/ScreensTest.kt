@@ -76,7 +76,7 @@ class ScreensTest(private val theme: String, private val device: String) {
              "radius": {"${D}type": "dimension", ${listOf("extra-small", "tag", "small", "medium", "large", "extra-large").joinToString { "\"$it\": {\"${D}value\": {\"value\": $corner, \"unit\": \"px\"}}" }},
                "button": {"${D}value": {"value": $button, "unit": "px"}}},
              "font": {"family": {"${D}type": "fontFamily", "${D}value": "$font"}},
-             "layout": {"${D}extensions": {"com.replayer.app": {"menu": "$menu", "featured": $on, "captions": $on, "outlined": $on, "zoom": $on}}}}"""
+             "layout": {"${D}extensions": {"com.nubusoft.replayer": {"menu": "$menu", "featured": $on, "captions": $on, "outlined": $on, "zoom": $on}}}}"""
         private val EXTREMES = mapOf(
             "imported, smallest" to extreme(0.7, 0.8, 0, 12, "monospace", "top", false),
             "imported, largest" to extreme(1.3, 1.3, 48, 999, "serif", "side", true),

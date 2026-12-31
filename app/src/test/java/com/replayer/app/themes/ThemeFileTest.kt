@@ -140,7 +140,7 @@ class ThemeFileTest {
             """{"radius": {"medium": {"%type": "dimension", "%value": {"value": 12, "unit": "em"}}}}""" to Fault.INVALID,
             """{"radius": {"medium": {"%type": "dimension", "%value": {"value": 500, "unit": "px"}}}}""" to Fault.RANGE,
             """{"scale": {"spacing": {"%type": "number", "%value": 9}}}""" to Fault.RANGE, """{"scale": {"spacing": {"%type": "number", "%value": "1"}}}""" to Fault.INVALID,
-            """{$spacing, "layout": {"%extensions": {"com.replayer.app": {"menu": "left"}}}}""" to Fault.INVALID,
+            """{$spacing, "layout": {"%extensions": {"com.nubusoft.replayer": {"menu": "left"}}}}""" to Fault.INVALID,
             """{$spacing, "a": {"%value": "{b}"}, "b": {"%value": "{c}"}, "c": {"%value": "{a}"}}""" to Fault.CIRCULAR,
             """{$spacing, "a": {"%value": "{gone}"}}""" to Fault.BAD_REFERENCE, """{$spacing, "a": {"%value": "{scale}"}}""" to Fault.BAD_REFERENCE,
             """{$spacing, "a": {"%value": {"%ref": "#/gone/%value"}}}""" to Fault.BAD_REFERENCE, """{$spacing, "a": {"%ref": "http://example.com/a"}}""" to Fault.BAD_REFERENCE,
@@ -162,7 +162,7 @@ class ThemeFileTest {
 
     @Test fun `exporting an imported theme keeps what it said and completes it`() {
         val source = """{"%description": "Mine", "brand": {"%type": "color", "night": {"%value": {"colorSpace": "srgb", "components": [0, 0, 0]}}},
-          "color": {"background": {"%value": "{brand.night}", "%extensions": {"org.example.tool": 42}}}, "layout": {"%extensions": {"com.replayer.app": {"menu": "top"}, "org.example.tool": {"a": 1}}}}""".replace('%', '$')
+          "color": {"background": {"%value": "{brand.night}", "%extensions": {"org.example.tool": 42}}}, "layout": {"%extensions": {"com.nubusoft.replayer": {"menu": "top"}, "org.example.tool": {"a": 1}}}}""".replace('%', '$')
         val read = ThemeFile.read(source, "imported")
         val out = ThemeFile.write(read.theme, "Mine", source)
         val o = JSONObject(out)
@@ -174,20 +174,22 @@ class ThemeFileTest {
     }
 
     /** F83 */
-    @Test fun `a file from before the app's name is read the same and written under the new one`() {
+    @Test fun `a file with one of the app's earlier ids is read the same and written under the new one`() {
         val theme = themeOf("terminal")
         val new = ThemeFile.write(theme, "Mine")
-        val old = new.replace("com.replayer.app", "com.trvl.app")
-        assertTrue(old != new)
-        assertEquals(flat(theme), flat(ThemeFile.read(old, "imported").theme))
-        val out = ThemeFile.write(ThemeFile.read(old, "imported").theme, "Mine", old)
-        assertFalse("com.trvl.app" in out)
-        assertEquals(flat(theme), flat(ThemeFile.read(out, "imported").theme))
-        // One that has both goes by the new one, and what is wrong is still said.
-        val group = { app: String, menu: String -> "\"$app\": {\"menu\": \"$menu\"}" }
-        val both = """{"scale": {"spacing": {"%type": "number", "%value": 1}}, "layout": {"%extensions": {${group("com.trvl.app", "left")}, ${group("com.replayer.app", "top")}}}}""".replace('%', '$')
-        assertEquals("TOP", ThemeFile.read(both, "imported").theme.layout.menu.name)
-        assertEquals(Fault.INVALID, fault("""{"scale": {"spacing": {"%type": "number", "%value": 1}}, "layout": {"%extensions": {${group("com.trvl.app", "left")}}}}"""))
+        for (id in listOf("com.replayer.app", "com.trvl.app")) {
+            val old = new.replace("com.nubusoft.replayer", id)
+            assertTrue(old != new)
+            assertEquals(flat(theme), flat(ThemeFile.read(old, "imported").theme))
+            val out = ThemeFile.write(ThemeFile.read(old, "imported").theme, "Mine", old)
+            assertFalse(id in out)
+            assertEquals(flat(theme), flat(ThemeFile.read(out, "imported").theme))
+        }
+        // One that has several goes by the newest, and what is wrong is still said.
+        fun file(vararg groups: Pair<String, String>) = """{"scale": {"spacing": {"%type": "number", "%value": 1}}, "layout": {"%extensions": {${groups.joinToString { (app, menu) -> "\"$app\": {\"menu\": \"$menu\"}" }}}}}"""
+        for (both in listOf(file("com.trvl.app" to "left", "com.replayer.app" to "left", "com.nubusoft.replayer" to "top"), file("com.trvl.app" to "left", "com.replayer.app" to "top")))
+            assertEquals("TOP", ThemeFile.read(both.replace('%', '$'), "imported").theme.layout.menu.name)
+        assertEquals(Fault.INVALID, fault(file("com.trvl.app" to "left")))
     }
 
     @Test fun `the example in the documentation works, and every name is in it`() {
@@ -196,7 +198,7 @@ class ThemeFileTest {
         assertEquals("Red night", read.name)
         assertEquals(4f, read.theme.corners.m.value)
         fun names(o: JSONObject): List<String> = o.keys().asSequence().flatMap { k ->
-            if (k == "\$extensions") o.getJSONObject(k).getJSONObject("com.replayer.app").keys().asSequence().toList()
+            if (k == "\$extensions") o.getJSONObject(k).getJSONObject("com.nubusoft.replayer").keys().asSequence().toList()
             else if (k.startsWith("$")) emptyList() else o.getJSONObject(k).let { if (it.has("\$value")) listOf(k) else names(it) }
         }.toList()
         assertEquals(emptyList<String>(), names(JSONObject(ThemeFile.write(Graphite, "x"))).filter { "$it`" !in doc })
