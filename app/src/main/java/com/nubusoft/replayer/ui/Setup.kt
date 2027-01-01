@@ -69,9 +69,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
-/** The first setup's pages (standard B982 to B986), in order. */
+/** The first setup's pages (standard B988 and B982 to B986), in order. */
 internal enum class SetupPage(@StringRes val title: Int) {
-    PREVIOUS(R.string.import_title), LOOK(R.string.setup_look), SOURCES(R.string.setup_sources), AHEAD(R.string.setup_ahead), MORE(R.string.setup_more)
+    PREVIOUS(R.string.import_title), WELCOME(R.string.setup_welcome), LOOK(R.string.setup_look), SOURCES(R.string.setup_sources), AHEAD(R.string.setup_ahead), MORE(R.string.setup_more)
 }
 
 /** The same on every kind of device; [previous]: that app is there to bring its data. */
@@ -122,7 +122,7 @@ private fun Source.arrived(): Boolean {
 
 /**
  * The first setup (standard B980 to B986): a few pages before Home, each skippable, whose controls are Settings' own, in force and
- * saved at once. [again]: asked for in Settings, without the previous Replayer's page. Once it was over,
+ * saved at once, after a welcome. [again]: asked for in Settings, without the previous Replayer's page. Once it was over,
  * that page is all there is. [onEnd]: finished or skipped.
  */
 @Composable
@@ -147,6 +147,8 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
     var at by rememberSaveable { mutableStateOf(pages.first()) }
     val page = at.takeIf { it in pages } ?: pages.first()
     val index = pages.indexOf(page)
+    // The welcome isn't one of the steps (B988).
+    val steps = pages - SetupPage.WELCOME
     val tv = isTv()
     var adding by rememberSaveable { mutableStateOf<Source?>(null) }
     /** Back from Settings' form: the focus goes where it was opened from. */
@@ -174,10 +176,10 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                 verticalArrangement = Arrangement.spacedBy(Tokens.s2),
             ) {
                 Column {
-                    if (page == SetupPage.PREVIOUS) {
+                    if (page == SetupPage.PREVIOUS || page == SetupPage.WELCOME) {
                         val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
                         Logo(Modifier.padding(bottom = Tokens.s2).size(minOf(screen * Specs.Setup.logoShare, Specs.Setup.logo)))
-                    } else Text(stringResource(R.string.setup_step, index + 1, pages.size), color = Tokens.textMuted)
+                    } else Text(stringResource(R.string.setup_step, steps.indexOf(page) + 1, steps.size), color = Tokens.textMuted)
                     Text(stringResource(page.title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
                 Column(
@@ -191,6 +193,7 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                 ) {
                     when (page) {
                         SetupPage.PREVIOUS -> Text(stringResource(if (update) R.string.import_needs_update else R.string.import_offer))
+                        SetupPage.WELCOME -> Text(stringResource(R.string.setup_welcome_help))
                         SetupPage.LOOK -> LookPage(last)
                         SetupPage.SOURCES -> SourcesPage(phone, here) { adding = it }
                         SetupPage.AHEAD -> {
@@ -210,7 +213,7 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                         TvButton({ if (update) handover.open() else activity?.let(ImportActivity::bring) }, Modifier.focusRequester(main)) {
                             Text(stringResource(if (update) R.string.import_open_previous else R.string.import_title))
                         }
-                    } else TvButton(next, Modifier.focusRequester(main)) { Text(stringResource(if (page == pages.last()) R.string.setup_start else R.string.setup_next)) }
+                    } else TvButton(next, Modifier.focusRequester(main)) { Text(stringResource(when (page) { SetupPage.WELCOME -> R.string.setup_begin; pages.last() -> R.string.setup_start; else -> R.string.setup_next })) }
                 }
             }
             // Opened after a touch, which a TV can also get, nothing could hold the focus until a key was pressed.

@@ -697,6 +697,9 @@
     <string name="setup_skip_all">Omitir todo</string>
     <string name="setup_fresh">Empezar de cero</string>
     <string name="setup_again">Volver a ver la configuración inicial</string>
+    <string name="setup_welcome">Te damos la bienvenida a Replayer</string>
+    <string name="setup_welcome_help">Un reproductor para tus propias fuentes. Llega vacío: en unos pocos pasos eliges su aspecto, le dices de dónde sale lo que ves y cómo quieres que se comporte. Todo se puede cambiar después en Ajustes.</string>
+    <string name="setup_begin">Configurar</string>
     <string name="setup_look">Aspecto</string>
     <string name="setup_sources">De dónde sale todo</string>
     <string name="setup_sources_help">Replayer no trae contenido. Los títulos y los archivos salen de tus addons, tus cuentas y tus servidores.</string>

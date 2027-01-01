@@ -140,9 +140,13 @@ class SetupTest {
     private fun focusedText() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().flatMap { it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() } }.joinToString { it.text }
 
     private fun at(page: SetupPage, step: Int, of: Int) = wait("$page isn't shown as $step of $of") {
-        // The previous app's has the logo in place of the count.
-        shown(page.title) && shown(R.string.setup_step, step, of) == (page != SetupPage.PREVIOUS) && logo().isNotEmpty() == (page == SetupPage.PREVIOUS)
+        // Those two have the logo in place of the count.
+        val logo = page == SetupPage.PREVIOUS || page == SetupPage.WELCOME
+        shown(page.title) && logo().isNotEmpty() == logo && if (logo) (1..5).none { n -> shown(R.string.setup_step, n, 4) || shown(R.string.setup_step, n, 5) } else shown(R.string.setup_step, step, of)
     }
+    private fun welcomed() = at(SetupPage.WELCOME, 0, 0)
+    /** As [open], and on from the welcome. */
+    private fun begin(device: String = TV) { open(device); press(R.string.setup_begin) }
     private fun logo() = rule.onAllNodes(hasContentDescription(APP_NAME)).fetchSemanticsNodes()
     private val over get() = !shown(R.string.setup_skip_all)
 
@@ -188,8 +192,8 @@ class SetupTest {
             open(device)
             val pages = setupPages(previous = false)
             pages.forEachIndexed { i, page ->
-                at(page, i + 1, 4)
-                val next = if (page == SetupPage.MORE) R.string.setup_start else R.string.setup_next
+                at(page, i, 4)
+                val next = when (page) { SetupPage.WELCOME -> R.string.setup_begin; SetupPage.MORE -> R.string.setup_start; else -> R.string.setup_next }
                 if (device == TV) wait("$page: the focus isn't on its main button") { focused(next) }
                 assertEquals("no navigation bar", emptyList<Any>(), rule.onAllNodes(hasContentDescription(text(R.string.nav_movies))).fetchSemanticsNodes())
                 press(next)
@@ -201,9 +205,9 @@ class SetupTest {
     }
 
     /** B981 */
-    @Test fun `on a TV its first page has the focus on Next before any key, also if the last input was a touch`() {
+    @Test fun `on a TV its first page has the focus on its main button before any key, also if the last input was a touch`() {
         open(touched = true)
-        wait("nothing has the focus") { focused(R.string.setup_next) }
+        wait("nothing has the focus") { focused(R.string.setup_begin) }
     }
 
     /** B416: at every text size, also when the page scrolls. The largest is over Android's own large text. */
@@ -214,7 +218,7 @@ class SetupTest {
             prefs.textSize = size
             textSize.intValue = size
             RuntimeEnvironment.setFontScale(font)
-            open()
+            begin()
             wait("the focus isn't on Next") { focused(R.string.setup_next) }
             val at = "text $size %, Android's $font"
             val (theme, opening, next) = listOf(R.string.theme_graphite, R.string.opening_soft, R.string.setup_next).map(::text)
@@ -245,7 +249,7 @@ class SetupTest {
     }
 
     @Test fun `Skip all leaves what was chosen and goes to Home`() {
-        open()
+        begin()
         press(R.string.setup_next)
         press(R.string.setup_next)
         at(SetupPage.AHEAD, 3, 4)
@@ -256,13 +260,15 @@ class SetupTest {
     }
 
     @Test fun `Back goes to the page before, and on the first one skips it all`() {
-        open()
+        begin()
         press(R.string.setup_next)
         press(R.string.setup_next)
         back()
         at(SetupPage.SOURCES, 2, 4)
         back()
         at(SetupPage.LOOK, 1, 4)
+        back()
+        welcomed()
         assertEquals(false, prefs.setupDone)
         back()
         wait("Home isn't shown") { over && shown(R.string.addon_add) }
@@ -274,15 +280,15 @@ class SetupTest {
         rule.mainClock.autoAdvance = false
         open(PHONE, opening = true)
         rule.mainClock.advanceTimeBy(500)
-        assertEquals("read out under the logo", false, shown(R.string.setup_next))
+        assertEquals("read out under the logo", false, shown(R.string.setup_begin))
         rule.mainClock.autoAdvance = true
-        rule.waitUntil(20_000) { shown(R.string.setup_next) }
-        at(SetupPage.LOOK, 1, 4)
+        rule.waitUntil(20_000) { shown(R.string.setup_begin) }
+        welcomed()
     }
 
     /** B981, B983, B985 */
     @Test fun `what is chosen is in force and saved at once`() {
-        open()
+        begin()
         press(R.string.theme_light)
         assertEquals("light" to "light", chosenTheme.value.id to prefs.theme)
         rule.onNode(hasText("115 %") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
@@ -300,7 +306,7 @@ class SetupTest {
     @Test fun `what only a TV has isn't asked elsewhere`() {
         for (device in DEVICES) {
             fresh()
-            open(device)
+            begin(device)
             assertEquals(device, device == TV, shown(R.string.opening))
             press(R.string.setup_next)
             assertEquals(device, device == TV, shown(R.string.setup_add_here))
@@ -316,7 +322,7 @@ class SetupTest {
 
     /** B984 */
     @Test fun `on a TV what arrives from the phone is marked live, and the setup stays`() {
-        open()
+        begin()
         press(R.string.setup_next)
         val lines = mapOf<Int, () -> Unit>(
             R.string.setup_have_addons to { Playback.secrets.setAddons(listOf(FakeAddon.addon())) },
@@ -335,7 +341,7 @@ class SetupTest {
     }
 
     @Test fun `on a TV Add here opens the addons' form and Back returns to it`() {
-        open()
+        begin()
         press(R.string.setup_next)
         press(R.string.setup_add_here)
         wait("the form isn't open") { focused(R.string.addon_kind_stremio) || shown(R.string.addon_kind_stremio) }
@@ -351,7 +357,7 @@ class SetupTest {
         val forms = mapOf(R.string.setup_have_addons to R.string.addon_kind_stremio, R.string.setup_have_tmdb to R.string.tmdb_key, R.string.setup_have_debrid to R.string.usenet_add, R.string.setup_have_servers to R.string.network_add)
         for (device in listOf(PHONE, TABLET)) {
             fresh()
-            open(device)
+            begin(device)
             press(R.string.setup_next)
             for ((line, form) in forms) {
                 press(line)
@@ -370,8 +376,12 @@ class SetupTest {
         assertEquals(true, shown(R.string.import_offer))
         wait("the focus isn't on bringing it") { focused(R.string.import_title) }
         press(R.string.setup_fresh)
+        welcomed()
+        press(R.string.setup_begin)
         at(SetupPage.LOOK, 2, 5)
         assertEquals(false, prefs.setupDone)
+        back()
+        welcomed()
         back()
         at(SetupPage.PREVIOUS, 1, 5)
         shadowOf(context).clearNextStartedActivities()
@@ -403,24 +413,27 @@ class SetupTest {
         wait("the focus isn't on bringing it") { focused(R.string.import_title) }
         previous.install(FakePrevious.THEIRS)
         open()
-        at(SetupPage.LOOK, 1, 4)
+        welcomed()
     }
 
-    /** B982, in both of its states. */
-    @Test fun `the previous app's page has the logo in each theme's colours, a fifth of the screen at most`() {
-        for (provides in listOf(true, false)) {
-            FakePrevious(context).install(provides = provides)
+    /** B982, in both of its states, and B988. */
+    @Test fun `the previous app's page and the welcome have the logo in each theme's colours, a fifth of the screen at most`() {
+        for ((page, help, main) in listOf(
+            Triple(SetupPage.PREVIOUS, R.string.import_offer, R.string.import_title), Triple(SetupPage.PREVIOUS, R.string.import_needs_update, R.string.import_open_previous),
+            Triple(SetupPage.WELCOME, R.string.setup_welcome_help, R.string.setup_begin),
+        )) {
+            FakePrevious(context).run { if (page == SetupPage.PREVIOUS) install(provides = help == R.string.import_offer) else uninstall() }
             for (device in DEVICES) {
                 fresh()
                 open(device)
                 for (theme in Themes) {
                     activity!!.onActivity { chosenTheme.value = theme }
                     rule.waitForIdle()
-                    val where = "${theme.id} on $device"
+                    val where = "$page, ${theme.id} on $device"
                     val logo = logo().single().boundsInRoot
                     val root = rule.onAllNodes(androidx.compose.ui.test.isRoot())[0].fetchSemanticsNode().boundsInRoot
-                    assertEquals("$where: $logo in $root", true, logo.height > 0 && logo.height <= root.height / 5 + 1 && logo.bottom <= rule.onNode(hasText(text(R.string.import_title)) and !hasClickAction()).fetchSemanticsNode().boundsInRoot.top)
-                    assertEquals("$where: its text and button", true, shown(if (provides) R.string.import_offer else R.string.import_needs_update) && box(if (provides) R.string.import_title else R.string.import_open_previous).height > 0)
+                    assertEquals("$where: $logo in $root", true, logo.height > 0 && logo.height <= root.height / 5 + 1 && logo.bottom <= rule.onNode(hasText(text(page.title)) and !hasClickAction()).fetchSemanticsNode().boundsInRoot.top)
+                    assertEquals("$where: its text and button", true, shown(help) && box(main).height > 0)
                     assertEquals("$where: its colour", true, theme.palette.accentText.toArgb() in colours())
                 }
             }
@@ -500,6 +513,7 @@ class SetupTest {
         FakePrevious(context).install()
         open()
         press(R.string.setup_fresh)
+        press(R.string.setup_begin)
         at(SetupPage.LOOK, 2, 5)
         activity!!.onActivity { Playback.secrets.setKey(Debrid.TORBOX, "k") }
         at(SetupPage.LOOK, 1, 4)
@@ -534,7 +548,7 @@ class SetupTest {
         press(R.string.settings_about)
         val before = stored("settings").all
         press(R.string.setup_again)
-        at(SetupPage.LOOK, 1, 4)
+        welcomed()
         assertEquals(before, stored("settings").all)
         press(R.string.setup_skip_all)
         wait("Home isn't shown") { over && shown(R.string.addon_add) }
@@ -580,8 +594,8 @@ class SetupTest {
             fresh()
             open(device)
             for (page in SetupPage.entries) {
-                at(page, page.ordinal + 1, 5)
-                val next = when (page) { SetupPage.PREVIOUS -> R.string.setup_fresh; SetupPage.MORE -> R.string.setup_start; else -> R.string.setup_next }
+                at(page, page.ordinal, 5)
+                val next = when (page) { SetupPage.PREVIOUS -> R.string.setup_fresh; SetupPage.WELCOME -> R.string.setup_begin; SetupPage.MORE -> R.string.setup_start; else -> R.string.setup_next }
                 fun gap() = box(next).let { b -> box(R.string.setup_skip_all).let { a -> if (device == TV) b.left - a.right else b.top - a.bottom } }
                 val where = "$page on $device"
                 val before = colours()

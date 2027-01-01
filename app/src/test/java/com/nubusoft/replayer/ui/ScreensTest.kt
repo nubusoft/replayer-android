@@ -130,9 +130,9 @@ class ScreensTest(private val theme: String, private val device: String) {
         press(context.getString(R.string.nav_settings))
         press(context.getString(R.string.settings_about))
         press(context.getString(R.string.setup_again))
-        for (page in listOf(R.string.setup_look, R.string.setup_sources, R.string.setup_ahead, R.string.setup_more)) {
+        for (page in listOf(R.string.setup_welcome, R.string.setup_look, R.string.setup_sources, R.string.setup_ahead, R.string.setup_more)) {
             val name = "Setup, " + context.getString(page)
-            val next = context.getString(if (page == R.string.setup_more) R.string.setup_start else R.string.setup_next)
+            val next = context.getString(when (page) { R.string.setup_welcome -> R.string.setup_begin; R.string.setup_more -> R.string.setup_start; else -> R.string.setup_next })
             if (nodes().none { context.getString(page) in it.text() }) faults += "$name isn't there"
             check(name)
             if (tv) { focus(name, on = next); remote(name, "UUUDDDDDLR") }
