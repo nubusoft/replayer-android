@@ -59,6 +59,15 @@ object SourceInfo {
         return if (language == "es" && american) LATIN_AMERICAN else language
     }
 
+    /** What [language], of [trackLanguage], is called in the names that files give their tracks, without accents: its codes, and its name in Spanish, in English and its own. */
+    fun namesOf(language: String): Set<String> {
+        val base = language.substringBefore('-')
+        val locale = java.util.Locale.forLanguageTag(base)
+        val said = LANGUAGES.filterValues { it == base || it == language }.keys + base + listOf(java.util.Locale.ENGLISH, java.util.Locale.forLanguageTag("es"), locale).map(locale::getDisplayLanguage) +
+            runCatching { locale.isO3Language }.getOrDefault("")
+        return said.flatMapTo(HashSet()) { com.nubusoft.replayer.network.wordsOf(it) }
+    }
+
     /** Every language that [text] calls by its full name (standard F168). */
     fun namedLanguages(text: String): List<String> {
         val named = text.lowercase().split(Regex("[^\\p{L}]+")).filter { it.length >= 5 }.mapNotNull(LANGUAGES::get).distinct()

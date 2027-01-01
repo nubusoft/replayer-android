@@ -937,10 +937,13 @@ internal fun audioLabel(f: Format, language: (Format) -> String?): String = trac
 internal fun subtitleLabel(f: Format, forced: String, language: (Format) -> String?): String =
     trackLabel(f, language(f), last = forced.takeIf { f.forced() })
 
-/** [said], then the file's own name for the track, unless that is one of the texts already there (standard B633). */
+/** [said], then what the file's own name for the track adds to it (standard B628, B633). */
 private fun trackLabel(f: Format, vararg said: String?, last: String? = null): String {
     val texts = listOfNotNull(*said)
-    val own = f.label?.trim()?.takeIf { it.isNotEmpty() && it !in texts && it != last }
+    val own = f.label?.let { name ->
+        val code = com.nubusoft.replayer.catalog.SourceInfo.trackLanguage(f.language, f.label).takeIf { said[0] != null }
+        whatNameAdds(name, TrackSaid(code, f.channelCount, audioCodecName(f.sampleMimeType, f.soundKind ?: f.codecs).takeIf { said.size > 1 }, listOfNotNull(said[0], last)))
+    }?.takeIf { it !in texts && it != last }
     return (texts + listOfNotNull(own, last)).ifEmpty { listOf("#${f.id}") }.joinToString(" · ")
 }
 

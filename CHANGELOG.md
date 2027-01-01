@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 - Nebula's and Origin's files take from the release's name, where there is one, the quality, HDR, sound and Remux that the catalog doesn't give, so their labels are there before anything is read.
+- Of the name that a file gives an audio or subtitle track, the player shows only what adds something: the language, channels and format already beside it aren't said again (standard B628, ahead of its version).
 
 ### Fixed
 - With an addon whose titles need TMDB, the catalog stayed empty after the TMDB key was added, until the app was restarted. Its lists are asked again as soon as the key, or an addon, changes.
