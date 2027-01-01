@@ -280,6 +280,7 @@
     <string name="addon_rows">Show its lists on Home</string>
     <string name="addon_rows_help">Each of this addon\'s lists shows as its own row on Home, after the main rows.</string>
     <string name="nothing_here">Nothing here</string>
+    <string name="filter_all_kinds">Films and series</string>
     <string name="filter_all_genres">All genres</string>
     <string name="filter_all_years">All years</string>
     <string name="filter_all_sounds">All sounds</string>
@@ -457,6 +458,9 @@
     <string name="no_files_match">No file matches these filters</string>
     <string name="file_read_action">Read the file for more details</string>
     <string name="file_unreadable">The file could not be read</string>
+    <string name="file_unreadable_unknown">The reason isn\'t known. You can try again, or try playing it.</string>
+    <string name="file_failed_link">Getting the link</string>
+    <string name="file_failed_read">Reading the file</string>
     <string name="file_unplayable">Not playable here</string>
     <string name="file_not_ready">Not instant</string>
     <string name="choose_video">Choose a video</string>

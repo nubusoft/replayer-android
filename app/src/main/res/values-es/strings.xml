@@ -278,6 +278,7 @@
     <string name="addon_rows">Mostrar sus listas en Inicio</string>
     <string name="addon_rows_help">Cada lista de este addon aparece como una fila propia en Inicio, después de las filas principales.</string>
     <string name="nothing_here">No hay nada aquí</string>
+    <string name="filter_all_kinds">Películas y series</string>
     <string name="filter_all_genres">Todos los géneros</string>
     <string name="filter_all_years">Todos los años</string>
     <string name="filter_all_sounds">Todo el sonido</string>
@@ -455,6 +456,9 @@
     <string name="no_files_match">Ningún archivo cumple estos filtros</string>
     <string name="file_read_action">Leer el archivo para ver más detalles</string>
     <string name="file_unreadable">No se pudo leer el archivo</string>
+    <string name="file_unreadable_unknown">No se ha podido saber por qué. Puedes reintentarlo o probar a reproducirlo.</string>
+    <string name="file_failed_link">Al pedir el enlace</string>
+    <string name="file_failed_read">Al leer el archivo</string>
     <string name="file_unplayable">No compatible</string>
     <string name="file_not_ready">No inmediato</string>
     <string name="choose_video">Elige un vídeo</string>
