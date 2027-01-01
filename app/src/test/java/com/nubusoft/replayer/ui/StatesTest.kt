@@ -127,6 +127,67 @@ class StatesTest {
         key(KeyEvent.KEYCODE_DPAD_CENTER)
     }
 
+    @Test fun `My List reads local genres popularity and dates only for saved titles`() {
+        repo().use { titles ->
+            val saved = listOf(2L, 1L).map { requireNotNull(titles.card(it)) }
+            val entries = titles.listEntries(saved)
+            assertEquals(saved, entries.map { it.card })
+            assertEquals(listOf("Ciencia ficción", "Animación", "Documental"), entries.first().genres)
+            assertEquals(listOf(198.0, 199.0), entries.map { it.popularity })
+            assertEquals("2020-01-01", entries.first().date)
+        }
+    }
+
+    @Config(qualifiers = "es-rES-w360dp-h640dp-port-xhdpi")
+    @Test fun `My List distinguishes an empty list from a filter with no matches`() {
+        val library = Library(null) {}
+        open(library, tv = false) { CatalogState.Ready(repo()) }
+        wait("Avatar")
+        tap(text(R.string.nav_my_list))
+        wait(text(R.string.my_list_empty))
+        library.setInMyList(TitleCard(800, 9000, MediaType.MOVIE, "Gone", 2021, null, null, null, Quality.UNKNOWN, false), true)
+        wait("Gone")
+        tap(text(R.string.filter_all_kinds))
+        val series = rule.onAllNodes(hasText(text(R.string.nav_series)) and hasClickAction())
+        series[series.fetchSemanticsNodes().lastIndex].performSemanticsAction(SemanticsActions.OnClick)
+        wait(text(R.string.nothing_here))
+        tap(text(R.string.nav_movies))
+        tap(text(R.string.nav_my_list))
+        wait(text(R.string.nothing_here))
+    }
+
+    @Test fun `each grid keeps its own scroll and focus across tabs`() {
+        val library = Library(null) {}
+        val titles = repo(300)
+        library.setInMyList(requireNotNull(titles.card(3L)), true)
+        open(library) { CatalogState.Ready(titles) }
+        wait("Avatar")
+        fun enter(tab: Int) {
+            press(text(tab))
+            key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            settle()
+        }
+        press(text(R.string.nav_movies))
+        wait("Avatar 1")
+        enter(R.string.nav_movies)
+        repeat(6) { key(KeyEvent.KEYCODE_DPAD_DOWN); settle() }
+        val movie = focusedText()
+        assertEquals(true, movie.substringAfterLast(' ').toInt() > 20)
+        val top = rule.onAllNodes(isFocused()).fetchSemanticsNodes().single().boundsInRoot.top
+        enter(R.string.nav_series)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        rule.waitUntil(5_000) { focused("Padre de familia 2") }
+        enter(R.string.nav_my_list)
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        rule.waitUntil(5_000) { focused("Teléfono rojo") }
+        press(text(R.string.nav_search))
+        rule.onNode(hasSetTextAction()).performTextReplacement("Padre")
+        wait("Padre de familia 2")
+        enter(R.string.nav_movies)
+        assertEquals(movie, focusedText())
+        assertEquals(top, rule.onAllNodes(isFocused()).fetchSemanticsNodes().single().boundsInRoot.top, 10f)
+    }
+
     @Test fun `a first download that failed says so in every tab that needs it`() {
         open { CatalogState.Failed(NebulaException(NebulaError.NETWORK, "test"), null) }
         for (tab in listOf(R.string.nav_home, R.string.nav_movies, R.string.nav_series, R.string.nav_search, R.string.nav_random)) {
