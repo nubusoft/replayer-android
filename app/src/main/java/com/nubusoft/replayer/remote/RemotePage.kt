@@ -68,6 +68,7 @@ object RemotePage {
           .addon img, .addon i { width: 40px; height: 40px; flex: none; object-fit: contain; }
           .addon i { background: var(--soft); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M20.5 11H19V7c0-1.1-.9-2-2-2h-4V3.5C13 2.12 11.88 1 10.5 1S8 2.12 8 3.5V5H4c-1.1 0-1.99.9-1.99 2v3.8H3.5c1.49 0 2.7 1.21 2.7 2.7s-1.21 2.7-2.7 2.7H2V20c0 1.1.9 2 2 2h3.8v-1.5c0-1.49 1.21-2.7 2.7-2.7 1.49 0 2.7 1.21 2.7 2.7V22H17c1.1 0 2-.9 2-2v-4h1.5c1.38 0 2.5-1.12 2.5-2.5S21.88 11 20.5 11z'/%3E%3C/svg%3E"); }
           .addon p { margin: 0; }
+          p.code { color: var(--accent-text); font-size: 28px; font-weight: 700; margin: 8px 0; }
           .saved { color: var(--ok); font-size: 13px; }
           .error { color: var(--error); font-size: 13px; }
           #status { position: sticky; top: 0; background: var(--bg); margin: 0; }
@@ -250,6 +251,38 @@ object RemotePage {
           while (box.children.length > folders.length) box.lastChild.remove();
           if (again && folders.length || folders.some(f => f.exploring !== undefined))
             libraryPoll = setTimeout(() => api('GET').then(d => showLibrary(d.networkLibrary)).catch(() => showLibrary(last.networkLibrary)), 3000);
+        }
+        // Trakt by itself (B993 to B996): only this card changes while it waits for the person or syncs.
+        const PROBLEMS = {network: ${js(R.string.trakt_problem_network)}, response: ${js(R.string.trakt_problem_response)}, rate: ${js(R.string.trakt_problem_rate)}, full: ${js(R.string.trakt_problem_full)}, lost: ${js(R.string.trakt_problem_lost)}, refused: ${js(R.string.trakt_problem_refused)}, denied: ${js(R.string.trakt_problem_denied)}, expired: ${js(R.string.trakt_problem_expired)}, not_revoked: ${js(R.string.trakt_problem_not_revoked)}};
+        const traktState = t => {
+          const act = action => () => save({trakt: {action}});
+          const button = (text, onclick, secondary, disabled) => el('button', {className: secondary ? 'secondary' : '', onclick, disabled: !!disabled}, text);
+          const hint = text => el('p', {className: 'hint'}, text);
+          const cancel = button(${js(R.string.cancel)}, act('cancel'), true);
+          const problem = t.problem ? [el('p', {className: t.problem === 'full' ? 'hint' : 'error'}, PROBLEMS[t.problem])] : [];
+          switch (t.state) {
+            case 'starting': return [hint(${js(R.string.trakt_starting)}), cancel];
+            case 'code': return [el('p', {}, fill(${js(R.string.trakt_code_help)}, t.url)), el('p', {className: 'code'}, t.code),
+              button(${js(R.string.trakt_open)}, () => open(t.url, '_blank', 'noopener,noreferrer')), cancel];
+            case 'choose': return [el('p', {}, ${js(R.string.trakt_choose)}),
+              button(${js(R.string.trakt_merge)}, act('merge')), hint(${js(R.string.trakt_merge_help)}),
+              button(${js(R.string.trakt_discard)}, () => question(${js(R.string.trakt_discard)}, el('p', {}, ${js(R.string.trakt_discard_warning)}), ${js(R.string.trakt_discard_confirm)}, act('discard')), true), hint(${js(R.string.trakt_discard_help)}),
+              button(${js(R.string.trakt_unlink)}, act('unlink'), true), hint(${js(R.string.trakt_unlink_help)})];
+            case 'linked': return [el('p', {}, t.first ? ${js(R.string.trakt_first_sync)} : t.busy ? ${js(R.string.trakt_syncing)} : ${js(R.string.trakt_linked)}), ...problem,
+              button(${js(R.string.trakt_sync_now)}, act('sync'), false, t.busy), button(${js(R.string.trakt_unlink)}, act('unlink'), true), hint(${js(R.string.trakt_unlink_help)})];
+            default: return [...problem, button(${js(R.string.trakt_link)}, act('link'))];
+          }
+        };
+        let traktPoll = null;
+        function showTrakt(t) {
+          clearTimeout(traktPoll);
+          const box = document.getElementById('trakt');
+          if (!t || !box) return; // another section is open, or there is no Trakt
+          last.trakt = t;
+          const now = JSON.stringify(t);
+          if (box.dataset.shown !== now) { box.dataset.shown = now; box.replaceChildren(...traktState(t)); }
+          if (t.busy || t.state === 'starting' || t.state === 'code')
+            traktPoll = setTimeout(() => api('GET').then(d => showTrakt(d.trakt)).catch(() => showTrakt(last.trakt)), 3000);
         }
         // The section open, or null for the list of them.
         let section = history.state && history.state.section;
@@ -546,6 +579,9 @@ object RemotePage {
             doc.tmdb.hasKey ? el('button', {className: 'secondary', onclick: () => save({tmdb: {key: ''}}, ['tmdb'])}, ${js(R.string.remove)}) : '',
           ));
 
+          if (doc.trakt) put(${js(R.string.trakt)}, card(${js(R.string.trakt)}, ${js(R.string.trakt_help)}, el('p', {className: 'hint'}, ${js(R.string.trakt_privacy)}),
+            el('div', {id: 'trakt'}), el('p', {className: 'hint'}, ${js(R.string.trakt_notice)})));
+
           put(${js(R.string.interface_title)}, card(${js(R.string.interface_title)}, '',
             ...(doc.language ? [...about(${js(R.string.language)}, ${js(R.string.language_help)}),
               select([['', ${js(R.string.language_auto)}], ['es', ${js(R.string.language_es)}], ['en', ${js(R.string.language_en)}]], doc.language.tag, v => save({language: {tag: v}}))] : []),
@@ -674,6 +710,7 @@ object RemotePage {
           }
           showSync(doc.catalog);
           showLibrary(doc.networkLibrary, true);
+          showTrakt(doc.trakt);
           const back = focused && document.getElementById(focused);
           if (back && back.tagName === 'INPUT') { back.focus(); back.setSelectionRange(back.value.length, back.value.length); }
         }

@@ -114,6 +114,7 @@ fun SettingsScreen(onScreen: Boolean, nav: Navigator, catalog: com.nubusoft.repl
             NetworkLibrarySection(onRemoved = { addServer.value = true })
         })
         add(SettingsPage(stringResource(R.string.tmdb)) { TmdbSection() })
+        (LocalContext.current.applicationContext as? com.nubusoft.replayer.ReplayerApp)?.trakt?.let { add(SettingsPage(stringResource(R.string.trakt)) { TraktSection(it) }) }
         add(SettingsPage(stringResource(R.string.interface_title)) {
             InterfaceSection(); ThemeSection()
         })
@@ -722,6 +723,7 @@ internal fun AboutSection(onSetup: () -> Unit = {}) {
     Column(Modifier.padding(horizontal = Tokens.s1), Arrangement.spacedBy(Tokens.s1)) {
         androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.tmdb), stringResource(R.string.tmdb), Modifier.height(Specs.Settings.tmdbLogo))
         Text(stringResource(R.string.tmdb_notice), style = MaterialTheme.typography.bodySmall, color = Tokens.textSecondary)
+        if (com.nubusoft.replayer.trakt.TRAKT_CLIENT_ID.isNotEmpty()) Text(stringResource(R.string.trakt_notice), style = MaterialTheme.typography.bodySmall, color = Tokens.textSecondary)
     }
     // Plain text, the licences too, so a TV remote never needs to open a link.
     var reading by remember { mutableStateOf<Notice?>(null) }

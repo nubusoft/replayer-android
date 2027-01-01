@@ -35,6 +35,7 @@ import com.nubusoft.replayer.R
 import com.nubusoft.replayer.catalog.CatalogRepository
 import com.nubusoft.replayer.catalog.MediaType
 import com.nubusoft.replayer.catalog.TitleCard
+import com.nubusoft.replayer.data.isShared
 import com.nubusoft.replayer.data.movieKey
 import com.nubusoft.replayer.data.titleKey
 import com.nubusoft.replayer.network.NetworkAddress
@@ -83,15 +84,32 @@ fun rememberWatchedToggle(repo: CatalogRepository, card: TitleCard, film: String
             dismiss = { TvOutlinedButton({ asking = null }) { Text(stringResource(R.string.cancel)) } },
         ) { Text(card.title) }
     }
+    var unmarking by remember(titleKey(card)) { mutableStateOf<(() -> Unit)?>(null) }
+    fun unmark() { if (movie) library.setWatched(film, false) else eps?.let { library.setSeriesWatched(card, it, false) } }
+    unmarking?.let { done -> UnwatchDialog({ unmarking = null }) { unmarking = null; unmark(); done() } }
+    val trakt = (androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.nubusoft.replayer.ReplayerApp)?.trakt
     return WatchedToggle(watched) { done ->
         when {
             watched == null -> Unit
+            watched && trakt?.linked == true && if (movie) isShared(film) else card.tmdbId > 0 -> unmarking = done
             movie -> { library.setWatched(film, !watched); done() }
             eps == null -> Unit
             !watched && eps.size > 1 -> asking = done
             else -> { library.setSeriesWatched(card, eps, !watched); done() }
         }
     }
+}
+
+/** Trakt also deletes what other apps told it (standard B999). */
+@Composable
+private fun UnwatchDialog(onDismiss: () -> Unit, onUnmark: () -> Unit) {
+    val no = remember { FocusRequester() }
+    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { no.requestFocus() } }
+    AskDialog(
+        onDismiss, stringResource(R.string.mark_unwatched),
+        confirm = { TvButton(onUnmark) { Text(stringResource(R.string.mark_unwatched)) } },
+        dismiss = { TvOutlinedButton(onDismiss, Modifier.focusRequester(no)) { Text(stringResource(R.string.cancel)) } },
+    ) { Text(stringResource(R.string.trakt_unwatch_warning)) }
 }
 
 /** Long press (touch) or long OK (remote) on a title card: mark watched or not, add to or remove from My List, play a random episode (series), out of Continue watching. */

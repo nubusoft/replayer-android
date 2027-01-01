@@ -140,7 +140,7 @@ internal fun safeProtocols(supported: Array<String>): Array<String> = supported.
 /** A request must say its size, and it must fit. */
 internal fun bodySizeOk(contentLength: String?): Boolean = contentLength?.trim()?.toLongOrNull()?.let { it in 0..MAX_BODY_BYTES } == true
 
-private val SECTIONS = setOf("catalog", "origin", "debrid", "tmdb", "playback", "subtitles", "language", "interface", "app", "theme", "check")
+private val SECTIONS = setOf("catalog", "origin", "debrid", "tmdb", "trakt", "playback", "subtitles", "language", "interface", "app", "theme", "check")
 
 /**
  * Whether [peer] is in the home: a private address, or one next to any of the device's [own] (some homes use public
@@ -521,6 +521,7 @@ class RemoteConfigServer private constructor(
             )
             .put("languageChoices", JSONArray(SourceInfo.CHOICES.map { JSONArray(listOf(it, languageName(app, it) ?: it)) }))
             .put("tmdb", JSONObject().put("hasKey", secrets.hasTmdbKey()).put("logos", JSONArray(prefs.logoOrder.map { it.name })))
+            .apply { app.trakt?.let { put("trakt", it.toJson()) } }
             .put(
                 "playback",
                 JSONObject().put("combos", JSONArray(prefs.trackCombos.map { it.toJson() })).put("forcedSubtitles", prefs.forcedSubtitles).put("maxQuality", prefs.maxQuality?.name ?: "")
@@ -730,6 +731,7 @@ class RemoteConfigServer private constructor(
                 saves += { secrets.setTmdbKey(k) }
             }
         }
+        val traktAction = doc.optJSONObject("trakt")?.let { t -> (t.opt("action") as? String)?.takeIf { app.trakt != null && it in com.nubusoft.replayer.trakt.Trakt.ACTIONS } ?: throw invalid("trakt.action") }
         doc.optJSONObject("playback")?.let { p ->
             if (p.has("combos")) {
                 val v = (p.opt("combos") as? JSONArray)?.let(TrackCombo::parse)
@@ -904,6 +906,7 @@ class RemoteConfigServer private constructor(
         // Nothing is saved if what is secret can't be (standard F16).
         if (saves.isNotEmpty()) secrets.encrypt("")
         saves.forEach { it() }
+        if (traktAction != null) app.trakt?.act(traktAction)
         // The sync runs on its own (it can take minutes); the page sees catalog.syncing until it ends.
         if (refresh) prefs.catalogBoot?.let { app.catalog.refresh(it, byHand = true) }
         return checked
