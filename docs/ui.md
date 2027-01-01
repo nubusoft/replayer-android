@@ -187,7 +187,7 @@ unwatched episodes preferred. Over the same dimmed backdrop as the other tabs (T
   returns only files that play here). Next episode: no card, and when the episode before it ends the player closes onto the title page
   (`Route.Title.blocked`, from `blockedAfter`), which opens on that episode's season with `title_unplayable` instead of Play and the focus
   on Episodes. Play on a series whose episode (Continue watching, else the season's first) is such a one shows the same. A random episode
-  draws again.
+  is never such a one.
 
 ## Preview behind Home (`player/Preview.kt`, TVs only)
 Rules B225 to B233 of the shared standard. One second on a Continue watching card, and its film plays behind the page for 30 s, once.
@@ -746,8 +746,9 @@ The user's own servers, with or without a catalog: the list of servers, then one
 
 ## Random episode (series page and card menu)
 
-A "Random episode" button sits under Add to My List on a series page. The episode is drawn (unwatched first, specials
-left out; never shown, it stays a surprise) and its link resolved the moment the button gets focus, or as the page opens on touch screens, so pressing it
-starts playback at once with next-episode autoplay. Each time the button regains focus it draws again.
+A "Random episode" button sits under Add to My List on a series page. Pressing it draws an episode (unwatched first, specials only if there is
+nothing else) and starts it, with next-episode autoplay. One known to have no file that plays here is never drawn, nor a season of those: the 8 tries
+are for the episodes that the addons have to be asked about (standard B374). Seasons are read as they are drawn, so a series costs one season's
+files unless the drawn ones have nothing. When nothing comes out, `random_none` is said under the button.
 
 A series card's long-press menu has it too (`randomPlayOf`), without opening the page; there it is drawn on the press.

@@ -12,12 +12,14 @@ import com.nubusoft.replayer.addon.FakeAddon.Companion.film
 import com.nubusoft.replayer.addon.FakeAddon.Companion.metas
 import com.nubusoft.replayer.addon.IdSources
 import com.nubusoft.replayer.addon.Part
+import com.nubusoft.replayer.data.Library
 import com.nubusoft.replayer.data.Playback
 import com.nubusoft.replayer.data.Secrets
 import com.nubusoft.replayer.data.TestKeyStore
 import com.nubusoft.replayer.player.FileFactsStore
 import com.nubusoft.replayer.player.PlayRequest
 import com.nubusoft.replayer.ui.nextEpisode
+import com.nubusoft.replayer.ui.randomEpisodeOf
 import com.nubusoft.replayer.ui.smallCatalog
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -381,6 +383,23 @@ class AddonCatalogTest {
         fake.pages["stream/series/own-3.json"] = """{"streams": []}"""
         assertNull("none has it: no card", nextEpisode(r, next, prefs, ask = true))
         assertNull("nor for one that hasn't aired", nextEpisode(r, PlayRequest(card, "addon:x", 2, 1), prefs))
+    }
+
+    /** B374 */
+    @Test fun `a random episode asks the addons for the files of 8 at most, and for none twice`() = repo().use { r ->
+        val videos = (1..30).joinToString { """{"id": "own-$it", "season": ${1 + it % 3}, "episode": $it, "released": "2017-12-01"}""" }
+        fake.pages["meta/series/tmdb%3A70523.json"] = """{"meta": {"id": "tmdb:70523", "type": "series", "name": "Dark", "videos": [$videos]}}"""
+        for (i in 1..30) fake.pages["stream/series/own-$i.json"] = if (i == 17) streams("Dark.1080p.mkv") else """{"streams": []}"""
+        r.browse(BrowseFilter(MediaType.SERIES), 0, 30)
+        val card = r.card(MediaType.SERIES, 70523)!!
+        fun draw() = randomEpisodeOf(r, Library(null) {}, prefs, card)
+        fun asked() = fake.asked.filter { it.startsWith("stream/") }
+        // Each press goes on with those that nobody was asked about, so the one that has a file comes out by the fourth.
+        var presses = 1
+        while (draw() == null) { assertEquals(presses * 8, asked().size); presses++ }
+        assertTrue("$presses", presses <= 4)
+        assertEquals(asked().distinct(), asked())
+        assertTrue(asked().size <= 30)
     }
 
     /** B961 */

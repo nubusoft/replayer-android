@@ -29,6 +29,7 @@ import com.nubusoft.replayer.data.Playback
 import com.nubusoft.replayer.R
 import com.nubusoft.replayer.catalog.BrowseFilter
 import com.nubusoft.replayer.catalog.CatalogRepository
+import com.nubusoft.replayer.catalog.Episode
 import com.nubusoft.replayer.catalog.MediaType
 import com.nubusoft.replayer.catalog.SourcePicker
 import com.nubusoft.replayer.catalog.TitleCard
@@ -65,22 +66,31 @@ private fun pickEpisode(repo: CatalogRepository, library: Library, prefs: Playba
 
 /**
  * A random episode of [card] (a series), unwatched ones first, with its best file; null if nothing playable turned up.
- * Specials (season 0) are left out when the series has regular seasons.
+ * Specials (season 0) only when no other season has any. An episode known to have no file that plays is never drawn, nor a season
+ * of those: the tries are for the episodes that the addons have to be asked about (standard B374). Seasons are read as they are drawn.
  */
 fun randomEpisodeOf(repo: CatalogRepository, library: Library, prefs: PlaybackPrefs, card: TitleCard): PlayRequest? {
     val detail = repo.detail(card.titleId) ?: return null
-    val seasons = detail.seasons.filter { it.number > 0 }.ifEmpty { detail.seasons }
     val watched = library.watchedEpisodes(card)
-    repeat(EPISODE_TRIES) {
-        val season = seasons.randomOrNull() ?: return null
-        val episodes = repo.episodes(card.titleId, season.number)
-        val drawn = (episodes.filter { (it.season to it.episode) !in watched }.ifEmpty { episodes }).randomOrNull() ?: return@repeat
-        val e = if (!repo.unasked(card, drawn.season, drawn.episode)) drawn else {
-            repo.askAddons(card, drawn.season, drawn.episode)
-            repo.episodes(card.titleId, season.number).firstOrNull { it.episode == drawn.episode } ?: return@repeat
+    val canAsk = repo.canAsk(MediaType.SERIES)
+    fun playable(e: Episode) = e.sources.any { it.secure && it.plays(prefs.stereo2d) }
+    var tries = EPISODE_TRIES
+    for (group in detail.seasons.map { it.number }.partition { it > 0 }.toList()) {
+        val seasons = group.toMutableList()
+        while (seasons.isNotEmpty()) {
+            val season = seasons.random()
+            val episodes = repo.episodes(card.titleId, season, withoutFiles = canAsk).filter { playable(it) || repo.unasked(card, season, it.episode) }
+            val drawn = episodes.filter { (season to it.episode) !in watched }.ifEmpty { episodes }.randomOrNull()
+            if (drawn == null) { seasons -= season; continue }
+            val e = if (!repo.unasked(card, season, drawn.episode)) drawn else {
+                repo.askAddons(card, season, drawn.episode)
+                repo.episodes(card.titleId, season).firstOrNull { it.episode == drawn.episode }
+            }
+            if (e != null && playable(e)) SourcePicker.best(e.sources, prefs.copy(original = detail.originalLanguage), Playback.deviceCaps())?.let { best ->
+                return PlayRequest(card, best.uri, e.season, e.episode, best.hdr, best.fps, stereo = best.stereo)
+            }
+            if (--tries == 0) return null
         }
-        val best = SourcePicker.best(e.sources, prefs.copy(original = detail.originalLanguage), Playback.deviceCaps()) ?: return@repeat
-        return PlayRequest(card, best.uri, e.season, e.episode, best.hdr, best.fps, stereo = best.stereo)
     }
     return null
 }

@@ -342,11 +342,12 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
             }
             if (card.type == MediaType.SERIES) {
                 val random = rememberRandomEpisode(repo, card, prefs, nav, scope)
-                TvTextButton(random, Modifier.fillMaxWidth(), overArt = true) {
+                TvTextButton(random.press, Modifier.fillMaxWidth(), overArt = true) {
                     Icon(Icons.Rounded.Casino, null, Modifier.padding(end = Tokens.s1))
                     Text(stringResource(R.string.random_episode_here))
                     Spacer(Modifier.weight(1f))
                 }
+                if (random.none) RandomNone()
             }
             TvTextButton({ showList = true }, Modifier.fillMaxWidth().focusRequester(listAction).onFocusChanged { onList = it.isFocused }, overArt = true) {
                 Icon(Icons.Rounded.VideoLibrary, null, Modifier.padding(end = Tokens.s1))
@@ -694,13 +695,13 @@ private fun TouchActions(repo: CatalogRepository, card: TitleCard, prefs: Playba
     @Suppress("UNUSED_VARIABLE") val rev = library.revision.intValue
     val listed = library.inMyList(card)
     val w = rememberWatchedToggle(repo, card)
+    val random = if (card.type == MediaType.SERIES) rememberRandomEpisode(repo, card, prefs, nav, scope) else null
     Row(Modifier.fillMaxWidth()) {
         TouchAction(if (listed) Icons.Rounded.Check else Icons.Rounded.Add, R.string.nav_my_list, if (listed) R.string.in_my_list else R.string.add_to_my_list, listed) { library.setInMyList(card, !listed) }
         TouchAction(if (w.watched == true) Icons.Rounded.Check else Icons.Rounded.Visibility, R.string.watched, if (w.watched == true) R.string.watched else R.string.mark_watched, w.watched == true) { w.toggle() }
-        if (card.type == MediaType.SERIES) {
-            TouchAction(Icons.Rounded.Casino, R.string.nav_random, R.string.random_episode_here, false, rememberRandomEpisode(repo, card, prefs, nav, scope))
-        }
+        if (random != null) TouchAction(Icons.Rounded.Casino, R.string.nav_random, R.string.random_episode_here, false, random.press)
     }
+    if (random?.none == true) RandomNone()
 }
 
 @Composable
@@ -1000,17 +1001,24 @@ private fun episodeAfter(repo: CatalogRepository, req: PlayRequest): Episode? {
 fun blockedAfter(repo: CatalogRepository, req: PlayRequest, stereo2d: Boolean = true): Episode? = episodeAfter(repo, req)?.takeIf { e -> e.sources.isNotEmpty() && e.sources.none { it.plays(stereo2d) } }
 
 
-/** "Random episode" of this series: drawn when it is pressed, so nothing is asked for before. */
+/** "Random episode" of this series. [none]: nothing came out of the last press, which is said under the button (standard B374). */
+private class RandomEpisode(val none: Boolean, val press: () -> Unit)
+
+/** Drawn when it is pressed, so nothing is asked for before. */
 @Composable
-private fun rememberRandomEpisode(repo: CatalogRepository, card: TitleCard, prefs: PlaybackPrefs, nav: Navigator, scope: kotlinx.coroutines.CoroutineScope): () -> Unit {
+private fun rememberRandomEpisode(repo: CatalogRepository, card: TitleCard, prefs: PlaybackPrefs, nav: Navigator, scope: kotlinx.coroutines.CoroutineScope): RandomEpisode {
     val library = LocalLibrary.current
     var drawing by remember(card.titleId) { mutableStateOf(false) }
-    return {
+    var none by remember(card.titleId) { mutableStateOf(false) }
+    return RandomEpisode(none) {
         if (!drawing) scope.launch {
-            drawing = true
+            drawing = true; none = false
             val play = withContext(Dispatchers.IO) { randomEpisodeOf(repo, library, prefs, card)?.let { Route.Play(it, next = nextEpisode(repo, it, prefs)) } }
             drawing = false
-            play?.let(nav::open)
+            if (play != null) nav.open(play) else none = true
         }
     }
 }
+
+@Composable
+private fun RandomNone() = Text(stringResource(R.string.random_none), color = Tokens.textPrimary, style = LocalTextStyle.current.overArt())

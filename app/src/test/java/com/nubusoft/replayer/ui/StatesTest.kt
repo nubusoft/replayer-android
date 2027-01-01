@@ -561,6 +561,47 @@ class StatesTest {
         rule.waitUntil(5_000) { focused(text(R.string.episodes)) }
     }
 
+    private fun noEpisodePlays(tv: Boolean) {
+        open(tv = tv) { CatalogState.Ready(repo()) }
+        activity.onActivity { for (i in 2..24 step 2) FileFactsStore.put("nebula://$i", FileFacts(Quality.UHD, null, emptyList(), emptyList(), emptyList(), playable = false, tracks = emptyList(), threeD = false)) }
+        wait("Padre")
+    }
+
+    /** B374, B373, B393 */
+    @Test fun `a random episode that doesn't come out is told in the tab, in a card's menu and on the series' page`() {
+        noEpisodePlays(tv = true)
+        press(text(R.string.nav_random))
+        press(text(R.string.random_episode))
+        wait(text(R.string.random_none))
+        press(text(R.string.nav_series))
+        wait("Padre de familia 2")
+        rule.onAllNodes(hasText("Padre de familia 2") and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnLongClick)
+        wait(text(R.string.random_episode_here))
+        assertEquals(0, rule.onAllNodes(hasText(text(R.string.random_none))).fetchSemanticsNodes().size)
+        rule.onNode(hasText(text(R.string.random_episode_here)) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        wait(text(R.string.random_none))
+        activity.onActivity { CardMenu.value = null }
+        rule.waitForIdle()
+        press("Padre de familia 2")
+        wait(text(R.string.title_unplayable))
+        assertEquals(0, rule.onAllNodes(hasText(text(R.string.random_none))).fetchSemanticsNodes().size)
+        press(text(R.string.random_episode_here))
+        wait(text(R.string.random_none))
+        assertTrue("the button keeps the focus", focused(text(R.string.random_episode_here)))
+    }
+
+    /** B374 */
+    @Config(qualifiers = "es-rES-w360dp-h640dp-port-xhdpi")
+    @Test fun `a phone's series page tells it too`() {
+        noEpisodePlays(tv = false)
+        tap(text(R.string.nav_series))
+        wait("Padre de familia 2")
+        tap("Padre de familia 2")
+        wait(text(R.string.title_unplayable))
+        rule.onNode(hasContentDescription(text(R.string.random_episode_here))).performSemanticsAction(SemanticsActions.OnClick)
+        wait(text(R.string.random_none))
+    }
+
     /** B330 */
     @Test fun `a title whose files can't be loaded opens, says so and asks again`() {
         // Takes the connection and says nothing, as a provider that is down.

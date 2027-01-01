@@ -908,10 +908,11 @@ class CatalogRepository internal constructor(
     fun others(id: Long): List<Source> =
         files(id).filter { it.season == null || it.episode == null }.sortedBy { it.season ?: Int.MAX_VALUE }.map(FileFactsStore::apply)
     fun movieSources(titleId: Long) = (nebula?.movieSources(titleId).orEmpty() + files(titleId)).map(FileFactsStore::apply)
-    fun episodes(titleId: Long, season: Int): List<Episode> {
+    /** [withoutFiles]: also those that are only known to have aired, which can mean asking TMDB for the season. */
+    fun episodes(titleId: Long, season: Int, withoutFiles: Boolean = true): List<Episode> {
         val all = nebula?.episodes(titleId, season).orEmpty().flatMap { it.sources } + files(titleId).filter { it.season == season }
         val files = all.filter { it.episode != null }.groupBy { it.episode!! }
-        val listed = card(titleId)?.let { airedEpisodes(it, season) }.orEmpty().associateWith { emptyList<Source>() }
+        val listed = (if (withoutFiles) card(titleId) else null)?.let { airedEpisodes(it, season) }.orEmpty().associateWith { emptyList<Source>() }
         return (listed + files).toSortedMap().map { (e, s) -> Episode(season, e, s.map(FileFactsStore::apply)) }
     }
 
