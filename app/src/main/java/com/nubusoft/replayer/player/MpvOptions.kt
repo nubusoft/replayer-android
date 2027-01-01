@@ -65,6 +65,29 @@ fun mpvFitProperties(fit: VideoFit): List<Pair<String, String>> = when (fit) {
 /** Cinema on mpv: a 2.39:1 film inside a 16:9 picture, enlarged to fill a 16:9 screen. */
 const val MPV_CINEMA_SCALE = CINEMA_ASPECT / (16f / 9f)
 
+/**
+ * One eye of a 3D file (standard B328) as mpv properties; the whole picture for null. `video-crop` and the aspect are applied where mpv
+ * draws, so the decoder stays the one any file gets. mpv's aspect is of the whole frame, before the crop. Until the frame's size is known
+ * ([width] and [height]) only the cut is made, which needs no size.
+ */
+internal fun mpvStereoProperties(stereo: Stereo?, width: Int?, height: Int?): List<Pair<String, String>> {
+    if (stereo == null) return listOf("video-crop" to "", "video-aspect-override" to "no")
+    val sized = width != null && height != null && width > 0 && height > 0
+    val cut = if (sized) stereo.cut(width!!, height!!) else stereo.cut(1, 1)
+    val w = cut.right - cut.left
+    val h = cut.bottom - cut.top
+    // An offset in % is of the room the cut leaves, as in CSS: 100% is the far half.
+    fun offset(start: Float, size: Float) = if (size < 1f) (start / (1f - size) * 100).roundToInt() else 0
+    return listOf(
+        "video-crop" to "${(w * 100).roundToInt()}%x${(h * 100).roundToInt()}%+${offset(cut.left, w)}%+${offset(cut.top, h)}%",
+        "video-aspect-override" to if (sized) "%.6f".format(java.util.Locale.ROOT, cut.aspect * h / w) else "no",
+    )
+}
+
+/** The shape of what is shown, from that of the [frame] as `video-params` tells it: before the cut. */
+internal fun mpvShownAspect(stereo: Stereo?, frame: Float): Float =
+    stereo?.cut(1, 1)?.let { frame * (it.right - it.left) / (it.bottom - it.top) } ?: frame
+
 /** mpv codec name → the Media3 mime type the controls and info panel already know. */
 fun mpvCodecMime(type: String, codec: String?, profile: String? = null): String? = when (type) {
     "audio" -> when (codec) {

@@ -65,6 +65,34 @@ class MpvOptionsTest {
         assertEquals("0.4269", mpvFitProperties(VideoFit.CINEMA).toMap()["video-zoom"])
     }
 
+    /** B328: mpv's aspect is of the frame before the cut, so a half's own is doubled side by side and halved one over the other. */
+    @Test fun oneEyeOfA3dFile() {
+        fun eye(layout: StereoLayout, rightFirst: Boolean, w: Int?, h: Int?) =
+            mpvStereoProperties(Stereo(layout, rightFirst), w, h).toMap().let { it["video-crop"] to it["video-aspect-override"] }
+        val sbs = StereoLayout.SIDE_BY_SIDE
+        val ou = StereoLayout.OVER_UNDER
+        assertEquals("squeezed", "50%x100%+0%+0%" to "3.555556", eye(sbs, false, 1920, 1080))
+        assertEquals("whole halves", "50%x100%+0%+0%" to "3.555556", eye(sbs, false, 3840, 1080))
+        assertEquals("the right eye first", "50%x100%+100%+0%" to "3.555556", eye(sbs, true, 1920, 1080))
+        assertEquals("squeezed", "100%x50%+0%+0%" to "0.888889", eye(ou, false, 1920, 1080))
+        assertEquals("whole halves", "100%x50%+0%+0%" to "0.888889", eye(ou, false, 1920, 2160))
+        assertEquals("the right eye first", "100%x50%+0%+100%" to "0.888889", eye(ou, true, 1920, 1080))
+        assertEquals("size not known yet", "50%x100%+0%+0%" to "no", eye(sbs, false, null, null))
+        assertEquals("size not known yet", "100%x50%+0%+0%" to "no", eye(ou, false, 0, 0))
+    }
+
+    /** B328: the app's own subtitles go in the box of the picture that is seen. */
+    @Test fun theShownShapeIsTheEyes() {
+        assertEquals(16f / 9, mpvShownAspect(Stereo(StereoLayout.SIDE_BY_SIDE), 32f / 9), 0.001f)
+        assertEquals(16f / 9, mpvShownAspect(Stereo(StereoLayout.OVER_UNDER, rightFirst = true), 8f / 9), 0.001f)
+        assertEquals(16f / 9, mpvShownAspect(null, 16f / 9), 0.001f)
+    }
+
+    /** B328: the next file shows whole. */
+    @Test fun theCutIsUndone() {
+        assertEquals(mapOf("video-crop" to "", "video-aspect-override" to "no"), mpvStereoProperties(null, 1920, 1080).toMap())
+    }
+
     private fun track(type: String, id: Int, selected: Boolean) = MpvTrack(
         id = id, type = type, srcId = null, lang = null, title = null, codec = null, profile = null, selected = selected, forced = false,
         default = false, channels = null, sampleRate = null, width = null, height = null, fps = null,
