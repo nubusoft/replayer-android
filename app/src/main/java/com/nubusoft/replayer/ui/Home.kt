@@ -387,9 +387,9 @@ private fun WatchingCard(w: Watching, looks: FileTitle?, repo: CatalogRepository
     )
 }
 
-/** Whether what was left is an addon's file that it has no more, or that nobody was asked for yet (standard F169). Blocking. */
+/** Whether what was left is an addon's file that it has no more, or that nobody was asked for yet (standard F169), as with what came from Trakt. Blocking. */
 private fun isGone(repo: CatalogRepository, p: Playing) =
-    Addons.isOne(p.uri) && (p.uri == Addons.UNASKED || repo.addons?.isGone(p.uri, FilesOf(p.card.type, p.card.tmdbId, p.season, p.episode)) == true)
+    p.uri.isEmpty() || Addons.isOne(p.uri) && (p.uri == Addons.UNASKED || repo.addons?.isGone(p.uri, FilesOf(p.card.type, p.card.tmdbId, p.season, p.episode)) == true)
 
 /** What was left, ready to go on, with the episode after it. Blocking. */
 private fun goOn(repo: CatalogRepository, p: Playing, prefs: com.nubusoft.replayer.data.UserPrefs): Route.Play {
@@ -409,12 +409,14 @@ private fun goOnElsewhere(repo: CatalogRepository, w: Watching, prefs: com.nubus
     val title = runCatching { repo.lookUp(p.card) }.getOrNull()
     repo.askAddons(p.card, p.season, p.episode)
     val files = repo.filesOf(p)
-    if (files.isEmpty() && title?.filesFailed != true && p.uri != Addons.UNASKED) return Route.Play(PlayRequest(p.card, p.uri, p.season, p.episode))
+    if (files.isEmpty() && title?.filesFailed != true && p.uri.isNotEmpty() && p.uri != Addons.UNASKED) return Route.Play(PlayRequest(p.card, p.uri, p.season, p.episode))
     val playback = prefs.playback(title?.originalLanguage)
     val best = SourcePicker.best(files, playback, Playback.deviceCaps())
     if (!tv || best == null) return Route.Title(p.card)
     val req = PlayRequest(p.card, best.uri, p.season, p.episode, best.hdr, best.fps)
-    return Route.Play(req, next = runCatching { nextEpisode(repo, req, playback) }.getOrNull(), leftMs = w.point.durationMs)
+    // A place of Trakt's is of no file in particular: there is no other length to ask about (standard B1003).
+    val anyFile = p.uri.isEmpty()
+    return Route.Play(req, resume = anyFile, next = runCatching { nextEpisode(repo, req, playback) }.getOrNull(), leftMs = w.point.durationMs.takeIf { !anyFile })
 }
 
 /** The catalog's files of the film or episode that was playing. Blocking. */

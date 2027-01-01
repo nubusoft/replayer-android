@@ -152,7 +152,7 @@ fun PlayScreen(req: PlayRequest, resumeDirectly: Boolean, fromStart: Boolean, le
     HideSystemBars()
     when (val f = file) {
         null -> PickFile(req, onDone, onFiles) { file = it }
-        else -> PlayFile(f, resumeDirectly, fromStart, leftMs, next, displayRate, originalLanguage, onDone, onEnded, onFiles, onSettings, settleNext, onNext)
+        else -> ToldToTrakt(f) { PlayFile(f, resumeDirectly, fromStart, leftMs, next, displayRate, originalLanguage, onDone, onEnded, onFiles, onSettings, settleNext, onNext) }
     }
 }
 
@@ -628,6 +628,7 @@ private fun EnginePlayer(
     var savedAt by remember { mutableLongStateOf(-1L) }
     var ended by remember { mutableStateOf(false) }
     var fromItsStart by remember { mutableStateOf(false) }
+    val trakt = LocalTraktPlayback.current
     /** Only when it moved: a player left paused has not been watched any further, so its time stays too. */
     fun rememberPosition() {
         if (player.currentPosition == savedAt) return
@@ -635,6 +636,7 @@ private fun EnginePlayer(
         val duration = player.duration.takeIf { it != C.TIME_UNSET } ?: 0L
         if (isAnother()) Playback.forget(req.uri) // The next time the link may open the file.
         val finished = player.currentPosition > 0 && library.savePlace(req, current.given, player.currentPosition, duration, ended)
+        if (!isAnother()) trakt?.saved(player.currentPosition, duration, finished)
         // Finished here (not just marked watched earlier): the next episode takes its place in Continue watching.
         val n = nextNow
         if (n != null && finished) {
@@ -674,6 +676,7 @@ private fun EnginePlayer(
     fun startFailed(linkFailure: Boolean) = onStartFailed(player.currentPosition.coerceAtLeast(startAtMs), current, linkFailure)
     /** Playing reached what its file lacks (standard F125): neither a new link nor the other engine has it. */
     var reachedCut by remember { mutableStateOf(false) }
+    fun tellTrakt() { if (!isAnother()) trakt?.playing(player.playWhenReady, player.currentPosition, player.duration) }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) = failed(error, engine.cutShort(error))
@@ -753,11 +756,11 @@ private fun EnginePlayer(
             }
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 // MPV also stops on an error, which is not the viewer pausing.
-                if (player.playerError == null) viewer.paused = !playWhenReady
+                if (player.playerError == null) { viewer.paused = !playWhenReady; tellTrakt() }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) { moving = isPlaying }
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) everReady = true
+                if (state == Player.STATE_READY) { everReady = true; tellTrakt() }
                 if (state != Player.STATE_ENDED) return
                 // Now, though its last position may be saved already: only here is it known that it ended (B681).
                 ended = true
