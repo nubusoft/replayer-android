@@ -110,7 +110,9 @@ import com.nubusoft.replayer.catalog.SourceInfo
 import com.nubusoft.replayer.ui.Specs
 import com.nubusoft.replayer.ui.Tokens
 import com.nubusoft.replayer.ui.fadeCut
+import com.nubusoft.replayer.ui.keyInput
 import com.nubusoft.replayer.ui.languageName
+import com.nubusoft.replayer.ui.scrollIfCut
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -814,9 +816,9 @@ private fun TrackMenu(
     }
 }
 
-/** One row of a side sheet: on or off, with a line under its name. */
+/** One row of a side sheet: on or off, with a line under its name. The name is one line, which scrolls where it doesn't fit (standard B628). */
 @Composable
-private fun CheckRow(label: String, note: String?, checked: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun CheckRow(label: String, note: String?, checked: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val control = rememberControl(if (enabled) Tokens.textPrimary else Tokens.textSecondary, Tokens.surfaceHigh)
     Row(
         modifier
@@ -826,7 +828,8 @@ private fun CheckRow(label: String, note: String?, checked: Boolean, enabled: Bo
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(label, color = control.content(), style = MaterialTheme.typography.titleSmall)
+            // By touch no row has the focus: each one that doesn't fit scrolls.
+            Label(label, control.content(), MaterialTheme.typography.titleSmall, Modifier.scrollIfCut(control.focused || !keyInput()))
             note?.let { Text(it, color = control.content(Tokens.textSecondary), style = MaterialTheme.typography.bodySmall) }
         }
         if (checked) Icon(Icons.Rounded.Check, null, tint = control.content(Tokens.accentText), modifier = Modifier.size(Specs.Player.sheetIcon))
