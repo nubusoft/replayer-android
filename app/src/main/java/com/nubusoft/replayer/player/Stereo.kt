@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright the Replayer authors
 package com.nubusoft.replayer.player
 
 /** How a 3D file stores its two eyes (standard F124), for showing one of them (B328). */
