@@ -10,6 +10,7 @@ import com.nubusoft.replayer.trakt.FakeTrakt.Companion.offline
 import com.nubusoft.replayer.trakt.FakeTrakt.Companion.reply
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -493,11 +494,12 @@ class TraktSyncTest {
         assertEquals(3_600_000L, d.library.resumePoint("m:3")!!.positionMs)
     }
 
-    /** B993 */
+    /** F182, B993 */
     @Test
-    fun onlyADevelopmentBuildHasTrakt() {
-        assertEquals("", traktClientId("com.nubusoft.replayer"))
-        assertTrue(traktClientId("com.nubusoft.replayer.dev").isNotEmpty())
+    fun releasedAndDevelopmentBuildsEachHaveTheirOwnClientId() {
+        assertEquals("kVnyiRPKuK7QzM_awDw7f-7BbOV1pcRsLLDdfsxGRpo", traktClientId("com.nubusoft.replayer"))
+        assertEquals("ZVDfUdXL1nClKmT379sVIaHyctfaovf5J1-vJwxcv1g", traktClientId("com.nubusoft.replayer.dev"))
+        assertNotEquals(traktClientId("com.nubusoft.replayer"), traktClientId("com.nubusoft.replayer.dev"))
         assertNull(createTrakt(com.nubusoft.replayer.ReplayerApp(), kotlinx.coroutines.MainScope(), clientId = ""))
     }
 

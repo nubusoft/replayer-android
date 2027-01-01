@@ -11,9 +11,10 @@ import java.time.Instant
 
 /**
  * The id that this build goes by at Trakt, or "" and then it has no Trakt at all (standard B993, F182). It is public: there is no secret.
- * Only a development build has one yet. Whoever publishes an app made from this source puts one of their own, or none.
+ * A development build goes by the Development app's, and a released one by the Production app's. Whoever publishes an app made from this source puts one of their own, or none.
  */
-internal fun traktClientId(applicationId: String) = if (applicationId.endsWith(".dev")) "ZVDfUdXL1nClKmT379sVIaHyctfaovf5J1-vJwxcv1g" else ""
+internal fun traktClientId(applicationId: String) =
+    if (applicationId.endsWith(".dev")) "ZVDfUdXL1nClKmT379sVIaHyctfaovf5J1-vJwxcv1g" else "kVnyiRPKuK7QzM_awDw7f-7BbOV1pcRsLLDdfsxGRpo"
 internal val TRAKT_CLIENT_ID = traktClientId(BuildConfig.APPLICATION_ID)
 
 /** What can go wrong with Trakt, as Settings tells it; in small letters, as the phone page has it (standard F190). */
