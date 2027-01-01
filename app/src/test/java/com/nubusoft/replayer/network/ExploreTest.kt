@@ -21,7 +21,7 @@ import java.net.URLDecoder
 /** A TMDB of a few titles, that answers a search as TMDB does: by words, whatever the year beside it. */
 internal class FakeTmdb(vararg titles: JSONObject) {
     private val all = titles.toList()
-    val asked = ArrayList<String>()
+    val asked = java.util.Collections.synchronizedList(ArrayList<String>())
     var down = false
 
     fun ask(path: String): JSONObject? {
