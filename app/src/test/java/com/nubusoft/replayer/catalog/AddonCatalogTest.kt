@@ -111,6 +111,104 @@ class AddonCatalogTest {
         return asked
     }
 
+    private fun told(popularity: Int, rating: Double, votes: Int, date: String, more: String = "") =
+        JSONObject("""{"popularity": $popularity, "vote_average": $rating, "vote_count": $votes, "release_date": "$date", "genres": [{"id": 1, "name": "Drama"}]$more}""")
+    private fun day(monthsAgo: Long) = java.time.LocalDate.now().minusMonths(monthsAgo).toString()
+
+    /** B991 */
+    @Test fun `with a TMDB key its titles are also new, top rated and in every order`() = repo().use { r ->
+        fake.pages["catalog/movie/popular.json"] = metas(film(1, "Bravo"), film(2, "alpha"), film(3, "Delta"), film(4, "Charlie"), film(5, "Unknown"))
+        val says = mapOf(1 to told(5, 7.0, 900, day(3)), 2 to told(9, 8.0, 200, "1999-01-01"), 3 to told(7, 9.9, 199, day(1)), 4 to told(7, 6.0, 5000, "2015-01-01"))
+        fun ids(cards: List<TitleCard>) = cards.map { it.tmdbId.toInt() }
+        fun rows() = listOf(RowKind.POPULAR, RowKind.NEW_RELEASES, RowKind.RECENTLY_ADDED, RowKind.TOP_RATED).map { ids(r.row(it, MediaType.MOVIE)) }
+        val asked = asking(r) { path ->
+            if (path.startsWith("tv/")) JSONObject("""{"popularity": 4, "first_air_date": "2001-01-01", "seasons": [{"season_number": 0, "air_date": "${day(1)}"}, {"season_number": 2, "air_date": "${day(2)}"}]}""")
+            else says[path.substringAfter("movie/").substringBefore("?").toInt()]
+        }
+        MediaType.entries.forEach { r.refreshRow(RowKind.POPULAR, it) }
+        r.learn()
+        assertEquals("without a key, as ever", listOf(listOf(1, 2, 3, 4, 5), emptyList(), emptyList(), emptyList()), rows())
+        assertEquals(listOf(Sort.POPULAR) to 0, r.sorts to asked.size)
+        Playback.secrets.setTmdbKey("k")
+        r.learn()
+        assertEquals("the larger id of two as popular; 200 votes or more", listOf(listOf(1, 2, 3, 4, 5), listOf(3, 1), emptyList(), listOf(2, 1, 4)), rows())
+        assertEquals("a season that began counts, a special doesn't", listOf(70523L), r.row(RowKind.NEW_RELEASES, MediaType.SERIES).map { it.tmdbId })
+        assertEquals(listOf(Sort.POPULAR, Sort.RATING, Sort.NEWEST, Sort.TITLE), r.sorts)
+        fun grid(sort: Sort, genre: String? = null, maxYear: Int? = null) = ids(r.browse(BrowseFilter(MediaType.MOVIE, sort = sort, genre = genre, maxYear = maxYear), 0, 30))
+        assertEquals(listOf(listOf(3, 2, 1, 4), listOf(3, 1, 4, 2), listOf(2, 1, 4, 3)), listOf(Sort.RATING, Sort.NEWEST, Sort.TITLE).map { grid(it) })
+        assertEquals(listOf(4, 2), grid(Sort.NEWEST, "Drama", 2016))
+        assertEquals("TMDB's, which it goes by", 9.9, r.browse(BrowseFilter(MediaType.MOVIE, sort = Sort.RATING), 0, 1).single().rating!!, 0.0)
+        val before = asked.size
+        r.learn()
+        assertEquals("kept", before, asked.size)
+    }
+
+    /** B991 */
+    @Test fun `a grid that began doesn't move as facts arrive`() = repo().use { r ->
+        fake.pages["catalog/movie/popular.json"] = metas(*Array(6) { film(it + 1) })
+        Playback.secrets.setTmdbKey("k")
+        var answers = setOf(1, 2, 3, 4)
+        asking(r) { path -> path.substringAfter("movie/").substringBefore("?").toIntOrNull()?.let { id -> if (id in answers) told(1, id.toDouble(), 500, "2000-01-01") else throw java.io.IOException() } }
+        r.refreshRow(RowKind.POPULAR, MediaType.MOVIE)
+        r.learn()
+        fun page(offset: Int) = r.browse(BrowseFilter(MediaType.MOVIE, sort = Sort.RATING), offset, 2).map { it.tmdbId.toInt() }
+        val first = page(0)
+        answers = (1..6).toSet()
+        r.learn()
+        assertEquals(listOf(listOf(4, 3), listOf(2, 1), emptyList()), listOf(first, page(2), page(4)))
+        assertEquals("anew, with all of them", listOf(6, 5), page(0))
+    }
+
+    /** B991 */
+    @Test fun `TMDB is asked about what lists begin with first, a few at a time and not while something plays`() = repo().use { r ->
+        fake.pages["catalog/movie/popular.json"] = metas(*Array(40) { film(it + 1) })
+        fake.pages["catalog/movie/paged.json"] = metas(*Array(40) { film(it + 101) })
+        Playback.secrets.setTmdbKey("k")
+        val now = java.util.concurrent.atomic.AtomicInteger()
+        val most = java.util.concurrent.atomic.AtomicInteger()
+        val asked = asking(r) { _ -> most.accumulateAndGet(now.incrementAndGet(), ::maxOf); Thread.sleep(2); now.decrementAndGet(); told(1, 1.0, 1, "2000-01-01") }
+        MediaType.entries.forEach { r.refreshRow(RowKind.POPULAR, it) }
+        var playing = true
+        r.playing = { playing }
+        val learning = Thread { r.learn() }.apply { start() }
+        Thread.sleep(300)
+        assertEquals("playing", 0, asked.size)
+        playing = false
+        learning.join(20_000)
+        assertEquals(81, asked.size)
+        assertTrue("${most.get()} at once", most.get() in 1..3)
+        fun place(id: Int) = asked.indexOfFirst { it.startsWith("movie/$id?") }
+        assertTrue("both lists' first before the rest of either", listOf(1, 101, 2, 102).maxOf(::place) < 9 && asked.take(6).any { it.startsWith("tv/") })
+    }
+
+    /** B992 */
+    @Test fun `its own lists are rows, in its order, under its name and theirs`() = repo().use { r ->
+        fun list(type: String, id: String, name: String, more: String = "") = """{"type": "$type", "id": "$id", "name": "$name"$more}"""
+        fun manifest(vararg lists: String) = """{"id": "a", "version": "1", "name": "Mine", "resources": ["catalog"], "types": ["movie", "series"], "catalogs": [${lists.joinToString()}]}"""
+        val skip = """, "extra": [{"name": "skip"}]"""
+        fun use(addon: com.nubusoft.replayer.addon.Addon) = Playback.secrets.setAddons(listOf(addon))
+        val addon = FakeAddon.addon(manifest = manifest(list("series", "popular", "Series"), list("movie", "4k", "In 4K", skip), list("movie", "a:b", "mine best"), list("movie", "none", "Empty"),
+            list("movie", "find", "Find", """, "extra": [{"name": "search", "isRequired": true}]""")))
+        use(addon)
+        fake.pages["catalog/movie/4k.json"] = metas(*Array(20) { film(100 - it) })
+        fake.pages["catalog/movie/4k/skip=20.json"] = metas(*Array(20) { film(80 - it) })
+        fake.pages["catalog/movie/a%3Ab.json"] = metas(film(3), film(1))
+        fake.pages["catalog/movie/none.json"] = metas()
+        MediaType.entries.forEach { r.refreshRow(RowKind.POPULAR, it) }
+        fun rows() = r.ownRows().associate { it.title to r.ownRow(it).map { c -> c.tmdbId.toInt() } }
+        assertEquals("films first, in the manifest's order", listOf("Mine · In 4K", "mine best", "Mine · Empty", "Mine · Series"), rows().keys.toList())
+        assertEquals(listOf(listOf(3, 1), emptyList(), listOf(70523)), rows().values.drop(1))
+        val long = r.ownRows().first()
+        val here = r.ownRow(long).size
+        assertEquals("its next page", (100 - here downTo 61).toList(), r.ownRowPage(long.id, here).map { it.tmdbId.toInt() })
+        assertEquals("the same title as anywhere", r.card(MediaType.MOVIE, 3), r.ownRow(r.ownRows()[1]).first())
+        use(addon.copy(off = setOf(Part.ROWS)))
+        assertEquals("its switch", 0 to 2, r.ownRows().size to r.row(RowKind.POPULAR, MediaType.MOVIE, 2).size)
+        assertEquals("kept", setOf(Part.ROWS), com.nubusoft.replayer.addon.Addon.parse(Playback.secrets.addons.single().toJson()).off)
+        use(FakeAddon.addon(manifest = manifest(*Array(9) { list("series", "s$it", "S$it") }, *Array(9) { list("movie", "m$it", "M$it") })))
+        assertEquals("twelve at most", List(9) { "Mine · M$it" } + List(3) { "Mine · S$it" }, r.ownRows().map { it.title })
+    }
+
     /** F167 */
     @Test fun `a title without pictures has those of another catalog here`() {
         val origin = object : com.nubusoft.replayer.origin.Origin("https://127.0.0.1:1", "key") {

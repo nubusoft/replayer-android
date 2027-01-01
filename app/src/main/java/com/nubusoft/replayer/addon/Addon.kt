@@ -10,7 +10,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** What an addon can give, and be asked for or not (standard F160). */
-enum class Part(val id: String) { TITLES("titles"), FILES("files") }
+enum class Part(val id: String) { TITLES("titles"), FILES("files"), /** Its lists as rows of their own on Home (standard B992). */ ROWS("rows") }
 
 /** An addon of Stremio's kind (standard F160), a server that somebody else runs. */
 data class Addon(
@@ -30,9 +30,9 @@ data class Addon(
     val atHome: Boolean = false,
 ) {
     val host: String get() = URI(address).host
-    fun gives(part: Part) = if (part == Part.TITLES) manifest.givesTitles else manifest.givesFiles
+    fun gives(part: Part) = if (part == Part.FILES) manifest.givesFiles else manifest.givesTitles
     /** Whether it is asked for [part] (standard B961). */
-    fun on(part: Part) = enabled && part !in off && gives(part)
+    fun on(part: Part) = enabled && part !in off && gives(part) && (part != Part.ROWS || Part.TITLES !in off)
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("kind", STREMIO).put("address", address).put("enabled", enabled)
         .put("off", JSONArray(off.map { it.id })).put("manifest", manifest.toJson()).put("readAt", readAt).put("logo", logo).put("atHome", atHome)
@@ -87,8 +87,8 @@ data class Resource(val types: Set<MediaType>, val prefixes: List<String>?) {
     }
 }
 
-/** One of an addon's lists. [searches]: it can be asked for words; [shows]: also for no words. */
-data class AddonList(val type: MediaType, val id: String, val pages: Boolean, val searches: Boolean, val shows: Boolean)
+/** One of an addon's lists. [searches]: it can be asked for words; [shows]: also for no words. [name]: as the addon gives it, empty if it gives none; null where it was kept before names were. */
+data class AddonList(val type: MediaType, val id: String, val pages: Boolean, val searches: Boolean, val shows: Boolean, val name: String? = "")
 
 /** What Replayer takes of a manifest (F164). */
 data class Manifest(
@@ -99,7 +99,7 @@ data class Manifest(
     val givesFiles get() = stream != null
 
     fun toJson(): JSONObject = JSONObject().put("name", name).put("description", description).put("logo", logo)
-        .put("lists", JSONArray(lists.map { JSONObject().put("type", it.type.db).put("id", it.id).put("pages", it.pages).put("searches", it.searches).put("shows", it.shows) }))
+        .put("lists", JSONArray(lists.map { JSONObject().put("type", it.type.db).put("id", it.id).put("pages", it.pages).put("searches", it.searches).put("shows", it.shows).put("name", it.name) }))
         .put("catalog", catalog?.stored()).put("meta", meta?.stored()).put("stream", stream?.stored())
 
     private fun Resource.stored() = JSONObject().put("types", JSONArray(types.map { it.db })).put("prefixes", prefixes?.let(::JSONArray))
@@ -116,7 +116,7 @@ data class Manifest(
             fun resource(name: String) = o.optJSONObject(name)?.let { r -> Resource(typesOf(r.getJSONArray("types")), r.optJSONArray("prefixes")?.texts()) }
             return Manifest(
                 o.getString("name"), o.getString("description"), o.text("logo"),
-                o.getJSONArray("lists").objects().map { AddonList(typeOf(it.getString("type"))!!, it.getString("id"), it.getBoolean("pages"), it.getBoolean("searches"), it.getBoolean("shows")) },
+                o.getJSONArray("lists").objects().map { AddonList(typeOf(it.getString("type"))!!, it.getString("id"), it.getBoolean("pages"), it.getBoolean("searches"), it.getBoolean("shows"), if (it.has("name")) it.getString("name") else null) },
                 resource("catalog"), resource("meta"), resource("stream"),
             )
         }
@@ -142,7 +142,7 @@ data class Manifest(
                 val id = c.text("id")
                 val type = typeOf(c.text("type"))
                 if (type == null || id == null || id.length > ID || id == "." || id == ".." || (needed - "search").isNotEmpty()) null
-                else AddonList(type, id, has("skip"), has("search"), needed.isEmpty())
+                else AddonList(type, id, has("skip"), has("search"), needed.isEmpty(), c.text("name")?.take(ANALYSED)?.shown(NAME).orEmpty())
             }.distinctBy { it.type to it.id }.let { all ->
                 val (shown, searched) = all.partition { it.shows }
                 val taken = (shown.take(LISTS) + searched.take(LISTS)).toSet()

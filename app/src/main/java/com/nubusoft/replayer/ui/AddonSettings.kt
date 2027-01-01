@@ -251,7 +251,7 @@ private fun StremioRow(addon: Addon, addons: Addons, first: Boolean, last: Boole
         Chips {
             SelectChip(stringResource(R.string.provider_enabled), addon.enabled, { change { it.copy(enabled = !it.enabled) } }, focus.on(addon.id))
             if (addon.enabled) {
-                for ((part, label) in listOf(Part.TITLES to R.string.addon_titles, Part.FILES to R.string.addon_files)) if (addon.gives(part))
+                for ((part, label) in listOf(Part.TITLES to R.string.addon_titles, Part.FILES to R.string.addon_files, Part.ROWS to R.string.addon_rows)) if (addon.gives(part) && (part != Part.ROWS || addon.on(Part.TITLES)))
                     SelectChip(stringResource(label), part !in addon.off, { change { it.copy(off = if (part in it.off) it.off - part else it.off + part) } })
                 val up = stringResource(R.string.combo_move_up)
                 val down = stringResource(R.string.combo_move_down)
@@ -262,6 +262,7 @@ private fun StremioRow(addon: Addon, addons: Addons, first: Boolean, last: Boole
             ActionChip(stringResource(R.string.remove), onRemove)
         }
     }
+    if (addon.on(Part.TITLES)) Text(stringResource(R.string.addon_rows_help), color = Tokens.textSecondary, style = MaterialTheme.typography.bodySmall)
     val hasKey = Playback.secrets.hasTmdbKey()
     val needsKey by produceState(false, addon, hasKey) { value = withContext(Dispatchers.IO) { addon.on(Part.TITLES) && addons.titles.needsKey(addon) } }
     if (needsKey) Text(stringResource(R.string.addon_needs_tmdb), color = Tokens.textSecondary)

@@ -639,6 +639,41 @@ class StatesTest {
         }
     }
 
+    /** B991, B992 */
+    @Test fun `Home's rows grow as TMDB's facts come, and no card moves`() {
+        val fake = com.nubusoft.replayer.addon.FakeAddon(pages = arrayOf("catalog/movie/popular.json" to com.nubusoft.replayer.addon.FakeAddon.metas(
+            com.nubusoft.replayer.addon.FakeAddon.film(1, "First"), com.nubusoft.replayer.addon.FakeAddon.film(2, "Second"), com.nubusoft.replayer.addon.FakeAddon.film(3, "Third"))))
+        var knows = setOf<Int>()
+        lateinit var repo: CatalogRepository
+        withAddon(fake, nebula = false, with = { r ->
+            repo = r
+            r.hasKey = { true }
+            r.askTmdb = { path, _ -> path.substringAfter("movie/").substringBefore("?").toIntOrNull()?.let { id -> if (id in knows) org.json.JSONObject("""{"vote_average": $id, "vote_count": 300, "release_date": "1990-01-01"}""") else throw java.io.IOException() } }
+        }) {
+            // The title logos would be asked for with it too.
+            fun learn() { Playback.secrets.setTmdbKey("k"); try { repo.learn() } finally { Playback.secrets.setTmdbKey("") } }
+            val top = context.getString(R.string.row_top_rated, text(R.string.nav_movies))
+            val own = "Good test addon"
+            wait(own)
+            assertFalse(shows(top))
+            fun cards(row: String): List<String> {
+                val y = { n: androidx.compose.ui.semantics.SemanticsNode -> n.boundsInRoot.top }
+                val from = y(rule.onAllNodes(hasText(row, substring = true)).fetchSemanticsNodes().first())
+                return listOf("First", "Second", "Third").flatMap { t -> rule.onAllNodes(hasText(t) and hasClickAction()).fetchSemanticsNodes().map { t to it } }
+                    .filter { y(it.second) >= from }.groupBy { y(it.second) }.minBy { it.key }.value.sortedBy { it.second.boundsInRoot.left }.map { it.first }
+            }
+            knows = setOf(1, 2)
+            learn()
+            wait(top)
+            rule.waitForIdle()
+            assertEquals(listOf("Second", "First"), cards(top))
+            knows = setOf(1, 2, 3)
+            learn()
+            rule.waitUntil(5_000) { cards(top).size == 3 }
+            assertEquals("the best of them, but it came later", listOf("Second", "First", "Third"), cards(top))
+        }
+    }
+
     /** B325 */
     @Test fun `OK on a file that couldn't be read says why, and plays it only if asked to`() = withAFile(tv = true) { uri ->
         press(context.getString(R.string.files_n, 1))

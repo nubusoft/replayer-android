@@ -106,11 +106,11 @@ class Addons(
         change(addon.id) { if (it.address == addon.address) it.copy(manifest = manifest, readAt = clock(), logo = picture) else it }
     }
 
-    /** Those whose manifest was read more than a day ago (F164). Whether any changed what it gives. Blocking. */
+    /** Those whose manifest was read more than a day ago (F164), or before its lists' names were kept. Whether any changed what it gives. Blocking. */
     fun refresh(): Boolean {
         lists?.prune()
         val before = all.map { it.manifest }
-        AddonTitles.allOf(all.filter { it.enabled && clock() - it.readAt !in 0 until DAY_MS }.map { a -> { try { check(a) } catch (_: AddonRefused) { } } })
+        AddonTitles.allOf(all.filter { it.enabled && (clock() - it.readAt !in 0 until DAY_MS || it.manifest.lists.any { l -> l.name == null }) }.map { a -> { try { check(a) } catch (_: AddonRefused) { } } })
         return before != all.map { it.manifest }
     }
 

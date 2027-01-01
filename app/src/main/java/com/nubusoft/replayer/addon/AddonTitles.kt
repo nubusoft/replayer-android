@@ -131,11 +131,45 @@ class AddonTitles(
 
     /** What each addon has of [type], in the one order that it has (B951), with what was kept: it asks nobody. */
     fun lists(type: MediaType, limit: Int): List<List<TitleCard>> = on().map { a ->
-        val cards = HashMap<Long, TitleCard>()
         val wanted = mixOf(listsOf(a, type)).titles.take(limit)
-        wanted.chunked(500).forEach { some -> cards(a, type, " AND t.tmdb IN (${some.joinToString(",")})").associateByTo(cards) { it.tmdbId } }
-        wanted.mapNotNull(cards::get)
+        cards(a, type, wanted).let { cards -> wanted.mapNotNull(cards::get) }
     }
+
+    /** Each list that has a row of its own on Home (standard B992), in the order of the rows. */
+    fun rows(): List<OwnRow> = on().filter { it.on(Part.ROWS) }.flatMap { a ->
+        MediaType.entries.flatMap { type -> a.manifest.lists.filter { it.type == type && it.shows } }.take(MOST_ROWS).map { OwnRow(a.id, a.manifest.name, it) }
+    }
+
+    private fun kept(row: OwnRow) = on().firstOrNull { it.id == row.addon && it.on(Part.ROWS) }?.let { Kept(it, row.list) }
+
+    /** The first [limit] titles of a list in the addon's own order, with what was kept: it asks nobody. */
+    fun titles(row: OwnRow, limit: Int): List<TitleCard> {
+        val of = kept(row) ?: return emptyList()
+        val wanted = of.titles.take(limit)
+        return cards(of.addon, row.list.type, wanted).let { cards -> wanted.mapNotNull(cards::get) }
+    }
+
+    fun goesOn(row: OwnRow): Boolean = kept(row)?.goesOn == true
+
+    /** Asks for as much of a list as its first [count] titles. */
+    fun ask(row: OwnRow, count: Int) {
+        repeat(MOST_PAGES) {
+            val of = kept(row)?.takeIf { it.goesOn && it.titles.size < count } ?: return
+            fetch(of, of.next)
+        }
+    }
+
+    /** Every title of each addon, those that its lists began with first. */
+    fun known(type: MediaType): List<List<Long>> = on().map { a ->
+        (query("SELECT tmdb FROM pages WHERE addon=? AND kind=? GROUP BY tmdb ORDER BY MIN(pos)", a.id, type.db) { it.getLong(0) } +
+            query("SELECT tmdb FROM titles WHERE addon=? AND kind=?", a.id, type.db) { it.getLong(0) }).distinct()
+    }
+
+    /** What each addon that gives titles has of [wanted], one answer for each of its lists. */
+    fun of(type: MediaType, wanted: List<List<Long>>): List<Map<Long, TitleCard>> = on().zip(wanted).map { (a, ids) -> cards(a, type, ids) }
+
+    private fun cards(addon: Addon, type: MediaType, ids: List<Long>): Map<Long, TitleCard> =
+        ids.chunked(500).flatMap { some -> cards(addon, type, " AND t.tmdb IN (${some.joinToString(",")})") }.associateBy { it.tmdbId }
 
     /** Whether any of the lists of [type] may have more. */
     fun goesOn(type: MediaType): Boolean = on().any { a -> listsOf(a, type).any { it.goesOn } }
@@ -410,6 +444,8 @@ class AddonTitles(
     companion object {
         /** How many pages of its lists an addon is asked for at a time. */
         private const val MOST_PAGES = 10
+        /** Of one addon's on Home (B992). */
+        private const val MOST_ROWS = 12
         private const val TMDB_AT_ONCE = 6
         private const val TMDB_MOST = 1000
         private const val BY_NAME = "name"
@@ -430,6 +466,12 @@ class AddonTitles(
 
 /** [poster] and [backdrop] where it has none of its own. */
 internal fun TitleCard.withPictures(poster: String?, backdrop: String?) = copy(posterPath = posterPath ?: poster, backdropPath = backdropPath ?: backdrop)
+
+/** A list of an addon that is a row of its own on Home (standard B992). */
+data class OwnRow(val addon: String, val name: String, val list: AddonList) {
+    val id get() = "addon:$addon:${list.type.db}:${list.id}"
+    val title get() = list.name.orEmpty().let { if (it.isEmpty()) name else if (it.startsWith(name, ignoreCase = true)) it else "$name · $it" }
+}
 
 /** [titles], and the [round] at which a list that goes on has nothing more yet. */
 internal class Mix(val titles: List<Long>, val round: Int)

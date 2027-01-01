@@ -40,15 +40,23 @@ internal fun mergeRanks(vararg lists: List<TitleCard>): List<TitleCard> {
     }
 }
 
+/** What a card goes by in [sort], one that the card itself says. */
+internal fun orderOf(sort: Sort): Comparator<TitleCard> = when (sort) {
+    // As SQLite's NOCASE, in which the catalogs' come.
+    Sort.TITLE -> compareBy { c -> String(CharArray(c.title.length) { c.title[it].let { ch -> if (ch in 'A'..'Z') ch + 32 else ch } }) }
+    Sort.RATING -> compareByDescending { it.rating ?: 0.0 }
+    Sort.NEWEST -> compareByDescending { it.year ?: 0 }
+    Sort.POPULAR, Sort.RECENTLY_ADDED -> error("no card says it")
+}
+
+/** The first of each of [lists], then the second of each, and so on, once each. */
+private fun <T> turns(lists: List<List<T>>): List<T> =
+    (0 until (lists.maxOfOrNull { it.size } ?: 0)).flatMap { i -> lists.mapNotNull { it.getOrNull(i) } }.distinct()
+
 /** Two lists in the same order of [sort], as one that is truly in it (B264). */
 internal fun mergeSorted(a: List<TitleCard>, b: List<TitleCard>, sort: Sort): List<TitleCard> {
-    val order: Comparator<TitleCard> = when (sort) {
-        // As SQLite's NOCASE, in which both come.
-        Sort.TITLE -> compareBy { c -> String(CharArray(c.title.length) { c.title[it].let { ch -> if (ch in 'A'..'Z') ch + 32 else ch } }) }
-        Sort.RATING -> compareByDescending { it.rating ?: 0.0 }
-        Sort.NEWEST -> compareByDescending { it.year ?: 0 }
-        Sort.POPULAR, Sort.RECENTLY_ADDED -> return mergeRanks(a, b)
-    }
+    if (sort == Sort.POPULAR || sort == Sort.RECENTLY_ADDED) return mergeRanks(a, b)
+    val order = orderOf(sort)
     val seen = HashSet<Pair<MediaType, Long>>()
     var i = 0
     var j = 0
@@ -116,6 +124,15 @@ class CatalogRepository internal constructor(
 
         /** Origin's lists by order. None by title or rating, and nothing says what its "new" goes by, so none by date either (B264). */
         private val ORIGIN_LISTS = mapOf(Sort.POPULAR to "popular", Sort.RECENTLY_ADDED to "recent")
+        private val FACT_SORTS = setOf(Sort.TITLE, Sort.RATING, Sort.NEWEST)
+        /** How many votes a title of an addon needs to be among the top rated (standard B991). */
+        private const val VOTES = 200
+        /** How many titles TMDB is asked about at once, and after how many the screens are told. */
+        private const val LEARN_AT_ONCE = 3
+        private const val TELL_EVERY = 90
+        /** How many of the facts that are no longer good are renewed each time there is news. */
+        private const val RENEWED = 500
+        private const val FACTS_MS = 24 * 60 * 60_000L
     }
 
     val hasNebula get() = nebula != null
@@ -125,8 +142,8 @@ class CatalogRepository internal constructor(
     /** The addons' titles, if any is asked for them. */
     private val listed get() = addons?.takeIf { it.givesTitles }?.titles
 
-    /** The orders that some provider has a list for: the addons' only one is their popular (standard B951). */
-    val sorts: List<Sort> get() = Sort.entries.filter { nebula != null || network != null || api != null && it in ORIGIN_LISTS || it == Sort.POPULAR }
+    /** The orders that some provider has a list for: the addons' only one is their popular (standard B951), and with a TMDB key those made of its facts (B991). */
+    val sorts: List<Sort> get() = Sort.entries.filter { nebula != null || network != null || api != null && it in ORIGIN_LISTS || it == Sort.POPULAR || it in FACT_SORTS && listed != null && hasKey() }
 
     fun tmdbOf(type: MediaType, imdb: Collection<String>) = nebula?.tmdbOf(type, imdb).orEmpty()
     fun imdbOf(type: MediaType, tmdb: Long) = nebula?.imdbOf(type, tmdb)
@@ -147,6 +164,8 @@ class CatalogRepository internal constructor(
     internal var hasKey: () -> Boolean = { Playback.secrets.hasTmdbKey() }
     /** As [TmdbLogos.ask]. */
     internal var askTmdb: (path: String, key: String) -> JSONObject? = TmdbLogos::ask
+    /** Whether something is playing: nothing is learnt meanwhile. */
+    internal var playing: () -> Boolean = { runCatching { com.nubusoft.replayer.player.Ahead.preparer.playing }.getOrDefault(false) }
 
     init {
         execute("PRAGMA busy_timeout=5000")
@@ -242,8 +261,89 @@ class CatalogRepository internal constructor(
         // Origin has no list by rating: only its first popular ones take part.
         val remote = page(type, list, 0, if (kind == RowKind.TOP_RATED) ROW_PAGE else limit, false)
         return mergeRanks(local, if (kind == RowKind.TOP_RATED) remote.filter { it.rating != null }.sortedByDescending { it.rating } else remote, network?.row(kind, type, limit).orEmpty().map(::joined),
-            // Their one list is by popularity (standard B951).
-            *(if (kind == RowKind.POPULAR) listed?.lists(type, limit).orEmpty() else emptyList()).map { it.map(::joined) }.toTypedArray()).take(limit).map(::best)
+            // Their one list is by popularity (standard B951), and the others are made of TMDB's facts (B991).
+            *(if (kind == RowKind.POPULAR) listed?.lists(type, limit).orEmpty().map { it.map(::joined) } else madeRow(kind, type, limit)).toTypedArray()).take(limit).map(::best)
+    }
+
+    /** What TMDB says of a title that puts it in the lists that no addon gives (standard B991). [begun]: the days on which it, or a season of it, came out. */
+    private class Fact(val popularity: Double, val rating: Double, val votes: Int, val date: String, val begun: List<String>, val at: Long)
+
+    private class Facts(val language: String) { val of = java.util.concurrent.ConcurrentHashMap<Pair<MediaType, Long>, Fact>() }
+    @Volatile private var facts: Facts? = null
+
+    /** Those kept in the app's language, read once. */
+    private fun facts(): Facts {
+        val language = askedLanguage(Playback.language())
+        facts?.takeIf { it.language == language }?.let { return it }
+        return synchronized(this) {
+            facts?.takeIf { it.language == language } ?: Facts(language).also { all ->
+                for (type in MediaType.entries) execute("SELECT json_array(tmdb, json_extract(data,'$.popularity'), json_extract(data,'$.vote_average'), json_extract(data,'$.vote_count'), " +
+                    "COALESCE(json_extract(data,'$.release_date'), json_extract(data,'$.first_air_date')), json_extract(data,'$._at'), " +
+                    "(SELECT json_group_array(json_extract(s.value,'$.air_date')) FROM json_each(data,'$.seasons') s WHERE json_extract(s.value,'$.season_number')>0)) FROM metadata WHERE kind=? AND language=? AND season=-1", type.db, language)
+                    .map(::JSONArray).forEach { a ->
+                        val seasons = JSONArray(a.optString(6, "[]"))
+                        val date = if (a.isNull(4)) "" else a.getString(4)
+                        all.of[type to a.getLong(0)] = Fact(a.optDouble(1, 0.0), a.optDouble(2, 0.0), a.optInt(3), date,
+                            if (type == MediaType.MOVIE) listOf(date) else List(seasons.length()) { seasons.optString(it) }, a.optLong(5))
+                    }
+                facts = all
+            }
+        }
+    }
+
+    private fun factOf(type: MediaType, o: JSONObject): Fact {
+        val date = o.text("release_date") ?: o.text("first_air_date") ?: ""
+        val seasons = o.optJSONArray("seasons")
+        return Fact(o.optDouble("popularity", 0.0), o.optDouble("vote_average", 0.0), o.optInt("vote_count"), date,
+            if (type == MediaType.MOVIE) listOf(date) else (0 until (seasons?.length() ?: 0)).mapNotNull { seasons?.optJSONObject(it) }.filter { it.optInt("season_number") > 0 }.map { it.optString("air_date") }, o.optLong("_at"))
+    }
+
+    /** Each addon's titles of [type] that TMDB's facts are known of. */
+    private fun told(titles: com.nubusoft.replayer.addon.AddonTitles, type: MediaType): List<List<Pair<Long, Fact>>> =
+        facts().let { f -> titles.known(type).map { ids -> ids.mapNotNull { id -> f.of[type to id]?.let { id to it } } } }
+
+    private val byPopularity = compareByDescending<Pair<Long, Fact>> { it.second.popularity }.thenByDescending { it.first }
+
+    /** The lists of each addon for New and Top rated, which the device makes (standard B991). */
+    private fun madeRow(kind: RowKind, type: MediaType, limit: Int): List<List<TitleCard>> {
+        val titles = listed?.takeIf { hasKey() && (kind == RowKind.NEW_RELEASES || kind == RowKind.TOP_RATED) } ?: return emptyList()
+        val (from, to) = LocalDate.now().let { "${it.minusMonths(12)}" to "$it" }
+        val wanted = told(titles, type).map { all ->
+            if (kind == RowKind.TOP_RATED) all.filter { it.second.votes >= VOTES && it.second.rating > 0 }.sortedWith(compareByDescending<Pair<Long, Fact>> { it.second.rating }.then(byPopularity))
+            else all.filter { (_, f) -> f.begun.any { it in from..to } }.sortedWith(byPopularity)
+        }.map { it.take(limit) }
+        return dealt(titles, type, wanted).map { it.map(::dressed) }
+    }
+
+    /** The cards of [wanted], with TMDB's rating and year, which is what they go by. */
+    private fun dealt(titles: com.nubusoft.replayer.addon.AddonTitles, type: MediaType, wanted: List<List<Pair<Long, Fact>>>): List<List<TitleCard>> =
+        titles.of(type, wanted.map { all -> all.map { it.first } }).zip(wanted).map { (cards, all) ->
+            all.mapNotNull { (id, f) -> cards[id]?.copy(rating = f.rating.takeIf { it > 0 }, year = f.date.take(4).toIntOrNull() ?: cards[id]?.year) }
+        }
+
+    /** As [joined], keeping what it was put in its place by. */
+    private fun dressed(c: TitleCard) = joined(c).copy(rating = c.rating, year = c.year)
+
+    /** The addons' lists by title, rating or year, as they were when a grid began with them: what is learnt meanwhile would move what it shows. */
+    private val begun = java.util.concurrent.ConcurrentHashMap<Pair<MediaType, Sort>, List<List<TitleCard>>>()
+    private fun madeGrid(titles: com.nubusoft.replayer.addon.AddonTitles, type: MediaType, sort: Sort, anew: Boolean): List<List<TitleCard>> {
+        if (!hasKey() || sort !in FACT_SORTS) return emptyList()
+        if (!anew) begun[type to sort]?.let { return it }
+        val popular = told(titles, type).map { it.sortedWith(byPopularity) }
+        return dealt(titles, type, popular).map { it.sortedWith(orderOf(sort)) }.also { begun[type to sort] = it }
+    }
+
+    /** The rows that are an addon's own lists (standard B992). */
+    fun ownRows(): List<com.nubusoft.replayer.addon.OwnRow> = listed?.rows().orEmpty()
+    fun ownRow(row: com.nubusoft.replayer.addon.OwnRow, limit: Int = ROW_PAGE): List<TitleCard> = listed?.titles(row, limit).orEmpty().map { best(joined(it)) }
+    /** Whether the list may have more than is here. */
+    fun goesOn(row: com.nubusoft.replayer.addon.OwnRow): Boolean = listed?.goesOn(row) == true
+    /** As [rowPage]. */
+    fun ownRowPage(id: String, offset: Int): List<TitleCard> {
+        val row = ownRows().firstOrNull { it.id == id } ?: return emptyList()
+        listed?.ask(row, offset + ROW_PAGE)
+        news.trySend(Unit)
+        return ownRow(row, offset + ROW_PAGE).drop(offset)
     }
 
     fun refreshRow(kind: RowKind, type: MediaType) {
@@ -367,27 +467,39 @@ class CatalogRepository internal constructor(
     /** What TMDB doesn't know. */
     private val unknown = HashSet<Pair<MediaType, Long>>()
 
-    /** Asks TMDB about each of the [others] that nothing is kept of, one by one; those of Nebula have its own genres. Blocking. */
+    /** Asks TMDB about each of the [others] that nothing is kept of, a few at a time; those of Nebula have its own genres. Then, of the addons' titles, those whose facts aren't good any longer (F118). Blocking. */
     internal fun learn() {
         val key = Playback.secrets.tmdbKey() ?: return learnWithoutKey()
         val language = askedLanguage(Playback.language())
-        var more = false
+        var more = 0
         try {
             val others = others()
             if (others.values.any { it.isNotEmpty() }) learnGenreNames(key)
-            for ((type, ids) in others) {
-                val kept = execute("SELECT tmdb FROM metadata WHERE kind=? AND language=? AND season=-1", type.db, language).map { it.toLong() }.toSet()
-                for (id in ids - kept) {
-                    checkInterrupted()
-                    if (isClosed) return
-                    if (type to id in unknown || nebula?.card(type, id) != null) continue
-                    if (askAbout(type, id, language, -1, key) != null) more = true else unknown += type to id
+            val kept = facts().of
+            // The addons' as their lists begin, a film and a series by turns, and then the others'.
+            val addons = listed?.run { MediaType.entries.map { type -> turns(known(type)).map { type to it } } }?.let(::turns).orEmpty()
+            val wanted = (addons + others.flatMap { (type, ids) -> ids.map { type to it } }).distinct().filter { !kept.containsKey(it) && it !in unknown }
+            val now = System.currentTimeMillis()
+            val stale = addons.filter { t -> kept[t]?.let { now - it.at !in 0 until FACTS_MS } == true }.take(RENEWED)
+            // One alone first: if it doesn't answer, nor will it about the rest.
+            val asks = wanted + stale
+            for (some in listOf(asks.take(1)) + asks.drop(1).chunked(LEARN_AT_ONCE)) {
+                while (playing() && !isClosed) Thread.sleep(1000)
+                checkInterrupted()
+                if (isClosed) return
+                val answers = com.nubusoft.replayer.addon.AddonTitles.allOf(some.filter { (type, id) -> nebula?.card(type, id) == null }.map { (type, id) -> {
+                    try { (type to id) to (askAbout(type, id, language, -1, key) != null) } catch (e: IOException) { e }
+                } })
+                for (answer in answers) if (answer is Pair<*, *>) {
+                    @Suppress("UNCHECKED_CAST") if (answer.second == true) more++ else unknown += answer.first as Pair<MediaType, Long>
                 }
+                answers.firstOrNull { it is IOException }?.let { throw it as IOException }
+                if (more >= TELL_EVERY) { more = 0; learned.intValue++ }
             }
         } catch (_: IOException) {
             // It doesn't answer: the rest, the next time.
         } finally {
-            if (more) learned.intValue++
+            if (more > 0) learned.intValue++
         }
     }
 
@@ -411,7 +523,10 @@ class CatalogRepository internal constructor(
         val added = addonLists(f, among?.get(f.type), offset, limit)
         if (alone && own.isEmpty() && added.isEmpty()) return nebula?.browse(f, offset, limit).orEmpty()
         val local = nebula?.browse(f, 0, offset+limit).orEmpty()
-        if (list == null) return mergeSorted(local, own, f.sort).drop(offset).take(limit)
+        if (list == null) {
+            val made = added.flatten().toHashSet()
+            return added.fold(mergeSorted(local, own, f.sort)) { all, more -> mergeSorted(all, more, f.sort) }.drop(offset).take(limit).map { if (it in made) dressed(it) else it }
+        }
         val filtered = f.minYear != null || f.maxYear != null || f.uhdOnly || f.hdrOnly || among != null
         val remote = if (alone) emptyList() else if (filtered) matching(f, list, local, own, among?.get(f.type), offset, limit) else page(f.type, list, 0, offset, false) + page(f.type, list, offset, limit, true)
         return mergeRanks(local, remote, own.map(::joined), *added.toTypedArray()).drop(offset).take(limit)
@@ -422,8 +537,10 @@ class CatalogRepository internal constructor(
      * list says, as much more is asked for as the page needs, within reason; what TMDB or the files say is of titles that are here already.
      */
     private fun addonLists(f: BrowseFilter, among: Set<Long>?, offset: Int, limit: Int): List<List<TitleCard>> {
-        if (f.sort != Sort.POPULAR || f.category != null || f.sound != null) return emptyList()
+        if (f.category != null || f.sound != null) return emptyList()
         val titles = listed ?: return emptyList()
+        if (f.sort != Sort.POPULAR) return madeGrid(titles, f.type, f.sort, anew = offset == 0)
+            .map { all -> if (!f.hasFilters) all else all.filter { f.takes(if (f.uhdOnly || f.hdrOnly) best(it) else it, among) } }
         fun BrowseFilter.passes(cards: List<TitleCard>) = cards.map(::joined).filter { takes(best(it), among) }
         if (!f.hasFilters) {
             askLists(f.type, offset + limit, again = offset == 0)
@@ -608,6 +725,7 @@ class CatalogRepository internal constructor(
         if (credits) data.keepCredits(type)
         data.put("_at", System.currentTimeMillis())
         execute("INSERT OR REPLACE INTO metadata VALUES(?,?,?,?,?)", type.db, id, language, season, data)
+        if (season < 0) facts?.takeIf { it.language == language }?.let { it.of[type to id] = factOf(type, data) }
         return data
     }
 

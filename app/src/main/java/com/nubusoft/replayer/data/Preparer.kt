@@ -43,7 +43,9 @@ class Preparer<T>(
 
     private var task: Task? = null
     private var leaving: Job? = null
-    private var playing = false
+    /** From Play until the player closes. */
+    @Volatile var playing = false
+        private set
     private var next: String? = null
     /** Where the focus is on the page under the player. */
     private var under: Wanted? = null

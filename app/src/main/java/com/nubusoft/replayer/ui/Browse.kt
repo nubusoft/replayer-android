@@ -144,6 +144,11 @@ fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: 
         if (opened && !sagas && withContext(Dispatchers.IO) { repo.retries(type) }) pages.read(repo, again = true) { fresh, show -> restore.swap(grid, pages.items, fresh, ::titleKey, repo.providers, show) }
     }
 
+    // One of the orders made of TMDB's facts, opened before any was known (standard B991). One that shows something stays as it is.
+    LaunchedEffect(pages, repo, repo.learned.intValue) {
+        if (sort != Sort.POPULAR && !sagas && pages.done && pages.items.isEmpty()) pages.read(repo, again = true) { _, show -> show() }
+    }
+
     // From the bar: the chip or the poster that had the focus last, else the first chip (standard B107).
     val chips = if (sagas) listOf("sagas") else listOf("sort", "genre", "year", "4k", "hdr", "sound") + listOfNotNull("sagas".takeIf { type == MediaType.MOVIE })
     var lastChip by remember { mutableStateOf<String?>(null) }

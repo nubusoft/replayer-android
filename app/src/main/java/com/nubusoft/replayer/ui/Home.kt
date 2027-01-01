@@ -103,6 +103,24 @@ private fun HomeRowData.with(page: List<TitleCard>): HomeRowData {
     return copy(cards = cards + page.filter { known.add(it.titleId) }, offset = offset + page.size, more = page.size >= ROW_PAGE)
 }
 
+/** With those of [fresh], the same row read again, that it hasn't, after its own: what is shown never moves (standard B991). */
+private fun HomeRowData.grown(fresh: HomeRowData): HomeRowData {
+    val known = cards.mapTo(HashSet()) { it.titleId }
+    val all = cards + fresh.cards.filter { known.add(it.titleId) }
+    return if (fresh.offset >= offset) copy(cards = all, offset = fresh.offset, more = fresh.more) else copy(cards = all, more = more || fresh.more)
+}
+
+/** [shown] with what [fresh] adds to its rows, and with the rows that weren't there in their places. */
+private fun grown(shown: List<HomeRowData>, fresh: List<HomeRowData>): List<HomeRowData> {
+    val out = shown.toMutableList()
+    for (row in fresh) {
+        val at = out.indexOfFirst { it.id == row.id }
+        if (at >= 0) out[at] = out[at].grown(row)
+        else out.add(out.indexOfFirst { placeOf(it.id) > placeOf(row.id) }.let { if (it < 0) out.size else it }, row)
+    }
+    return out
+}
+
 /** A page that was asked of a catalog no longer on screen is dropped. */
 internal fun homePage(repo: CatalogRepository, current: CatalogRepository, page: List<TitleCard>?): List<TitleCard>? =
     page.takeIf { repo === current }
@@ -135,6 +153,7 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
     // Kept while a renewed catalog is read, so the focus stays where it is, however far along a row.
     var rows by remember { mutableStateOf<List<HomeRowData>?>(null) }
     var loaded by remember(repo) { mutableStateOf(false) }
+    val currentRepo by rememberUpdatedState(repo)
     LaunchedEffect(repo, labels.text, shown) {
         if (!shown) return@LaunchedEffect
         loaded = false
@@ -148,7 +167,7 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
                 rows = withContext(Dispatchers.IO) {
                     for (type in MediaType.entries) repo.refreshRow(kind, type)
                     val before = rows.orEmpty().associate { it.id to it.offset }
-                    val fresh = titleRows(repo, labels, kind, before).map { it.keeping(rows, before) }.associateBy { it.id }
+                    val fresh = (titleRows(repo, labels, kind, before) + if (kind == RowKind.POPULAR) ownRows(repo, before) else emptyList()).map { it.keeping(rows, before) }.associateBy { it.id }
                     val shownRows = rows.orEmpty()
                     // A row that was empty until now has a place of its own: only a full load knows it.
                     if (shownRows.map { it.id }.containsAll(fresh.keys)) shownRows.map { fresh[it.id] ?: it } else loadRows(repo, labels, before)
@@ -157,8 +176,14 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
         }
         loaded = true
     }
+    // As TMDB's facts of the addons' titles come.
+    LaunchedEffect(repo, shown, loaded, repo.learned.intValue) {
+        if (!shown || !loaded || com.nubusoft.replayer.addon.Addons.shared?.givesTitles != true) return@LaunchedEffect
+        val lengths = rows.orEmpty().associate { it.id to it.offset }
+        val fresh = withContext(Dispatchers.IO) { listOf(RowKind.NEW_RELEASES, RowKind.TOP_RATED).flatMap { titleRows(repo, labels, it, lengths) } }
+        if (fresh.isNotEmpty() && repo === currentRepo) rows = grown(rows.orEmpty(), fresh)
+    }
     val scope = rememberCoroutineScope()
-    val currentRepo by rememberUpdatedState(repo)
     val reading = remember(repo) { HashSet<String>() }
     val readOn: (HomeRowData) -> Unit = { row ->
         if (row.more && reading.add(row.id)) scope.launch {
@@ -465,6 +490,16 @@ private fun titleRows(repo: CatalogRepository, labels: RowLabels, kind: RowKind,
     }
 }
 
+/** The films' and then the series' of each of [ROW_KINDS]; what comes after them all has the last place. */
+private val PLACES = ROW_KINDS.flatMap { (name) -> listOf("$name:movie", "$name:series") }
+private fun placeOf(id: String) = PLACES.indexOf(id).let { if (it < 0) PLACES.size else it }
+
+/** The addons' own lists (standard B992). */
+private fun ownRows(repo: CatalogRepository, lengths: Map<String, Int>): List<HomeRowData> = repo.ownRows().mapNotNull { row ->
+    val length = length(lengths[row.id])
+    repo.ownRow(row, length).takeIf { it.isNotEmpty() }?.let { HomeRowData(row.id, row.title, it, more = it.size >= length || repo.goesOn(row)) }
+}
+
 /** As long as the row was, in whole pages. */
 private fun length(before: Int?) = maxOf(ROW_PAGE, ((before ?: 0) + ROW_PAGE - 1) / ROW_PAGE * ROW_PAGE)
 
@@ -478,6 +513,7 @@ private fun HomeRowData.keeping(shown: List<HomeRowData>?, lengths: Map<String, 
 private fun CatalogRepository.nextPage(row: HomeRowData): List<TitleCard>? {
     val (name, rest) = row.id.split(':', limit = 2)
     if (name == "cat") return category(rest, offset = row.offset)
+    if (name == "addon") return ownRowPage(row.id, row.offset)
     return rowPage(ROW_KINDS.first { it.first == name }.second, if (rest == "movie") MediaType.MOVIE else MediaType.SERIES, row.offset)
 }
 
@@ -495,7 +531,7 @@ private suspend fun loadRows(repo: CatalogRepository, labels: RowLabels, lengths
             val length = length(lengths["cat:$it"])
             val cards = repo.category(it, length)
             HomeRowData("cat:$it", it, cards, more = cards.size >= length)
-        }.filter { it.cards.size >= 3 }
+        }.filter { it.cards.size >= 3 } + ownRows(repo, lengths)
     }
     return out
 }
