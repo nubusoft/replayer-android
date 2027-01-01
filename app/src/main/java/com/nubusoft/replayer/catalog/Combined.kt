@@ -252,6 +252,12 @@ class CatalogRepository internal constructor(
         page(type, when(kind) { RowKind.NEW_RELEASES -> "new"; RowKind.RECENTLY_ADDED -> "recent"; else -> "popular" }, 0, ROW_PAGE, true)
     }
 
+    /** Whether nothing of [type] (null: of either) is here because the addons' titles need a TMDB key and there is none (standard B990). */
+    fun needsTmdb(type: MediaType? = null): Boolean = listed?.needsKey(type) == true && (type?.let(::listOf) ?: MediaType.entries).all { row(RowKind.POPULAR, it, 1).isEmpty() }
+
+    /** Whether a list of [type] that failed can be asked again (standard F181). */
+    fun retries(type: MediaType): Boolean = listed?.retries(type) == true
+
     private fun askLists(type: MediaType, count: Int, again: Boolean) {
         listed?.run { ask(type, count, again); news.trySend(Unit) }
     }

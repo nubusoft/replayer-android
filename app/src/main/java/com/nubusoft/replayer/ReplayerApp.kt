@@ -122,6 +122,8 @@ class ReplayerApp : Application() {
             search = { Playback.secrets.tmdbKey()?.let { key -> TitleSearch(askedLanguage(Playback.language())) { com.nubusoft.replayer.data.TmdbLogos.ask(it, key) } } },
             header = { uri, link -> com.nubusoft.replayer.player.FileFactsStore.readOrNull(this, uri, link) }, onChanged = { catalog.reload() },
         )
+        // The addons' titles may need it: they are asked for again at once, whoever set it (standard F181).
+        Playback.secrets.onTmdbKey = { Addons.shared?.titles?.forget(); catalog.reload() }
         startup = scope.launch {
             catalog.open()
             seedDebugCatalog(prefs)

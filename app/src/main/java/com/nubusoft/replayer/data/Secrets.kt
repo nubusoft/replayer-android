@@ -166,7 +166,11 @@ class Secrets(private val prefs: SharedPreferences) {
         val k = cleanKey(key)
         prefs.edit { if (k.isEmpty()) remove(TMDB_PREF) else putString(TMDB_PREF, encrypt(k)) }
         tmdbConfigured.value = k.isNotEmpty()
+        onTmdbKey()
     }
+
+    /** After the TMDB key was set or removed, from wherever it was. */
+    @Volatile var onTmdbKey: () -> Unit = {}
 
     /** Whether a Nebula provider was added, on or off. */
     fun hasProvider(): Boolean = prefs.contains(ProviderField.URL.pref)

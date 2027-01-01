@@ -21,6 +21,7 @@ import com.nubusoft.replayer.ui.nextEpisode
 import com.nubusoft.replayer.ui.smallCatalog
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -74,6 +75,20 @@ class AddonCatalogTest {
         assertEquals(listOf(10378L), r.search("bunny").map { it.tmdbId })
         val detail = r.detail(r.card(MediaType.MOVIE, 10378)!!.titleId)!!
         assertEquals(listOf("A rabbit.", false, 2008), listOf(detail.overview, detail.filesFailed, detail.card.year))
+    }
+
+    /** B990 */
+    @Test fun `it says that a key is needed only when that is why there is nothing`() {
+        val mine = metas("""{"id": "tt0000001", "type": "movie", "name": "One"}""")
+        repo().use { r ->
+            assertFalse("nothing was asked", r.needsTmdb())
+            r.browse(BrowseFilter(MediaType.SERIES), 0, 30)
+            fake.pages["catalog/movie/popular.json"] = mine
+            r.browse(BrowseFilter(MediaType.MOVIE), 0, 30)
+            assertTrue(r.needsTmdb(MediaType.MOVIE))
+            assertFalse("a series is shown", r.needsTmdb() || r.needsTmdb(MediaType.SERIES))
+        }
+        repo(nebula = true).use { r -> assertFalse("Nebula has films", r.needsTmdb(MediaType.MOVIE)) }
     }
 
     /** B264 */

@@ -84,6 +84,8 @@ class Addons(
     @Synchronized fun save(addons: List<Addon>) {
         val before = all
         secrets().setAddons(addons)
+        fun lists(of: List<Addon>) = of.filter { it.on(Part.TITLES) }.map { Triple(it.id, it.address, it.manifest.lists) }
+        if ((lists(addons) - lists(before).toSet()).isNotEmpty()) titles.forget()
         val gone = before.filter { b -> addons.none { it.id == b.id && it.address == b.address } }.map { it.id }.toSet()
         answers.keys.removeAll { it.first in gone }
         lists?.let { kept -> before.filter { b -> b.id in gone || b.on(Part.FILES) && addons.none { it.id == b.id && it.on(Part.FILES) } }.forEach { kept.forgetFrom(it.id) } }

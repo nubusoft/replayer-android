@@ -103,7 +103,7 @@ class AddonTitles(
         val last = state?.second.orEmpty()
         val unknown = state?.first?.get(3)?.toInt() ?: 0
         /** To be asked for again from its beginning: also once a key can tell what was left out. */
-        val stale = state == null || state.first[2] <= clock() || unknown > 0 && ids.hasKey()
+        val stale = state == null || state.first[2] <= clock() || unknown > 0 && ids.hasKey() || renewed?.contains(key) == false
         val titles by lazy { query("SELECT tmdb FROM pages WHERE addon=? AND list=? AND kind=? ORDER BY pos", addon.id, list.id, list.type.db) { it.getLong(0) } }
         /** There may be more after what is here. One that failed is left out, and the rest go on (B951). */
         val goesOn = state != null && state.first[1] == 0L && !failed.containsKey(this.key)
@@ -111,6 +111,21 @@ class AddonTitles(
     }
 
     private val failed = ConcurrentHashMap<Triple<String, MediaType, String>, Long>()
+    /** Since [forget], the lists that were asked again. Null: nothing was forgotten. */
+    @Volatile private var renewed: MutableSet<Triple<String, MediaType, String>>? = null
+
+    /**
+     * What the lists can show changed (the TMDB key, or the addons): no failure and no stop counts any longer, and each list is asked again from
+     * its first page the next time something wants it (F181). What was kept stays until then.
+     */
+    fun forget() {
+        renewed = ConcurrentHashMap.newKeySet()
+        failed.clear()
+    }
+
+    /** Whether a list of [type] failed long enough ago to be asked again (F181). */
+    fun retries(type: MediaType): Boolean = on().any { a -> failed.any { (key, at) -> key.first == a.id && key.second == type && clock() - at !in 0 until AddonClient.FAILED } }
+
     private fun listsOf(addon: Addon, type: MediaType) = addon.manifest.lists.filter { it.type == type && it.shows }.map { Kept(addon, it) }
     private fun mixOf(lists: List<Kept>) = mixed(lists.map { it.titles }, lists.map { it.goesOn })
 
@@ -152,12 +167,16 @@ class AddonTitles(
 
     private fun fetch(of: Kept, skip: Int) {
         val (addon, list) = of.addon to of.list
+        val asked = renewed
+        val hadKey = ids.hasKey()
         val answer = try { client.list(addon, list, skip) } catch (_: ResolveException) { null }
         val page = answer?.let { pageOf(it.body, list.type) }
-        if (page == null) { failed[of.key] = clock(); return }
+        if (page == null) { if (asked === renewed) failed[of.key] = clock(); return }
         val found = tmdbOf(addon, list.type, page.titles, asks.getOrPut(addon.id to list.type) { AtomicInteger(TMDB_MOST) })
         val name = hash(page.titles.joinToString("\n") { it.own } + "\n${page.received}")
         val until = if (found.failed) clock() + AddonClient.FAILED else goodFor(answer)
+        // What was asked before [forget] says nothing of after it.
+        if (asked !== renewed) return
         // A list may have been removed with its addon meanwhile.
         if (on().none { it.id == addon.id && it.address == addon.address }) return
         together {
@@ -167,11 +186,14 @@ class AddonTitles(
             keep(addon, found.titles)
             new.forEachIndexed { i, (id) -> run("INSERT OR REPLACE INTO pages VALUES(?,?,?,?,?)", addon.id, list.id, list.type.db, here.size + i, id) }
             // Also at a page that is the one before: an addon may take no notice of where it is asked to begin.
-            val done = !list.pages || page.received == 0 || skip > 0 && (name == of.last || new.isEmpty() && found.unknown == 0)
+            val done = !list.pages || page.received == 0 || skip > 0 && (name == of.last || new.isEmpty() && found.unknown == 0) ||
+                // None of it can be shown, and nor can what follows, until something changes: asking on for nothing makes an addon refuse (F181).
+                found.titles.isEmpty() && !found.failed && (!hadKey || page.titles.isEmpty())
             run("INSERT OR REPLACE INTO lists VALUES(?,?,?,?,?,?,?,?)", addon.id, list.id, list.type.db, skip + page.received, if (done) 1 else 0,
                 if (skip == 0) until else query("SELECT until FROM lists WHERE addon=? AND list=? AND kind=?", addon.id, list.id, list.type.db) { it.getLong(0) }.firstOrNull() ?: until,
                 found.unknown + if (skip == 0) 0 else of.unknown, name)
         }
+        if (skip == 0) asked?.add(of.key)
     }
 
     private fun goodFor(answer: HttpResult) = clock() + AddonClient.lasts(answer.cacheControl, AddonClient.LISTS, AddonClient.LISTS_SILENT)
@@ -199,6 +221,12 @@ class AddonTitles(
     fun answers(): Boolean {
         for (type in MediaType.entries) ask(type, 1, again = true)
         return on().any { a -> MediaType.entries.any { type -> listsOf(a, type).any { it.asked } } }
+    }
+
+    /** Whether the addons list films or series (null: either) and all of them are left out for want of a TMDB key (F181). */
+    fun needsKey(type: MediaType?): Boolean = !ids.hasKey() && (type?.let(::listOf) ?: MediaType.entries).let { types ->
+        val lists = on().flatMap { a -> types.flatMap { listsOf(a, it) } }
+        lists.any { it.unknown > 0 } && lists.all { it.titles.isEmpty() }
     }
 
     /** Whether titles of [addon] were left out that a TMDB key would tell (F166). */

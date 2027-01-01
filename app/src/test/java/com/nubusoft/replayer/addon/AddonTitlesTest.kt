@@ -102,6 +102,64 @@ class AddonTitlesTest {
         assertNull(titles.imdbOf(addon("00000000-0000-0000-0000-000000000002"), MediaType.MOVIE, 10331))
     }
 
+    private fun imdb(from: Int, count: Int = 20) = metas(*Array(count) { """{"id": "tt${1000 + from + it}", "type": "movie", "name": "Film ${from + it}"}""" })
+    private fun knowsAll(path: String) = JSONObject("""{"movie_results": [{"id": ${path.substringAfter("find/tt").substringBefore('?')}}]}""")
+
+    /** F181 */
+    @Test fun `a list whose titles all need the key stops at its first page, and goes on with one`() {
+        fake.pages["catalog/movie/popular.json"] = metas()
+        fake.pages["catalog/movie/paged.json"] = imdb(0)
+        for (n in 1..5) fake.pages["catalog/movie/paged/skip=${n * 20}.json"] = imdb(n * 20)
+        titles.ask(MediaType.MOVIE, 60, again = true)
+        titles.ask(MediaType.MOVIE, 60, again = false)
+        assertEquals(1, fake.asked.count { "paged" in it })
+        assertFalse(titles.goesOn(MediaType.MOVIE))
+        assertTrue(titles.needsKey(null) && titles.needsKey(MediaType.MOVIE))
+        assertFalse("it has no list of series asked yet", titles.needsKey(MediaType.SERIES))
+        tmdb = ::knowsAll
+        titles.forget()
+        titles.ask(MediaType.MOVIE, 60, again = true)
+        assertEquals(60, shown(60).single().size)
+        assertFalse(titles.needsKey(null))
+    }
+
+    /** F181: what happened with an addon of `tt` ids alone. It had begun to refuse 4 s before the key came. */
+    @Test fun `with the key, lists that had just failed are asked again at once`() {
+        fake.pages["catalog/movie/popular.json"] = metas()
+        fake.pages["catalog/movie/paged.json"] = imdb(0)
+        fake.status = 429
+        titles.ask(MediaType.MOVIE, 20, again = true)
+        assertEquals(listOf(emptyList<Int>()), shown())
+        now += 4_000
+        fake.status = 200
+        tmdb = ::knowsAll
+        titles.ask(MediaType.MOVIE, 20, again = true)
+        assertEquals("a failure is good for 30 s", listOf(emptyList<Int>()), shown())
+        assertFalse(titles.retries(MediaType.MOVIE))
+        titles.forget()
+        titles.ask(MediaType.MOVIE, 20, again = true)
+        assertEquals(20, shown().single().size)
+    }
+
+    /** F181 */
+    @Test fun `an answer from before the key came doesn't count against what came after`() {
+        fake.pages["catalog/movie/popular.json"] = metas()
+        fake.pages["catalog/movie/paged.json"] = imdb(0)
+        fake.onAsked = { tmdb = ::knowsAll; titles.forget(); fake.onAsked = {} }
+        titles.ask(MediaType.MOVIE, 20, again = true)
+        titles.ask(MediaType.MOVIE, 20, again = true)
+        assertEquals(20, shown().single().size)
+    }
+
+    /** F181 */
+    @Test fun `a list that failed can be asked again after 30 seconds`() {
+        fake.status = 500
+        titles.ask(MediaType.MOVIE, 20, again = true)
+        now += 30_000
+        assertTrue(titles.retries(MediaType.MOVIE))
+        assertFalse(titles.retries(MediaType.SERIES))
+    }
+
     /** F166 */
     @Test fun `a title is known by the ids that its item carries, but one of an anime database`() {
         fake.pages["catalog/movie/popular.json"] = metas(
