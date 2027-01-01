@@ -18,12 +18,15 @@ import androidx.media3.extractor.SeekPoint
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.extractor.mp4.Mp4Extractor
+import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import java.io.EOFException
 import java.util.Arrays
 
 /** Media3's extractors, for reading what a file is or previewing it: the player's own are [plainExtractors]. */
 @UnstableApi
-internal fun defaultExtractors(onCut: () -> Unit = {}) = ExtractorsFactory { DefaultExtractorsFactory().createExtractors().readWhole(onCut) }
+internal fun defaultExtractors(onCut: () -> Unit = {}) = ExtractorsFactory {
+    DefaultExtractorsFactory().createExtractors().map { if (it is MatroskaExtractor) MarkedMatroskaExtractor(DefaultSubtitleParserFactory()) else it }.toTypedArray().readWhole(onCut)
+}
 
 /** An MKV cut short plays too, and the tracks of an MKV or an MP4 say their [soundKind]. [onCut]: the file is one, by its own header (standard F125), told on the loading thread before its tracks are. */
 @UnstableApi

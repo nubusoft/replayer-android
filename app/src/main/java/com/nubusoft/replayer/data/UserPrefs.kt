@@ -142,6 +142,11 @@ class UserPrefs(private val sp: SharedPreferences, private val language: () -> S
         get() = yes("dv_convert", true)
         set(v) = put { putBoolean("dv_convert", v) }
 
+    /** Show one eye's picture of a file in 3D (standard B328). Off, for a screen that does 3D: the picture goes out as it is stored. */
+    var stereo2d: Boolean
+        get() = yes("stereo_2d", true)
+        set(v) = put { putBoolean("stereo_2d", v) }
+
     /** TVs only: switch the screen to the video's refresh rate while it plays (player/FrameRate.kt). */
     var matchFrameRate: Boolean
         get() = yes("match_frame_rate", false)
@@ -278,7 +283,7 @@ class UserPrefs(private val sp: SharedPreferences, private val language: () -> S
     /** [original]: the title's original language, null when unknown. */
     fun playback(original: String? = null) = PlaybackPrefs(
         combos = trackCombos, original = original,
-        maxQuality = maxQuality, preferAtmos = preferAtmos, preferRemux = preferRemux,
+        maxQuality = maxQuality, preferAtmos = preferAtmos, preferRemux = preferRemux, stereo2d = stereo2d,
     )
 
     /** A value of another kind than the setting's (a file changed by hand) counts as none (standard F42). */

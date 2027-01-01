@@ -62,6 +62,13 @@ class PreviewTest {
     }
 
     /** B227, B328 */
+    /** B328 */
+    @Test fun `one in 3D only when there is no other`() {
+        val threeD = file("nebula://3d").copy(threeD = true, stereo = Stereo(StereoLayout.OVER_UNDER))
+        assertEquals("nebula://3d", chosen("nebula://3d", threeD))
+        assertEquals("nebula://x", chosen("nebula://3d", threeD, file("nebula://x")))
+    }
+
     @Test fun `none when every file is HDR, Dolby Vision or 3D`() {
         assertNull(chosen("nebula://x", file("nebula://x", hdr = true), file("nebula://dv").copy(hdrFormat = "DV 8"), file("nebula://3d").copy(playable = false, threeD = true)))
     }

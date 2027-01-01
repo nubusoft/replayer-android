@@ -19,6 +19,8 @@ import androidx.media3.extractor.TrackOutput
 internal data class FromFile(
     /** In an MKV, which one it is among those of its kind, from 1 (standard F65). */
     val place: Int?,
+    /** In an MKV in 3D, the right eye is the first of the two (standard F124). */
+    val rightFirst: Boolean = false,
 ) {
     /** What only its first sample tells ([soundKind]). Not part of what makes two formats the same: a TrueHD's or a DD+'s comes after its format. */
     @Volatile var sound: String? = null

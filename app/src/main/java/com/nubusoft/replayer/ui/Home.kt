@@ -424,7 +424,7 @@ private fun isGone(repo: CatalogRepository, p: Playing) =
 /** What was left, ready to go on, with the episode after it. Blocking. */
 private fun goOn(repo: CatalogRepository, p: Playing, prefs: com.nubusoft.replayer.data.UserPrefs): Route.Play {
     val file = repo.filesOf(p).firstOrNull { it.uri == p.uri }
-    val req = PlayRequest(p.card, p.uri, p.season, p.episode, file?.hdr ?: false, file?.fps)
+    val req = PlayRequest(p.card, p.uri, p.season, p.episode, file?.hdr ?: false, file?.fps, stereo = file?.stereo)
     val next = if (p.season == null) null else runCatching { nextEpisode(repo, req, prefs.playback(repo.originalLanguage(p.card))) }.getOrNull()
     return Route.Play(req, resume = true, next = next)
 }
@@ -443,7 +443,7 @@ private fun goOnElsewhere(repo: CatalogRepository, w: Watching, prefs: com.nubus
     val playback = prefs.playback(title?.originalLanguage)
     val best = SourcePicker.best(files, playback, Playback.deviceCaps())
     if (!tv || best == null) return Route.Title(p.card)
-    val req = PlayRequest(p.card, best.uri, p.season, p.episode, best.hdr, best.fps)
+    val req = PlayRequest(p.card, best.uri, p.season, p.episode, best.hdr, best.fps, stereo = best.stereo)
     return Route.Play(req, next = runCatching { nextEpisode(repo, req, playback) }.getOrNull(), leftMs = w.point.durationMs)
 }
 

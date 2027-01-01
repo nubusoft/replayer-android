@@ -528,7 +528,7 @@ class RemoteConfigServer private constructor(
                     .put("engine", prefs.playerEngine.name.takeIf { com.nubusoft.replayer.player.mpvAvailable })
                     .put("audioDecoding", prefs.audioDecoding.name).put("prepare", prefs.prepare).put("addonAhead", prefs.addonAhead)
                     .put("volumeBoost", prefs.volumeBoost).put("volumeBoostOptions", JSONArray(BOOST_LEVELS))
-                    .put("dolbyVisionConvert", prefs.dolbyVisionConvert)
+                    .put("dolbyVisionConvert", prefs.dolbyVisionConvert).put("stereo2d", prefs.stereo2d)
                     // TVs only: absent elsewhere, so the page doesn't show it.
                     .apply { if (isTv(app)) put("matchFrameRate", prefs.matchFrameRate).put("matchResolution", prefs.matchResolution).put("preview", prefs.preview) },
             )
@@ -772,6 +772,9 @@ class RemoteConfigServer private constructor(
             }
             if (p.has("dolbyVisionConvert")) {
                 val v = bool(p, "dolbyVisionConvert", "playback"); saves += { prefs.dolbyVisionConvert = v }
+            }
+            if (p.has("stereo2d")) {
+                val v = bool(p, "stereo2d", "playback"); saves += { prefs.stereo2d = v }
             }
             if (p.has("matchResolution")) {
                 if (!isTv(app)) throw invalid("playback.matchResolution")

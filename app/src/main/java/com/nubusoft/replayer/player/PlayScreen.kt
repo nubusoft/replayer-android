@@ -115,6 +115,8 @@ data class PlayRequest(
     val fps: Double? = null,
     /** Plain video selected from the parsed NZB. [uri] remains the release's, or the file's own. */
     val nzbFile: NzbFile? = null,
+    /** How its name says that it keeps two eyes, if it is in 3D; its header has the last word. */
+    val stereo: Stereo? = null,
 ) {
     val key: String get() = if (isLoose || card.type == MediaType.SERIES && episode == null) uri else if (season == null || episode == null) movieKey(card) else episodeKey(card, season, episode)
     /** A Usenet release found by its name: of no title, so without a page. */
@@ -613,6 +615,15 @@ private fun EnginePlayer(
         return
     }
     engine.subtitleDelayMs = subtitleDelayMs
+    var headerStereo by remember { mutableStateOf(stereoOf(engine.player.currentTracks)) }
+    DisposableEffect(engine) {
+        val listener = object : Player.Listener {
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) { stereoOf(tracks)?.let { headerStereo = it } }
+        }
+        engine.player.addListener(listener)
+        onDispose { engine.player.removeListener(listener) }
+    }
+    engine.stereo = (headerStereo ?: FileFactsStore.of(req.uri)?.stereo ?: req.stereo).takeIf { userPrefs.stereo2d }
     // The catalog doesn't always say (Continue watching, untagged files): MPV reports the transfer once it has decoded
     // video. Read from the stream, never guessed from an error.
     if (mpvAvailable && engine is MpvEngine) LaunchedEffect(engine) {

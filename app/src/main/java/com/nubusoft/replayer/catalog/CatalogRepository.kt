@@ -399,7 +399,7 @@ class NebulaReader private constructor(private val conn: SQLiteConnection, table
                         fps = probe?.fps,
                         season = if (episodes) st.getLong(10).toInt() else null,
                         episode = if (episodes) st.getLong(11).toInt() else null,
-                        playable = !threeD, threeD = threeD,
+                        threeD = threeD,
                     ).filledFrom(releaseFacts(text(st, 9))),
                 )
             }

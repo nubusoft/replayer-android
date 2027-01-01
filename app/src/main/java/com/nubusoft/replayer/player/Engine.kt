@@ -6,6 +6,9 @@ import android.content.Context
 import android.view.SurfaceView
 import androidx.annotation.OptIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.C
@@ -73,6 +76,8 @@ internal interface PlaybackEngine {
     /** The app is back: whether it has to load again what [letGo] freed. */
     fun takeBack(): Boolean = false
     var subtitleDelayMs: Int
+    /** How the file keeps two eyes, to show one of them (standard B328); null: nothing is cut. The player sets it, and again when the header says. */
+    var stereo: Stereo?
     /** Whether the volume boost can act on this engine at all (it still can't on a bitstreamed track). */
     val boostable: Boolean
     /** The volume boost as a factor, for sound that the app encodes itself. */
@@ -235,6 +240,8 @@ internal class ExoEngine(
         get() = renderers.subtitleDelayMs
         set(v) { renderers.subtitleDelayMs = v }
 
+    override var stereo: Stereo? by mutableStateOf(null)
+
     override val boostable = true
     override fun setBoost(gain: Float) { renderers.boost = gain }
     override val converts: Boolean get() = renderers.route.value?.converted != null
@@ -252,7 +259,7 @@ internal class ExoEngine(
     override fun Video(fit: VideoFit, controlsVisible: Boolean, style: SubtitleStyle, modifier: Modifier) {
         AndroidView(
             factory = {
-                PlayerView(it).apply {
+                EyeView(it).apply {
                     this.player = this@ExoEngine.player
                     useController = false
                     isFocusable = false
@@ -265,6 +272,7 @@ internal class ExoEngine(
             },
             update = { view ->
                 currentFit = fit
+                view.stereo = stereo
                 applyFit(view, fit)
                 view.subtitleView?.follow(style, controlsVisible)
                 styled?.setSizePercent(style.size)
@@ -338,7 +346,8 @@ internal class MpvEngine(context: Context, private val req: PlayRequest, private
     private val lost = LostFrames({ ms, then -> main.postDelayed(then, ms) }, player::dropped).also(player::addListener)
     override val traffic get() = player.traffic
 
-    override fun load(link: ResolvedLink, positionMs: Long) = player.load(link, positionMs, mediaItem(link, req))
+    override fun load(link: ResolvedLink, positionMs: Long) =
+        player.load(link, positionMs, mediaItem(link, req), stereo = stereo)
 
     override fun cutShort(e: PlaybackException) = if (player.endedEarly) null else false
 
@@ -352,6 +361,9 @@ internal class MpvEngine(context: Context, private val req: PlayRequest, private
     override var subtitleDelayMs: Int
         get() = player.subtitleDelayMs
         set(v) { player.subtitleDelayMs = v }
+
+    override var stereo: Stereo? = null
+        set(v) { if (field != v) { field = v; player.stereo = v } }
 
     override val boostable get() = player.boostable
     override val outputBitstream: Boolean? get() = player.outputBitstream

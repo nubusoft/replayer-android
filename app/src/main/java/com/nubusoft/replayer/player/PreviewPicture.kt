@@ -16,9 +16,9 @@ import androidx.media3.exoplayer.video.VideoRendererEventListener
 
 /* The preview's picture: never HDR nor Dolby Vision, so the TV doesn't change its own because of it (standard B227). */
 
-/** Whether a preview shows a file, by the file's own header. In 3D the picture would show twice (B328). */
+/** Whether a preview shows a file, by the file's own header. In 3D only if one eye can be shown alone, or the screen does 3D (B328). */
 @OptIn(UnstableApi::class)
-internal fun normalPicture(video: Format, supported: Boolean) = supported && video.stereoMode <= C.STEREO_MODE_MONO &&
+internal fun normalPicture(video: Format, supported: Boolean, stereo2d: Boolean = true) = supported && (!video.threeD || !stereo2d || video.stereo != null) &&
     video.sampleMimeType != MimeTypes.VIDEO_DOLBY_VISION && DvCodec.parse(video.codecs) == null && !isHdr(video.colorInfo?.colorTransfer)
 
 @OptIn(UnstableApi::class)

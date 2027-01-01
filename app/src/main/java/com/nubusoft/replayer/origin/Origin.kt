@@ -2,6 +2,7 @@
 // Copyright the Replayer authors
 package com.nubusoft.replayer.origin
 
+import com.nubusoft.replayer.player.stereoIn
 import com.nubusoft.replayer.catalog.*
 import com.nubusoft.replayer.data.KeptStore
 import com.nubusoft.replayer.data.Refusals
@@ -101,7 +102,7 @@ private val NZB_LOCKS = com.nubusoft.replayer.data.KeyLocks()
 internal data class Release(val id: String, val name: String, val type: MediaType?, val tmdb: Long?, val attrs: Map<String, String>) {
     fun source(index: Int): Source {
         fun number(key: String) = attrs[key]?.trimStart('S','E')?.toIntOrNull()
-        val threeD = isThreeD(name)
+        val stereo = stereoIn(name)
         val sound = SourceInfo.audio(attrs["audio"].orEmpty())
         // Its catalog names the format and never says Atmos, which the name does.
         val atmos = sound.atmos || name.contains("atmos", true)
@@ -110,14 +111,9 @@ internal data class Release(val id: String, val name: String, val type: MediaTyp
                 when (it.trim().lowercase()) { "spa" -> "es"; "eng" -> "en"; "fra", "fre" -> "fr"; "ita" -> "it"; "deu", "ger" -> "de"; else -> it.takeIf { code -> code.length == 2 } }
             }, SourceInfo.withAtmos(sound.codecs, atmos), atmos,
             attrs["size"]?.toLongOrNull() ?: 0, videoCodec = attrs["video"],
-            season = number("season"), episode = number("episode"), playable = !threeD, threeD = threeD, name = name).filledFrom(factsIn(name))
+            season = number("season"), episode = number("episode"), threeD = stereo != null, stereo = stereo, name = name).filledFrom(factsIn(name))
     }
 }
-
-/** "3D" alone may be the title, and SBS alone a television channel. In two steps: as one expression it would go through the rest of the text again for each `3D` in it. */
-internal fun isThreeD(text: String) = text.lineSequence().any { line -> THREE_D.find(line)?.let { PACKED.find(line, it.range.last + 1) } != null }
-private val THREE_D = Regex("""\b3D\b""", RegexOption.IGNORE_CASE)
-private val PACKED = Regex("""\b(H|HALF|F|FULL)?[-. ]?(SBS|OU|TAB)\b""", RegexOption.IGNORE_CASE)
 
 internal fun releases(bytes: ByteArray): List<Release> {
     val xml = bytes.decodeToString(throwOnInvalidSequence = true)

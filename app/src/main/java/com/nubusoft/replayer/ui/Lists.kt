@@ -191,7 +191,7 @@ fun SearchScreen(repo: CatalogRepository, nav: Navigator, opened: Boolean = fals
                     ActionChip("Origin · " + release.name, {
                         val card = TitleCard(0, 0, release.type ?: com.nubusoft.replayer.catalog.MediaType.MOVIE,
                             release.name, null, null, null, null, com.nubusoft.replayer.catalog.Quality.UNKNOWN, false)
-                        nav.open(Route.Play(com.nubusoft.replayer.player.PlayRequest(card, "origin:" + release.id)))
+                        nav.open(Route.Play(com.nubusoft.replayer.player.PlayRequest(card, "origin:" + release.id, stereo = com.nubusoft.replayer.player.stereoIn(release.name))))
                     })
                 }
             }

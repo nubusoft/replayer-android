@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- 3D films, side by side or one over the other, are shown in 2D: one eye's picture alone, in its right shape. Play and the preview choose one only when
+  the title has nothing else. Settings → Playback → "Show 3D in 2D" turns it off for a screen that shows 3D.
 - With a TMDB key, the titles of your addons are also in New and Top rated on Home, and the grids can be ordered by rating, year and title with addons alone too. What TMDB says of them is read in the background, and what is on screen doesn't move as it comes (standard 68.12.5).
 - Each list of an addon is a row of its own on Home, after the others, 12 at most of each addon. A switch in the addon's row of Settings hides them.
 

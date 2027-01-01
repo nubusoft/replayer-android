@@ -176,9 +176,13 @@ unwatched episodes preferred. Over the same dimmed backdrop as the other tabs (T
   device there is no Play but `title_unplayable`, and the focus goes to the files (episodes), where each can still be tried.
 - **Files that can't be loaded** (standard B330; `TitleDetail.filesFailed`: none here, and the provider failed): the page opens all the same, with
   `files_failed` and a focused Retry where Play goes. While they are asked for again a spinner stands in for the message.
-- **3D files are never chosen by themselves** (`Source.threeD`, standard B328): no Android API says whether the screen does 3D, and elsewhere
-  the picture shows twice. They count as not playable, with a "3D" tag, and can be picked from the list. A file whose own header says so
-  (`FileFacts.threeD`, stored as `3d`, standard F120) is marked the same way; facts kept without `3d` count as not read yet and are read again.
+- **3D files are shown in 2D** (`Source.threeD` and `Source.stereo`, standard B328): one eye's picture, cut where it is drawn. `Stereo` is the
+  layout, from the name (`stereoIn`) or the header (`Format.stereo`, kept in `FileFacts`), which wins; `Stereo.cut` is the part to show and
+  its shape. The player gives it to the engine (`PlaybackEngine.stereo`, null when nothing is cut). ExoPlayer's `EyeView` lays the video's
+  surface out at twice the size of a window that clips it: same decoder, same surface, HDR as ever. `SourcePicker` and the preview take one only
+  when the title has nothing else. While the layout isn't known (Nebula's `(3D)` before the header is read) they count as not playable
+  (`Source.plays`) and play as stored when picked. With the setting off (`UserPrefs.stereo2d`) the screen does 3D: all play as stored, and are
+  chosen by the same rule. The facts keep the header's as `layout` (F120); those in 3D without one are read again.
 - **An episode with no file that plays here is never started by itself, nor another in its place** (standard B329; `SourcePicker.best`
   returns only files that play here). Next episode: no card, and when the episode before it ends the player closes onto the title page
   (`Route.Title.blocked`, from `blockedAfter`), which opens on that episode's season with `title_unplayable` instead of Play and the focus
@@ -191,7 +195,7 @@ Rules B225 to B233 of the shared standard. One second on a Continue watching car
   the file that was left if it isn't above 1080p; else another of the same film or episode: one of 1080p (the user's language first, then the
   smallest), else the lightest, and one above 1080p only if there is nothing lighter. With none, the artwork stays. Another file must be the
   same cut: one whose header says a length more than 60 s away from the left one's is closed and the next is tried, in the same 10 s
-  (`otherCut`; lengths are remembered until the app starts anew). Never one in 3D (B328)
+  (`otherCut`; lengths are remembered until the app starts anew). One in 3D only if there is no other (B328)
   nor of a provider that is off: for a title left on one (F7), the file that OK would play from a provider that is on takes the place of the
   one left, and the same rule goes on from there (`choose`).
 - **Another file from Usenet comes last** (B228), even after one above 1080p. Origin is only asked for its files when no other will do, or

@@ -367,6 +367,9 @@ private fun PlaybackSection() {
                 SelectChip(stringResource(R.string.dv_convert), prefs.dolbyVisionConvert, { prefs.dolbyVisionConvert = !prefs.dolbyVisionConvert })
             }
         }
+        SettingRow(stringResource(R.string.stereo_2d), stringResource(R.string.stereo_2d_help)) {
+            Chips { SelectChip(stringResource(R.string.forced_subtitles_on), prefs.stereo2d, { prefs.stereo2d = !prefs.stereo2d }) }
+        }
         if (isTv()) SettingRow(stringResource(R.string.match_frame_rate), stringResource(R.string.match_frame_rate_help)) {
             Chips {
                 SelectChip(stringResource(R.string.match_frame_rate_on), prefs.matchFrameRate, { prefs.matchFrameRate = !prefs.matchFrameRate })

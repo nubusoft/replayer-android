@@ -221,7 +221,7 @@ class Addons(
         // Shown before it is kept, which takes a moment.
         revision.intValue++
         if (body != null) lists?.put(addon.id, of, body) { isThere(addon) } else if (answer.failure == null) lists?.forget(addon.id, of)
-        answer.files.filter { it.source.playable }.ifEmpty { null }?.let { playable ->
+        answer.files.filter { it.source.playable }.let { all -> all.filterNot { it.source.threeD }.ifEmpty { all } }.ifEmpty { null }?.let { playable ->
             titles.noteBest(addon, of.type, of.tmdb, playable.maxOf { it.source.quality }, playable.any { it.source.hdr })
         }
         return shown
