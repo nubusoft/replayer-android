@@ -5,6 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [1.2.0] - 2027-01-01
 
 ### Added
+- Filter My List by films or series, genre, year, 4K, HDR and sound. Sort by date added, popularity, rating, release date or title. Each tab keeps its own choices and place.
 - Trakt, in Settings and on the phone page: linked with a code, what you watch is told to it, and watched marks, Continue watching and My List stay the same on all your devices.
   It is off until you link it, and for now only development builds have it: the released app isn't registered at Trakt yet.
 - What is watched, left halfway or listed on another device comes in. A title of your Trakt list that no source has is in My List all the same.
@@ -13,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - With a TMDB key, the titles of your addons are also in New and Top rated on Home, and the grids can be ordered by rating, year and title with addons alone too. What TMDB says of them is read in the background, and what is on screen doesn't move as it comes (standard 68.12.5).
 - Each list of an addon is a row of its own on Home, after the others, 12 at most of each addon. A switch in the addon's row of Settings hides them.
 - Where there is nothing to show because your addons' titles need a TMDB key, Replayer says so, with a button that opens the key's field.
-- OK, or a tap, on a file marked in red because it couldn't be read says why, with a button to play it all the same. The mark stays until the file can be read or the title's page is left.
+- OK, or a tap, on a file marked in red because it couldn't be read shows the reason and known technical details. Retry reads it again without closing the dialog, or choose Play to try it anyway (standard 68.12.6). The mark stays until the file can be read or the title's page is left.
 
 ### Changed
 - While Trakt is linked, marking as not watched asks first, as Trakt also deletes the plays that other apps told it.
