@@ -6,7 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 - On the phone page, Open Trakt opens a new tab, and the page with the code stays behind it (standard 68.18.0).
-- A random episode of a series is drawn among those that can be played, and if there are none Replayer says so, also on the series' page (standard 68.19.0).
+- On the phone page, Trakt's buttons have space under them too, so the text below no longer touches them.
+- A random episode of a series is drawn among those that can be played, and if none comes out Replayer says so, also on the series' page (standard 68.19.1).
 
 ## [1.2.0] - 2027-01-01
 

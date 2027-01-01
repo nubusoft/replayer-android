@@ -1,9 +1,9 @@
 <!-- es -->
 Replayer 1.2.1
 
-Al vincular Trakt desde la página del móvil, Trakt se abre en otra pestaña y el código sigue a la vista en la anterior.
+Al vincular Trakt desde la página del móvil, Trakt se abre en otra pestaña y el código sigue a la vista en la anterior. Los botones de Trakt de esa página ya no quedan pegados al texto de debajo. Replayer usa Trakt, pero no está avalado ni certificado por Trakt.
 
-Un episodio aleatorio de una serie sale siempre de entre los que se pueden reproducir, y si no hay ninguno, Replayer lo dice.
+Un episodio aleatorio de una serie sale siempre de entre los que se pueden reproducir, y si no sale ninguno, Replayer lo dice, también en la página de la serie.
 
 **Instalación**
 Instala el APK sobre tu versión actual para conservar tus ajustes.
@@ -14,9 +14,9 @@ El de Replayer es `replayer-1.2.1-source.tar.gz`. El de cada parte que incluye s
 <!-- en -->
 Replayer 1.2.1
 
-When you link Trakt from the phone page, Trakt opens in a new tab and the code stays on the page behind it.
+When you link Trakt from the phone page, Trakt opens in a new tab and the code stays on the page behind it. Trakt's buttons on that page no longer touch the text below them. Replayer uses Trakt but is not endorsed or certified by Trakt.
 
-A random episode of a series is always one that can be played, and if there is none, Replayer says so.
+A random episode of a series is always one that can be played, and if none comes out, Replayer says so, also on the series' page.
 
 **Installation**
 Install the APK over your current version to keep your settings.
