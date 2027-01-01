@@ -1021,4 +1021,4 @@ private fun rememberRandomEpisode(repo: CatalogRepository, card: TitleCard, pref
 }
 
 @Composable
-private fun RandomNone() = Text(stringResource(R.string.random_none), color = Tokens.textPrimary, style = LocalTextStyle.current.overArt())
+private fun RandomNone() = Text(stringResource(R.string.random_none), color = Tokens.textSecondary, style = LocalTextStyle.current.overArt())
