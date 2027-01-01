@@ -15,7 +15,7 @@ data class PlaybackPrefs(
     val maxQuality: Quality? = null,
     val preferAtmos: Boolean = true,
     val preferRemux: Boolean = true,
-    /** 3D files are shown in 2D, so they can be picked when there is nothing else (standard B328). */
+    /** 3D files are shown in 2D, for which their layout has to be known (standard B328). */
     val stereo2d: Boolean = true,
 )
 

@@ -134,7 +134,7 @@ data class Source(
     val hdrFormat: String? = null,
     val subtitles: List<String> = emptyList(),
     val audioTracks: List<AudioTrack> = emptyList(),
-    /** False once the file was read and this device can't decode its video. What being in 3D changes is in [canPlay]. */
+    /** False once the file was read and this device can't decode its video. What being in 3D changes is in [plays]. */
     val playable: Boolean = true,
     /** Both eyes are in its picture: no Android API says whether the screen does 3D, and elsewhere it shows twice. See [plays]. */
     val threeD: Boolean = false,
@@ -154,10 +154,7 @@ data class Source(
     val name: String = "",
 ) {
     /** Whether it shows well here. [stereo2d]: the setting that shows 3D in 2D, which needs its [stereo]; off, the screen does 3D (standard B328). */
-    fun canPlay(stereo2d: Boolean) = playable && (!threeD || !stereo2d || stereo != null)
-
-    /** Whether it can be started without the user having picked it. */
-    fun plays(stereo2d: Boolean) = canPlay(stereo2d) && (!threeD || stereo2d)
+    fun plays(stereo2d: Boolean) = playable && (!threeD || !stereo2d || stereo != null)
 }
 
 /** One audio track: its ISO 639-1 language (null when the file doesn't say) and its name, "DD+ 5.1". */

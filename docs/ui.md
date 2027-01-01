@@ -180,8 +180,8 @@ unwatched episodes preferred. Over the same dimmed backdrop as the other tabs (T
   its shape. The player gives it to the engine (`PlaybackEngine.stereo`, null when nothing is cut). ExoPlayer's `EyeView` lays the video's
   surface out at twice the size of a window that clips it: same decoder, same surface, HDR as ever. `SourcePicker` and the preview take one only
   when the title has nothing else. While the layout isn't known (Nebula's `(3D)` before the header is read) they count as not playable
-  (`Source.canPlay`) and play as stored when picked. With the setting off (`UserPrefs.stereo2d`) the screen does 3D: all play as stored, and none is
-  chosen by itself (`Source.plays`). The facts keep the header's as `layout` (F120); those in 3D without one are read again.
+  (`Source.plays`) and play as stored when picked. With the setting off (`UserPrefs.stereo2d`) the screen does 3D: all play as stored, and are
+  chosen by the same rule. The facts keep the header's as `layout` (F120); those in 3D without one are read again.
 - **An episode with no file that plays here is never started by itself, nor another in its place** (standard B329; `SourcePicker.best`
   returns only files that play here). Next episode: no card, and when the episode before it ends the player closes onto the title page
   (`Route.Title.blocked`, from `blockedAfter`), which opens on that episode's season with `title_unplayable` instead of Play and the focus

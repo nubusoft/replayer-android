@@ -93,7 +93,7 @@ class FileFactsTest {
         val sbs = Stereo(StereoLayout.SIDE_BY_SIDE)
         val known = facts.copy(playable = true, threeD = true, stereo = sbs).applyTo(listed.copy(threeD = true))
         assertTrue("its header says how", known.playable && known.stereo == sbs)
-        assertFalse("still not known", facts.copy(playable = true, threeD = true).applyTo(listed).canPlay(stereo2d = true))
+        assertFalse("still not known", facts.copy(playable = true, threeD = true).applyTo(listed).plays(stereo2d = true))
         assertEquals("the header wins over the name", sbs, known.copy(stereo = Stereo(StereoLayout.OVER_UNDER)).let(facts.copy(stereo = sbs)::applyTo).stereo)
         assertNull("stored before it was asked how", FileFacts.parse(facts.copy(threeD = true).toJson()).threeD)
         assertEquals("ou-r", facts.copy(threeD = true, stereo = Stereo(StereoLayout.OVER_UNDER, rightFirst = true)).toJson().getString("layout"))

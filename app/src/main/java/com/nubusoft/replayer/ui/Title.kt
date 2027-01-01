@@ -808,7 +808,7 @@ private fun SourceLine(s: Source, best: Boolean, label: String?, scrolling: Bool
             if (s.quality == Quality.UNKNOWN) "" else qualityLabel(s.quality), if (phone) Modifier else Modifier.widthIn(min = Specs.FileRow.qualityWidth),
             if (best) Tokens.accentText else Tokens.textPrimary, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
         )
-        val plays = s.canPlay(LocalPrefs.current.stereo2d)
+        val plays = s.plays(LocalPrefs.current.stereo2d)
         if (!plays) Tag(stringResource(R.string.file_unplayable), textColor = Tokens.danger)
         if (!s.ready) Tag(stringResource(R.string.file_not_ready), textColor = Tokens.textPrimary)
         if (s.cut) Tag(stringResource(R.string.file_incomplete), textColor = Tokens.danger)

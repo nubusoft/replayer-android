@@ -385,7 +385,7 @@ class CatalogRepositoryTest {
         CatalogDb.open(file).use { it.exec("UPDATE rb_movie_links SET raw_quality = '4K (3D)' WHERE id = 11") }
         repo = CatalogRepository.open(file)!!
         val files = repo.movieSources(1).associateBy { it.linkId }
-        assertTrue(files.getValue(11).threeD && !files.getValue(11).canPlay(stereo2d = true))
+        assertTrue(files.getValue(11).threeD && !files.getValue(11).plays(stereo2d = true))
         assertTrue(files.getValue(10).playable)
         assertEquals(10L, SourcePicker.best(files.values.toList(), PlaybackPrefs(), DeviceCaps(Quality.UHD, true))?.linkId)
     }

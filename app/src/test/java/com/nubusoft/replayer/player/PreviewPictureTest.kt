@@ -39,7 +39,7 @@ class PreviewPictureTest {
     @Test fun `neither 3D that can't be cut nor what can't be decoded`() {
         assertTrue("one eye alone", shown(null, stereo = C.STEREO_MODE_TOP_BOTTOM))
         assertFalse("nobody knows how", shown(null, stereo = C.STEREO_MODE_STEREO_MESH))
-        assertFalse("the setting is off", normalPicture(Format.Builder().setStereoMode(C.STEREO_MODE_TOP_BOTTOM).build(), true, stereo2d = false))
+        assertTrue("the setting is off: the screen shows it", normalPicture(Format.Builder().setStereoMode(C.STEREO_MODE_STEREO_MESH).build(), true, stereo2d = false))
         assertFalse(shown(null, supported = false))
     }
 

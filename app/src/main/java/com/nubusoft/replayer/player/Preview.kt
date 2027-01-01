@@ -352,13 +352,14 @@ private suspend fun play(
                 TrackDefaults(prefs.trackCombos, prefs.forcedSubtitles, original),
             )
             film.bars = barred[uri] ?: Bars.NONE
-            film.stereo = stereo
+            val eye = stereo.takeIf { choosing.stereo2d }
+            film.stereo = eye
             film.player = player
             player.play()
             inTime { told.picture.await() }
             val began = SystemClock.elapsedRealtime()
             // While the still picture hides it.
-            if (uri !in barred) film.surface?.let { barsOf(it, stereo) }?.let { barred[uri] = it; film.bars = it }
+            if (uri !in barred) film.surface?.let { barsOf(it, eye) }?.let { barred[uri] = it; film.bars = it }
             if (BuildConfig.DEBUG) android.util.Log.d("replayer.preview", "bars: ${barred[uri] ?: "can't be seen"}")
             coroutineScope {
                 val appearing = launch { film.appear() }
