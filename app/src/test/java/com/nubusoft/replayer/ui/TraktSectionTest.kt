@@ -77,6 +77,19 @@ class TraktSectionTest {
         text("Trakt can't be reached. What is pending will be sent later.").assertExists()
     }
 
+    /** B994 */
+    @Test fun `on a phone the address opens in the device's browser`() {
+        interfaceMode.value = InterfaceMode.TOUCH
+        state.value = TraktState.Code("ABCD1234", "https://auth.trakt.tv/activate")
+        compose.waitForIdle()
+        press("Open Trakt")
+        activity.onActivity {
+            val opened = org.robolectric.Shadows.shadowOf(it).nextStartedActivity
+            assertEquals(android.content.Intent.ACTION_VIEW to "https://auth.trakt.tv/activate", opened.action to opened.dataString)
+            assertEquals("no app is named, this one included", null, opened.component)
+        }
+    }
+
     /** B996 */
     @Test fun `says when the last sync ended`() {
         val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()

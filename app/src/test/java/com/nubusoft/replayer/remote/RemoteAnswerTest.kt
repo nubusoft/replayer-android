@@ -126,6 +126,14 @@ class RemoteAnswerTest {
         assertEquals("unlinked", settings().getJSONObject("trakt").getString("state"))
     }
 
+    /** B994: the page with the code stays behind Trakt's. */
+    @Test fun `Trakt's address opens in a new tab`() {
+        val page = RemotePage.html(app, "en")
+        assertTrue(page.contains("el('a', {className: 'button', href: t.url, target: '_blank', rel: 'noopener noreferrer'}, \"Open Trakt\")"))
+        assertFalse("a script doesn't open addresses", Regex("""[^\w.]open\(|window\.open|location\.(href|assign|replace)|location\s*=[^=]""").containsMatchIn(page))
+        assertEquals("the other link is the theme's file", listOf("t.url", "url"), Regex("href: ([\\w.]+)").findAll(page).map { it.groupValues[1] }.toList())
+    }
+
     /** B810 */
     @Test fun `another repository to look in is kept, and none is the official one`() {
         assertEquals(200 to "", send("""{"app": {"updateSource": "https://git.example.org/me/replayer/"}}"""))

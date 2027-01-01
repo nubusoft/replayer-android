@@ -54,6 +54,8 @@ object RemotePage {
                   border-radius: var(--r-field); padding: 10px 12px; font-size: 15px; }
           button { background: var(--accent-fill); color: var(--on-accent); font-family: inherit; border: none; border-radius: var(--r-button); padding: 10px 16px;
                    font-size: 15px; margin-top: 12px; }
+          a.button { display: inline-block; background: var(--accent-fill); color: var(--on-accent); border-radius: var(--r-button); padding: 10px 16px;
+                     font-size: 15px; margin-top: 12px; text-decoration: none; }
           button.secondary { background: transparent; border: 1px solid var(--line); color: var(--text); margin-left: 8px; }
           .order { display: flex; align-items: center; margin-bottom: 8px; font-size: 15px; }
           .order span { flex: 1; }
@@ -268,7 +270,8 @@ object RemotePage {
           switch (t.state) {
             case 'starting': return [hint(${js(R.string.trakt_starting)}), cancel];
             case 'code': return [el('p', {}, fill(${js(R.string.trakt_code_help)}, t.url)), el('p', {className: 'code'}, t.code),
-              button(${js(R.string.trakt_open)}, () => open(t.url, '_blank', 'noopener,noreferrer')), cancel];
+              // A link, not a window opened by script, which may take the place of this page, and the code with it.
+              el('a', {className: 'button', href: t.url, target: '_blank', rel: 'noopener noreferrer'}, ${js(R.string.trakt_open)}), cancel];
             case 'choose': return [el('p', {}, ${js(R.string.trakt_choose)}),
               button(${js(R.string.trakt_merge)}, act('merge')), hint(${js(R.string.trakt_merge_help)}),
               button(${js(R.string.trakt_discard)}, () => question(${js(R.string.trakt_discard)}, el('p', {}, ${js(R.string.trakt_discard_warning)}), ${js(R.string.trakt_discard_confirm)}, act('discard')), true), hint(${js(R.string.trakt_discard_help)}),

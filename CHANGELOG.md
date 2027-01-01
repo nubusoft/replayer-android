@@ -2,6 +2,11 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] - 2027-01-01
+
+### Fixed
+- On the phone page, Open Trakt opens a new tab, and the page with the code stays behind it (standard 68.18.0).
+
 ## [1.2.0] - 2027-01-01
 
 ### Added
