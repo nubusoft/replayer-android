@@ -346,7 +346,8 @@ internal class MpvEngine(context: Context, private val req: PlayRequest, private
     private val lost = LostFrames({ ms, then -> main.postDelayed(then, ms) }, player::dropped).also(player::addListener)
     override val traffic get() = player.traffic
 
-    override fun load(link: ResolvedLink, positionMs: Long) = player.load(link, positionMs, mediaItem(link, req))
+    override fun load(link: ResolvedLink, positionMs: Long) =
+        player.load(link, positionMs, mediaItem(link, req), stereo = null) // STEREO HOOK (B328): the file's [Stereo] goes here.
 
     override fun cutShort(e: PlaybackException) = if (player.endedEarly) null else false
 

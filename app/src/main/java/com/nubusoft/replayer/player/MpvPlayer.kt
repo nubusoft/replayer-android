@@ -114,7 +114,7 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
     private var tracks = emptyList<MpvTrack>()
     // Before init: mpv speaks as soon as it is listened to.
     private val told = MpvTrackList({ besideUris.isNotEmpty() }, ::readTracks) { list ->
-        main.post { tracks = list; video = list.firstOrNull { it.type == "video" && it.selected }; showSubtitles(); logTracks(list); checkPicture(); invalidateIfAlive() }
+        main.post { tracks = list; video = list.firstOrNull { it.type == "video" && it.selected }; if (stereo != null) showEye(); showSubtitles(); logTracks(list); checkPicture(); invalidateIfAlive() }
     }
     private var trackParams = TrackSelectionParameters.DEFAULT
     private var speed = 1f
@@ -179,8 +179,24 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
         } else main.postDelayed(::checkCore, CORE_CHECK_MS)
     }
 
+    /** The file's two eyes, when only one of them is to be shown (standard B328); null shows the whole picture. Each [load] sets it. */
+    var stereo: Stereo? = null
+        set(v) { field = v; showEye() }
+
+    /** What mpv was last told of it. */
+    private var eye = mpvStereoProperties(null, null, null)
+
+    /** When a file starts, and again when its size is known. */
+    private fun showEye() {
+        // The list comes before mpv selects anything, and waiting for that would show the first picture in the wrong shape.
+        val videos = tracks.filter { it.type == "video" }
+        val frame = videos.firstOrNull { it.selected } ?: videos.firstOrNull()
+        val properties = mpvStereoProperties(stereo, frame?.width, frame?.height)
+        if (properties != eye) { eye = properties; setProperties(properties) }
+    }
+
     /** Plays [link] from [positionMs]; replaces whatever was playing. Waits for the surface if it isn't there yet. */
-    fun load(link: com.nubusoft.replayer.nebula.ResolvedLink, positionMs: Long, item: MediaItem, paused: Boolean = false) {
+    fun load(link: com.nubusoft.replayer.nebula.ResolvedLink, positionMs: Long, item: MediaItem, paused: Boolean = false, stereo: Stereo? = null) {
         require(if (link.usenet != null) link.url == "usenet:video" else if (link.network != null) link.url == NETWORK_URL else isPlayableUrl(link.url))
         usenet = link.usenet
         keepTracks()
@@ -188,6 +204,7 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
         mediaItem = item; startMs = positionMs; this.positionMs = positionMs
         loaded = false; ended = false; endedEarly = false; error = null; buffering = true; firstFrame = false; tracks = emptyList(); subtitles = ""; showSubtitles(); durationMs = C.TIME_UNSET
         pending = link; lastLink = link
+        this.stereo = stereo
         playWhenReady = !paused
         if (!paused) requestFocus()
         if (surfaceReady) startPending()
@@ -213,7 +230,7 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
     /** Loads again what [letGo] freed; false when it freed nothing. */
     fun takeBack(): Boolean {
         if (!away) return false
-        load(lastLink!!, positionMs, mediaItem!!, paused = !playWhenReady)
+        load(lastLink!!, positionMs, mediaItem!!, paused = !playWhenReady, stereo = stereo)
         return true
     }
 
@@ -330,7 +347,7 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
             when (property) {
                 "duration" -> durationMs = (value * 1000).toLong()
                 "speed" -> speed = value.toFloat()
-                ASPECT -> aspect = value.toFloat()
+                ASPECT -> frameAspect = value.toFloat()
             }
             invalidateIfAlive()
         }
@@ -388,8 +405,8 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
         private set
 
     /** The shape of the picture as it is shown. Compose state. */
-    var aspect by mutableStateOf(0f)
-        private set
+    val aspect get() = mpvShownAspect(stereo, frameAspect)
+    private var frameAspect by mutableStateOf(0f)
 
     private fun showSubtitles() {
         val track = tracks.firstOrNull { it.type == "sub" && it.selected }
@@ -507,7 +524,7 @@ class MpvPlayer(private val context: Context, bufferBytes: Int? = null) : Simple
 
     /** After an error: load the same URL again where it stopped, paused until it is told to play. */
     override fun handlePrepare(): ListenableFuture<*> {
-        lastLink?.let { if (error != null) load(it, positionMs, mediaItem!!, paused = !playWhenReady) }
+        lastLink?.let { if (error != null) load(it, positionMs, mediaItem!!, paused = !playWhenReady, stereo = stereo) }
         return Futures.immediateVoidFuture()
     }
 
