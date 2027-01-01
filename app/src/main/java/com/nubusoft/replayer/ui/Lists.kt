@@ -200,14 +200,6 @@ fun SearchScreen(repo: CatalogRepository, nav: Navigator, opened: Boolean = fals
     }
 }
 
-/** My List, newest first. Titles are added from their page. */
-@Composable
-fun MyListScreen(nav: Navigator, repo: CatalogRepository?) {
-    val library = LocalLibrary.current
-    @Suppress("UNUSED_VARIABLE") val rev = library.revision.intValue
-    TitleGrid(library.myList(), done = true, grid = rememberLazyGridState(), nav = nav, topInset = LocalStatusInset.current, empty = stringResource(R.string.my_list_empty), beside = true, repo = repo)
-}
-
 /** The sagas with at least two titles, as a poster grid; one opens its own list. */
 @Composable
 fun CollectionsScreen(repo: CatalogRepository, nav: Navigator, topInset: Dp = 0.dp, restore: FocusRestore = rememberFocusRestore()) {

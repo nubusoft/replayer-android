@@ -100,8 +100,7 @@ class ScreensTest(private val theme: String, private val device: String) {
         for (tab in listOf(R.string.nav_movies, R.string.nav_series, R.string.nav_my_list)) {
             press(context.getString(tab))
             check(context.getString(tab))
-            // My List is empty here: nothing in it takes the focus.
-            if (tv && tab != R.string.nav_my_list) intoPage(context.getString(tab), "DUUU")
+            if (tv) intoPage(context.getString(tab), "DUUU")
         }
         // Without a server: only the button that adds one.
         press(context.getString(R.string.nav_network))

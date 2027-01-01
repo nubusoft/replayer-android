@@ -413,7 +413,8 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
     val settingsTabs = remember { FocusRequester() }
     val moviesBar = remember { BarEntry() }
     val seriesBar = remember { BarEntry() }
-    val enterTab = { (when (tab) { Tab.MOVIES -> moviesBar.enter; Tab.SERIES -> seriesBar.enter; else -> null })?.invoke() ?: tabEntry.requestFocus() }
+    val listBar = remember { BarEntry() }
+    val enterTab = { (when (tab) { Tab.MOVIES -> moviesBar.enter; Tab.SERIES -> seriesBar.enter; Tab.MY_LIST -> listBar.enter; else -> null })?.invoke() ?: tabEntry.requestFocus() }
     var barFocused by remember { mutableStateOf(false) }
     // Phones draw under the system bars (the bars fade over the content); wide screens keep the safe area.
     val phone = isPhone()
@@ -499,7 +500,7 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
                 }
                 Tab.MOVIES -> catalog.repo()?.let { BrowseScreen(it, MediaType.MOVIE, nav, moviesBar, opened = tab == Tab.MOVIES) } ?: noCatalog()
                 Tab.SERIES -> catalog.repo()?.let { BrowseScreen(it, MediaType.SERIES, nav, seriesBar, opened = tab == Tab.SERIES) } ?: noCatalog()
-                Tab.MY_LIST -> MyListScreen(nav, catalog.titles)
+                Tab.MY_LIST -> MyListScreen(nav, catalog.titles, listBar)
                 Tab.NETWORK -> NetworkScreen(nav, opened = tab == Tab.NETWORK, onBar = wide && barFocused, networkList, onAdd = { addServer.value = true; tab = Tab.SETTINGS }, onEdit = { editServer.value = it; fromNetwork = true; tab = Tab.SETTINGS }, overArt = tv && hasArt && HomeFocus.value != null)
                 Tab.RANDOM -> catalog.repo()?.let { RandomScreen(it, nav) } ?: noCatalog()
                 Tab.SEARCH -> (catalog.repo() ?: catalog.titles?.takeIf { com.nubusoft.replayer.data.Playback.secrets.hasTmdbKey() && it.seeksTmdb })?.let { SearchScreen(it, nav, opened = tab == Tab.SEARCH) } ?: noCatalog()

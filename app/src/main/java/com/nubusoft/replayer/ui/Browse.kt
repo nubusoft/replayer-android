@@ -87,6 +87,10 @@ import androidx.compose.ui.window.PopupProperties
 import com.nubusoft.replayer.R
 import com.nubusoft.replayer.catalog.BrowseFilter
 import com.nubusoft.replayer.catalog.CatalogRepository
+import com.nubusoft.replayer.catalog.ListEntry
+import com.nubusoft.replayer.catalog.SearchFilter
+import com.nubusoft.replayer.catalog.filteredList
+import com.nubusoft.replayer.catalog.listGenres
 import com.nubusoft.replayer.catalog.MediaType
 import com.nubusoft.replayer.catalog.Sort
 import com.nubusoft.replayer.catalog.SoundChoice
@@ -115,9 +119,36 @@ fun yearRanges(allLabel: String, olderLabel: String): List<YearRange> {
  */
 @Composable
 fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: BarEntry = remember { BarEntry() }, opened: Boolean = false) {
-    var chosenSort by rememberSaveable(type) { mutableStateOf(Sort.POPULAR) }
+    BrowseGrid(repo, type, nav, bar, opened, null)
+}
+
+internal val listSorts = listOf(Sort.RECENTLY_ADDED, Sort.POPULAR, Sort.RATING, Sort.NEWEST, Sort.TITLE)
+
+internal fun List<YearRange>.forList(entries: List<ListEntry>) = filter { range ->
+    range.max == null || entries.any { it.card.year?.let { y -> y <= range.max && (range.min == null || y >= range.min) } == true }
+}
+
+@Composable
+fun MyListScreen(nav: Navigator, repo: CatalogRepository?, bar: BarEntry = remember { BarEntry() }) {
+    val library = LocalLibrary.current
+    val cards = remember(library, library.revision.intValue) { library.myList() }
+    var entries by remember(cards) { mutableStateOf(cards.map { ListEntry(it) }) }
+    LaunchedEffect(cards, repo, repo?.learned?.intValue) {
+        entries = withContext(Dispatchers.IO) { repo?.listEntries(cards) ?: cards.map { ListEntry(it) } }
+    }
+    BrowseGrid(repo, null, nav, bar, false, entries)
+}
+
+@Composable
+private fun BrowseGrid(
+    repo: CatalogRepository?, type: MediaType?, nav: Navigator, bar: BarEntry, opened: Boolean, entries: List<ListEntry>?,
+) {
+    val sorts = if (entries != null) listSorts else requireNotNull(repo).sorts
+    val defaultSort = if (entries != null) Sort.RECENTLY_ADDED else Sort.POPULAR
+    var kind by rememberSaveable { mutableStateOf<MediaType?>(null) }
+    var chosenSort by rememberSaveable(type) { mutableStateOf(defaultSort) }
     // The one chosen may have gone with its provider (B264).
-    val sort = chosenSort.takeIf { it in repo.sorts } ?: Sort.POPULAR
+    val sort = chosenSort.takeIf { it in sorts } ?: defaultSort
     var genre by rememberSaveable(type) { mutableStateOf<String?>(null) }
     var yearIndex by rememberSaveable(type) { mutableStateOf(0) }
     var uhd by rememberSaveable(type) { mutableStateOf(false) }
@@ -126,31 +157,45 @@ fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: 
     // Movies only: the sagas (collections) instead of the single titles.
     var sagas by rememberSaveable(type) { mutableStateOf(false) }
     val years = yearRanges(stringResource(R.string.filter_all_years), stringResource(R.string.filter_older))
-    val filter = BrowseFilter(type, genre = genre, minYear = years[yearIndex].min, maxYear = years[yearIndex].max, uhdOnly = uhd, hdrOnly = hdr, sound = sound, sort = sort)
-    val pages = remember(filter) { Pages(filter) }
-    // After the first page: the catalog answers one query at a time, and the posters matter more than the menu.
-    var genres by remember(type) { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(repo, type, pages.items.isNotEmpty() || pages.done, repo.learned.intValue) {
-        if (pages.items.isNotEmpty() || pages.done) genres = withContext(Dispatchers.IO) { runCatching { repo.genres(type) }.getOrDefault(emptyList()) }
-    }
-    val grid = remember(filter) { LazyGridState() }
-    // Down from the toolbar goes to the poster focus last rested on (Compose's own search lands on the rail instead).
+    val offeredYears = remember(entries, years) { if (entries == null) years else years.forList(entries) }
+    val year = years[yearIndex]
+    val filter = SearchFilter(genre, year.min, year.max, uhd, hdr, sound)
+    val grid = remember(filter, kind, sort) { LazyGridState() }
     val restore = key(sagas) { rememberFocusRestore() }
-    // The sagas have the screen, and [restore], to themselves.
-    LaunchedEffect(pages, repo, sagas) { if (!sagas) pages.read(repo) { fresh, show -> restore.swap(grid, pages.items, fresh, ::titleKey, repo.providers, show) } }
+    val genres: List<String>
+    val items: List<TitleCard>
+    val pages: Pages?
+    if (entries != null) {
+        genres = remember(entries) { entries.listGenres() }
+        items = remember(entries, kind, filter, sort) { entries.filteredList(kind, filter, sort) }
+        pages = null
+    } else {
+        requireNotNull(repo)
+        requireNotNull(type)
+        pages = remember(filter, sort) { Pages(BrowseFilter(type, genre = genre, minYear = year.min, maxYear = year.max, uhdOnly = uhd, hdrOnly = hdr, sound = sound, sort = sort)) }
+        items = pages.items
+        // After the first page: the catalog answers one query at a time, and the posters matter more than the menu.
+        var available by remember(type) { mutableStateOf<List<String>>(emptyList()) }
+        LaunchedEffect(repo, type, pages.items.isNotEmpty() || pages.done, repo.learned.intValue) {
+            if (pages.items.isNotEmpty() || pages.done) available = withContext(Dispatchers.IO) { runCatching { repo.genres(type) }.getOrDefault(emptyList()) }
+        }
+        genres = available
+        // The sagas have the screen, and [restore], to themselves.
+        LaunchedEffect(pages, repo, sagas) { if (!sagas) pages.read(repo) { fresh, show -> restore.swap(grid, pages.items, fresh, ::titleKey, repo.providers, show) } }
 
-    // A list that failed a while ago is asked again as the grid is opened (standard F181).
-    LaunchedEffect(opened, repo) {
-        if (opened && !sagas && withContext(Dispatchers.IO) { repo.retries(type) }) pages.read(repo, again = true) { fresh, show -> restore.swap(grid, pages.items, fresh, ::titleKey, repo.providers, show) }
-    }
+        // A list that failed a while ago is asked again as the grid is opened (standard F181).
+        LaunchedEffect(opened, repo) {
+            if (opened && !sagas && withContext(Dispatchers.IO) { repo.retries(type) }) pages.read(repo, again = true) { fresh, show -> restore.swap(grid, pages.items, fresh, ::titleKey, repo.providers, show) }
+        }
 
-    // One of the orders made of TMDB's facts, opened before any was known (standard B991). One that shows something stays as it is.
-    LaunchedEffect(pages, repo, repo.learned.intValue) {
-        if (sort != Sort.POPULAR && !sagas && pages.done && pages.items.isEmpty()) pages.read(repo, again = true) { _, show -> show() }
+        // One of the orders made of TMDB's facts, opened before any was known (standard B991). One that shows something stays as it is.
+        LaunchedEffect(pages, repo, repo.learned.intValue) {
+            if (sort != Sort.POPULAR && !sagas && pages.done && pages.items.isEmpty()) pages.read(repo, again = true) { _, show -> show() }
+        }
     }
 
     // From the bar: the chip or the poster that had the focus last, else the first chip (standard B107).
-    val chips = if (sagas) listOf("sagas") else listOf("sort", "genre", "year", "4k", "hdr", "sound") + listOfNotNull("sagas".takeIf { type == MediaType.MOVIE })
+    val chips = if (sagas) listOf("sagas") else listOfNotNull("kind".takeIf { entries != null }, "sort", "genre", "year", "4k", "hdr", "sound") + listOfNotNull("sagas".takeIf { type == MediaType.MOVIE })
     var lastChip by remember { mutableStateOf<String?>(null) }
     val chipRow = rememberLazyListState()
     val barChip = remember { FocusRequester() }
@@ -165,7 +210,7 @@ fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: 
         bar.enter = {
             fun FocusRequester.take() = runCatching { requestFocus() }.getOrDefault(false)
             // With no titles but a button, to it (standard B990).
-            if (!((restore.rested || pages.items.isEmpty()) && (restore.requester.take() || restore.entry.take())) && !barChip.take()) scope.launch {
+            if (!((restore.rested || items.isEmpty()) && (restore.requester.take() || restore.entry.take())) && !barChip.take()) scope.launch {
                 chipRow.scrollToItem(chips.indexOf(target) + 1) // After the name.
                 withFrameNanos { }
                 barChip.take()
@@ -178,8 +223,13 @@ fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: 
         // The grid fills the screen and scrolls under the toolbar, which fades over it.
         val topInset = LocalStatusInset.current + Specs.Toolbar.rowHeight() + detailsTopRoom()
         Box(Modifier.fillMaxSize().focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Up) toFilters() } }.focusGroup()) {
-            if (sagas && type == MediaType.MOVIE) CollectionsScreen(repo, nav, topInset = topInset, restore = restore)
-            else TitleGrid(pages.items, pages.done, grid, nav, Modifier.fillMaxSize(), onNearEnd = pages::loadMore, restore = restore, topInset = topInset, beside = true, repo = repo, needsTmdb = { repo.needsTmdb(type) })
+            if (sagas && type == MediaType.MOVIE && repo != null) CollectionsScreen(repo, nav, topInset = topInset, restore = restore)
+            else TitleGrid(
+                items, pages?.done ?: true, grid, nav, Modifier.fillMaxSize(), onNearEnd = { pages?.loadMore() },
+                restore = restore, topInset = topInset, beside = true, repo = repo,
+                empty = stringResource(if (entries?.isEmpty() == true) R.string.my_list_empty else R.string.nothing_here),
+                needsTmdb = if (type != null && repo != null) ({ repo.needsTmdb(type) }) else null,
+            )
         }
         LazyRow(
             Modifier.fillMaxWidth().fadeBar().padding(top = LocalStatusInset.current)
@@ -195,21 +245,25 @@ fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: 
             // The screen names itself here (the TV rail has no labels).
             item {
                 Text(
-                    stringResource(if (type == MediaType.MOVIE) R.string.nav_movies else R.string.nav_series),
+                    stringResource(when (type) { null -> R.string.nav_my_list; MediaType.MOVIE -> R.string.nav_movies; MediaType.SERIES -> R.string.nav_series }),
                     style = androidx.compose.material3.MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(end = Tokens.s2),
                 )
             }
             // The sagas are one list, without these.
             if (!sagas) {
+                if (entries != null) item {
+                    val options = listOf(null to stringResource(R.string.filter_all_kinds), MediaType.MOVIE to stringResource(R.string.nav_movies), MediaType.SERIES to stringResource(R.string.nav_series))
+                    FilterMenu(options.first { it.first == kind }.second, options, kind, kind != null, chip("kind")) { kind = it }
+                }
                 item {
-                    FilterMenu(stringResource(sort.label), repo.sorts.map { it to stringResource(it.label) }, sort, sort != Sort.POPULAR, chip("sort")) { chosenSort = it }
+                    FilterMenu(stringResource(sort.label), sorts.map { it to stringResource(it.label) }, sort, sort != defaultSort, chip("sort")) { chosenSort = it }
                 }
                 item {
                     FilterMenu(genre ?: stringResource(R.string.filter_all_genres), listOf<Pair<String?, String>>(null to stringResource(R.string.filter_all_genres)) + genres.map { it to it }, genre, genre != null, chip("genre")) { genre = it }
                 }
                 item {
-                    FilterMenu(years[yearIndex].label, years.indices.map { it to years[it].label }, yearIndex, yearIndex != 0, chip("year")) { yearIndex = it }
+                    FilterMenu(years[yearIndex].label, offeredYears.map { years.indexOf(it) to it.label }, yearIndex, yearIndex != 0, chip("year")) { yearIndex = it }
                 }
                 item { SelectChip("4K", uhd, { uhd = !uhd }, chip("4k")) }
                 item { SelectChip("HDR", hdr, { hdr = !hdr }, chip("hdr")) }
@@ -424,11 +478,13 @@ private fun <T> ChoiceMenu(options: List<Pair<T, String>>, selected: T, chipBott
                     .clip(Tokens.shapePanel).background(Tokens.surface).border(Tokens.hairline, Tokens.outline, Tokens.shapePanel)
                     .padding(vertical = Tokens.s1).fadeCut(scroll).verticalScroll(scroll),
             ) {
-                options.forEach { (value, text) ->
+                // Removing the last matching title can leave the active filter outside the menu.
+                val focusIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+                options.forEachIndexed { index, (value, text) ->
                     val control = if (value == selected) rememberControl(Tokens.onAccent, Tokens.accentFill) else rememberControl()
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = Specs.Menu.item)
-                            .then(if (value == selected) Modifier.focusRequester(chosen) else Modifier)
+                            .then(if (index == focusIndex) Modifier.focusRequester(chosen) else Modifier)
                             .then(control.pressable(Tokens.shapeLabel) { onSelect(value) })
                             .padding(horizontal = Tokens.sMid),
                         horizontalArrangement = Arrangement.spacedBy(Tokens.s1), verticalAlignment = Alignment.CenterVertically,

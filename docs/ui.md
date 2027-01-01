@@ -547,6 +547,12 @@ its content, reaches below the buttons, and Up from them finds nothing.
   - Release builds: `app/proguard-rules.pro` keeps the two private `MatroskaExtractor` fields ass-media reads by
     reflection.
 
+## My List (B380)
+
+Movies, Series and My List share the bar and focus handling in `BrowseGrid`. My List keeps the order from
+`Library.myList()` until another order is chosen. Its genres and year ranges come from the whole saved list,
+including titles no longer in the catalog. Only local facts count. Each tab owns its grid, focus and choices (B110).
+
 ## Wide-screen grid tabs
 
 Movies, Series, My List and Search span the full width: the tab adds no side or bottom padding, and the grid and its
@@ -686,7 +692,7 @@ has what belongs to no one episode (`CatalogRepository.others`). The two steps c
 
 **Shadows over the backdrop** (every device; tokens in `Theme.kt`), so the page reads on bright artwork:
 - Numbers with a decimal go through `decimal` (`data/AppLanguage.kt`): the sign is the app's language's, never the device's (B32). Sizes are `diskAmount`, bit rates `bitRate` (B676).
-- The captions under Home's and the grids' posters and the empty and loading messages have the shadow too (B10); Movies', Series' and Search's bars are nearly solid.
+- The captions under Home's and the grids' posters and the empty and loading messages have the shadow too (B10); Movies', Series', My List's and Search's bars are nearly solid.
 - Text drawn straight on the backdrop uses `Tokens.textShadow`: title, info line, original title, synopsis, and the bare
   buttons and unselected season chips (`overArt = true`) until focus or selection fills them. Never on a filled surface (Play, tags, file rows). It is set
   per text style, not through `LocalTextStyle`: explicit styles ignore that, and buttons would inherit it.
