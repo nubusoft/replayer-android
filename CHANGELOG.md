@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Such an addon is no longer asked for page after page that can't be shown without the key, which made some addons refuse Replayer.
 - An addon's list that failed is asked again when its row or grid is opened, and Home asks the addons again each time it is opened.
 - In the player, a track's long name is one line that scrolls, instead of taking several.
+- The release's list of sources takes FreeType's from GitHub, as the address that it had served another file for a while.
 
 ## [1.1.1] - 2027-01-01
 

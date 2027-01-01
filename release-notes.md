@@ -1,7 +1,7 @@
 <!-- es -->
 Replayer 1.2.0
 
-En Inicio, las filas de novedades y títulos mejor valorados reúnen todas tus fuentes. Para incluir los títulos de tus complementos necesitas una clave de TMDB. Cada complemento también puede mostrar sus propias listas en filas separadas.
+En Inicio, las filas de novedades y títulos mejor valorados reúnen todas tus fuentes. Para incluir los títulos de tus addons necesitas una clave de TMDB. Cada addon también puede mostrar sus propias listas en filas separadas.
 
 Ahora puedes ver películas en 3D en una pantalla normal. Los dos reproductores muestran la imagen de un solo ojo en 2D. Si tienes una pantalla 3D, puedes desactivar esta opción en Ajustes. El panel de información del reproductor indica que la película es 3D y cómo se muestra.
 
