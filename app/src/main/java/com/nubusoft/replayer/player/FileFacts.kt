@@ -222,9 +222,13 @@ object FileFactsStore {
     /** One at a time: each opens the file with every connection it may use. */
     private val turn = Mutex()
 
-    /** Opens the file like the player would, only as far as its track list. Throws when it can't be read. Main thread. */
+    /**
+     * Opens the file like the player would, only as far as its track list. Throws when it can't be read. Main thread. [retry]: somebody asked for it
+     * again, so with a new link: the one that failed would be given again for a while.
+     */
     suspend fun read(context: Context, s: Source, retry: Boolean = false, onLink: () -> Unit = {}) = turn.withLock {
         if (!retry && has(s)) return@withLock
+        if (retry) Playback.forget(s.uri)
         withTimeout(READ_TIMEOUT_MS) {
             val asked = runInterruptible(Dispatchers.IO) { askAhead(s.uri, s.season, s.episode) }
             onLink()

@@ -6,6 +6,8 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import com.nubusoft.replayer.catalog.Quality
+import com.nubusoft.replayer.catalog.Source
 import com.nubusoft.replayer.debrid.Debrid
 import com.nubusoft.replayer.nebula.NebulaResolver
 import com.nubusoft.replayer.nebula.ResolvedLink
@@ -13,7 +15,9 @@ import com.nubusoft.replayer.nebula.ResolveException
 import com.nubusoft.replayer.nebula.ResolverConfig
 import com.nubusoft.replayer.net.HttpResult
 import com.nubusoft.replayer.player.AddonLink
+import com.nubusoft.replayer.player.FileFactsStore
 import com.nubusoft.replayer.player.linkOpens
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 
 /** B809 and F143, with a made-up provider. */
 @RunWith(RobolectricTestRunner::class)
@@ -95,6 +100,19 @@ class KeptLinksTest {
         assertEquals("https://cdn.test/2", play().url)
         Playback.forget(film)
         assertEquals("https://cdn.test/4", play().url)
+    }
+
+    /** B325 */
+    @Test fun `reading a file again asks for a new link`() {
+        val file = Source(1, film, Quality.FHD, false, false, emptyList(), emptyList(), false, 5)
+        fun read(retry: Boolean) = assertThrows(IOException::class.java) {
+            runBlocking { FileFactsStore.read(ApplicationProvider.getApplicationContext(), file, retry) { throw IOException("the link is dead") } }
+        }
+        read(retry = false)
+        read(retry = false)
+        assertEquals("the one that was given is good for a while", 1, asked)
+        read(retry = true)
+        assertEquals(2, asked)
     }
 
     /** B809, F143, F168: an addon's, by where it led, then as it was given, then asked for again. */
