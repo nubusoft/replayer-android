@@ -42,6 +42,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -95,10 +96,9 @@ class SetupTest {
     private fun due() = setupDue(prefs, Handover(context))
 
     /** As MainActivity opens it. */
-    private fun open(device: String = TV, opening: Boolean = false, touched: Boolean = device != TV) {
+    private fun open(device: String = TV, opening: Boolean = false, tv: Boolean = device == TV, touched: Boolean = !tv) {
         activity?.close()
         RuntimeEnvironment.setQualifiers(device)
-        val tv = device == TV
         InstrumentationRegistry.getInstrumentation().setInTouchMode(touched)
         interfaceMode.value = if (tv) InterfaceMode.TV else InterfaceMode.TOUCH
         Playback.device = com.nubusoft.replayer.player.DeviceAnswers(context)
@@ -142,7 +142,7 @@ class SetupTest {
     private fun at(page: SetupPage, step: Int, of: Int) = wait("$page isn't shown as $step of $of") {
         // Those two have the logo in place of the count.
         val logo = page == SetupPage.PREVIOUS || page == SetupPage.WELCOME
-        shown(page.title) && logo().isNotEmpty() == logo && if (logo) (1..5).none { n -> shown(R.string.setup_step, n, 4) || shown(R.string.setup_step, n, 5) } else shown(R.string.setup_step, step, of)
+        shown(if (page == SetupPage.WELCOME) R.string.setup_tagline else page.title) && logo().isNotEmpty() == logo && if (logo) (1..5).none { n -> shown(R.string.setup_step, n, 4) || shown(R.string.setup_step, n, 5) } else shown(R.string.setup_step, step, of)
     }
     private fun welcomed() = at(SetupPage.WELCOME, 0, 0)
     /** As [open], and on from the welcome. */
@@ -181,6 +181,38 @@ class SetupTest {
             stored("settings").edit().remove("catalog_boot").commit()
             Playback.secrets = Secrets(stored("secrets"))
             assertEquals("$what, removed since", false, due())
+        }
+    }
+
+    /** B989 */
+    @Test fun `the opening pages are seen whole on every screen, without scrolling or a count of steps`() {
+        // The last of each kind of phone is what its bars leave of the smallest.
+        val screens = mapOf(
+            "phone" to "w360dp-h640dp-port-xhdpi", "phone-bars" to "w360dp-h576dp-port-xhdpi", "phone-tall" to "w412dp-h915dp-port-xhdpi",
+            "phone-side" to "w640dp-h360dp-land-xhdpi", "phone-side-bars" to "w592dp-h328dp-land-xhdpi",
+            "tablet" to "w1280dp-h800dp-land-xhdpi", "tablet-upright" to "w800dp-h1280dp-port-xhdpi", "tv" to TV.substringAfter("en-rUS-"),
+        )
+        // The one without it is last: once uninstalled, Robolectric doesn't see it again.
+        for (kind in listOf("previous", "previous-update", "welcome")) for (language in listOf("es-rES", "en-rUS")) for ((name, screen) in screens) {
+            fresh()
+            FakePrevious(context).run { if (kind == "welcome") uninstall() else install(provides = kind == "previous") }
+            open("$language-$screen", tv = name == "tv")
+            val where = "$kind, $name, $language"
+            rule.waitUntil(5_000) { logo().isNotEmpty() }
+            rule.mainClock.advanceTimeBy(500)
+            val root = rule.onAllNodes(androidx.compose.ui.test.isRoot())[0].fetchSemanticsNode().boundsInRoot
+            val welcome = kind == "welcome"
+            val title = rule.onNode(hasText(text(if (welcome) R.string.setup_tagline else R.string.import_title)) and !hasClickAction()).fetchSemanticsNode().boundsInRoot
+            val main = if (welcome) R.string.setup_begin else if (kind == "previous") R.string.import_title else R.string.import_open_previous
+            val buttons = (listOf(main) + listOfNotNull(R.string.setup_fresh.takeIf { !welcome }) + R.string.setup_skip_all).map { rule.onNode(hasText(text(it)) and hasClickAction()).fetchSemanticsNode() }
+            val scrolls = rule.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange)).fetchSemanticsNodes()
+            assertEquals("$where: it scrolls", listOf(0f), scrolls.map { it.config[androidx.compose.ui.semantics.SemanticsProperties.VerticalScrollAxisRange].maxValue() })
+            for (b in buttons) assertTrue("$where: ${b.boundsInRoot} in $root", b.boundsInRoot.height == b.size.height.toFloat() && b.boundsInRoot.bottom <= root.bottom)
+            val mark = logo().single().boundsInRoot
+            if (root.width > root.height) assertTrue("$where: the logo isn't at the left", mark.right < title.left)
+            else assertTrue("$where: the logo isn't on top", mark.bottom < title.top)
+            assertTrue("$where: a small logo, $mark in $root", mark.height > root.height / 6)
+            assertFalse("$where: a step", (1..5).any { n -> shown(R.string.setup_step, n, 4) || shown(R.string.setup_step, n, 5) })
         }
     }
 
@@ -417,7 +449,7 @@ class SetupTest {
     }
 
     /** B982, in both of its states, and B988. */
-    @Test fun `the previous app's page and the welcome have the logo in each theme's colours, a fifth of the screen at most`() {
+    @Test fun `the previous app's page and the welcome have the logo over the theme's glow, in the brand's colours or a light theme's own`() {
         for ((page, help, main) in listOf(
             Triple(SetupPage.PREVIOUS, R.string.import_offer, R.string.import_title), Triple(SetupPage.PREVIOUS, R.string.import_needs_update, R.string.import_open_previous),
             Triple(SetupPage.WELCOME, R.string.setup_welcome_help, R.string.setup_begin),
@@ -432,9 +464,9 @@ class SetupTest {
                     val where = "$page, ${theme.id} on $device"
                     val logo = logo().single().boundsInRoot
                     val root = rule.onAllNodes(androidx.compose.ui.test.isRoot())[0].fetchSemanticsNode().boundsInRoot
-                    assertEquals("$where: $logo in $root", true, logo.height > 0 && logo.height <= root.height / 5 + 1 && logo.bottom <= rule.onNode(hasText(text(page.title)) and !hasClickAction()).fetchSemanticsNode().boundsInRoot.top)
+                    assertEquals("$where: $logo in $root", true, logo.height > 0 && logo.height <= root.height / 2 + 1)
                     assertEquals("$where: its text and button", true, shown(help) && box(main).height > 0)
-                    assertEquals("$where: its colour", true, theme.palette.accentText.toArgb() in colours())
+                    assertEquals("$where: its colour", true, (if (theme.light) theme.palette.accentText else Tokens.brandMint).toArgb() in colours())
                 }
             }
         }
@@ -596,10 +628,14 @@ class SetupTest {
             for (page in SetupPage.entries) {
                 at(page, page.ordinal, 5)
                 val next = when (page) { SetupPage.PREVIOUS -> R.string.setup_fresh; SetupPage.WELCOME -> R.string.setup_begin; SetupPage.MORE -> R.string.setup_start; else -> R.string.setup_next }
-                fun gap() = box(next).let { b -> box(R.string.setup_skip_all).let { a -> if (device == TV) b.left - a.right else b.top - a.bottom } }
+                // Those have the main button first, and on a phone all as wide as the page.
+                val opening = page == SetupPage.PREVIOUS || page == SetupPage.WELCOME
+                fun gap() = listOf(box(next), box(R.string.setup_skip_all)).sortedBy { if (device == TV) it.left else it.top }.let { (a, b) -> if (device == TV) b.left - a.right else b.top - a.bottom }
+                fun words() = if (!opening) box(R.string.setup_skip_all).width else
+                    rule.onNode(hasText(text(if (page == SetupPage.WELCOME) R.string.setup_tagline else page.title)) and !hasClickAction()).fetchSemanticsNode().boundsInRoot.width
                 val where = "$page on $device"
                 val before = colours()
-                val width = box(R.string.setup_skip_all).width
+                val width = words()
                 val apart = gap()
                 val theme = imported()
                 activity!!.onActivity { chosenTheme.value = theme }
@@ -610,10 +646,11 @@ class SetupTest {
                 val every = own + faint + theme.palette.run { listOf(surfaceHigh, panel, outline, onAccent, accentText, text, danger, onFocus, success) }.map { it.toArgb() }
                 assertEquals("$where: its background", true, own[0] in after)
                 assertEquals("$where: its main button", true, own[if (device == TV) 3 else 2] in after)
-                // Look shows each theme in its own colours.
-                if (page != SetupPage.LOOK) assertEquals("$where: what stayed as it was, or is of no theme", emptySet<String>(), (after intersect before).plus(after.filter { c -> every.none { near(c, it) } }).map { "%08x".format(it) }.toSet())
-                assertEquals("$where: its spacing", apart * 1.3f, gap(), 1f)
-                assertEquals("$where: its type", true, box(R.string.setup_skip_all).width > width)
+                // Look shows each theme in its own colours, and the opening pages the brand's over a glow.
+                if (page != SetupPage.LOOK && !opening) assertEquals("$where: what stayed as it was, or is of no theme", emptySet<String>(), (after intersect before).plus(after.filter { c -> every.none { near(c, it) } }).map { "%08x".format(it) }.toSet())
+                // Three buttons in a TV's half take two lines, which a wider type breaks elsewhere.
+                if (page != SetupPage.PREVIOUS || device != TV) assertEquals("$where: its spacing", apart * 1.3f, gap(), 1f)
+                assertEquals("$where: its type", true, words() > width)
                 activity!!.onActivity { chosenTheme.value = themeOf(null) }
                 rule.waitForIdle()
                 if (page != SetupPage.MORE) press(next)
