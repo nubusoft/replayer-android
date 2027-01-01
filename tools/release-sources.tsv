@@ -16,7 +16,7 @@ da7c010c9c81a66ac73036558c1fcb6212b50482f43211cd1254035b94f82414	libplacebo-mark
 75967a8288ff16044a86d1af462b96d2e75c435937efb75f2bb4102ab0382f29	libplacebo-Vulkan-Headers-74d8a6c.tar.gz	https://github.com/KhronosGroup/Vulkan-Headers/archive/74d8a6cb930c68ef617b202c3ff3c59d919e086b.tar.gz
 2b132274539286e41f37857cac22aa8441d21bd86d55de825a3342b149f66801	libplacebo-fast_float-97b54ca.tar.gz	https://github.com/fastfloat/fast_float/archive/97b54ca9e75f5303507699d27c6b4f4efe4641a1.tar.gz
 fa286fc9ee1ba3b932703a3df7b8474d01dc8abe29ec69b6fa68781dc4bf7acc	libass-0.17.5.tar.gz	https://github.com/libass/libass/archive/refs/tags/0.17.5.tar.gz
-87c7f1f8699b91e89f773f7dcfa505b044e1dae67f62a55d4e29c3afdcac4fb8	freetype-2.15.0.tar.gz	https://gitlab.freedesktop.org/freetype/freetype/-/archive/VER-2-15-0/freetype-VER-2-15-0.tar.gz
+87c7f1f8699b91e89f773f7dcfa505b044e1dae67f62a55d4e29c3afdcac4fb8	freetype-2.15.0.tar.gz	https://github.com/freetype/freetype/archive/refs/tags/VER-2-15-0.tar.gz
 5c057929413b8664592fea67edea5c2c47b4ffb0bf5f4accb5164bc6acc69d94	harfbuzz-15.1.0.tar.gz	https://github.com/harfbuzz/harfbuzz/archive/refs/tags/15.1.0.tar.gz
 01f15887e32a9d84503121e2da031f166ac07ca8e0c350aef2dbbeaad0f75b1d	fribidi-1.0.18.tar.gz	https://github.com/fribidi/fribidi/archive/refs/tags/v1.0.18.tar.gz
 9ae01e1d53acdef56010c5451cd34aa41d325b2faccd8606448d8fa01b2496b3	fontconfig-2.18.3.tar.gz	https://gitlab.freedesktop.org/fontconfig/fontconfig/-/archive/2.18.3/fontconfig-2.18.3.tar.gz
@@ -24,7 +24,7 @@ bae61884bb31261889caee30ea0dd713f74ce29f83a6125bd3f79c1d636e7011	libass-cmake-d3
 93796cd47cc878220f3466352315888daba8a48d673cdd8c44350b26f516e064	libass-bbb3c7f.tar.gz	https://github.com/libass/libass/archive/bbb3c7f1570a4a021e52683f3fbdf74fe492ae84.tar.gz
 86f0e8afaf4cd72d806e32afb68e1e84bb2c6e5b0b40de2a34c0970bf8d08c40	expat-f9a3eeb.tar.gz	https://github.com/libexpat/libexpat/archive/f9a3eeb3e09fbea04b1c451ffc422ab2f1e45744.tar.gz
 da4ff33a05119475fc979dc04963d8ee1f84d7ebdc1a9adb622a69d17c901d9a	fontconfig-daa175d.tar.gz	https://gitlab.freedesktop.org/fontconfig/fontconfig/-/archive/daa175d234b8a362eedd4c18c33537cc2d19cd98/fontconfig-daa175d234b8a362eedd4c18c33537cc2d19cd98.tar.gz
-bc5c898e4756d373e0d991bab053036c5eb2aa7c0d5c67e8662ddc6da40c4103	freetype-42608f7.tar.gz	https://gitlab.freedesktop.org/freetype/freetype/-/archive/42608f77f20749dd6ddc9e0536788eaad70ea4b5/freetype-42608f77f20749dd6ddc9e0536788eaad70ea4b5.tar.gz
+68ce87bb59ea209eb7350f41a94a27519ce16b37011b475a1e62d4abee154b66	freetype-42608f7.tar.gz	https://github.com/freetype/freetype/archive/42608f77f20749dd6ddc9e0536788eaad70ea4b5.tar.gz
 fa34a057a414c85f7e1f3c0fd717bc93d74d370ed474ef2feca90868b4938f72	fribidi-68162ba.tar.gz	https://github.com/fribidi/fribidi/archive/68162babff4f39c4e2dc164a5e825af93bda9983.tar.gz
 9774b18a569c515e281bc203c36afd1bcd1a29da5d66d7eec1bc6890ec93a1f0	harfbuzz-c3fcbff.tar.gz	https://github.com/harfbuzz/harfbuzz/archive/c3fcbffa651cea70400552f2a8bd695ad11023c1.tar.gz
 bb39d83139073d4f927e9e41633556df87db0b937179ee6687ed52320387a02d	libunibreak-304585d.tar.gz	https://github.com/adah1972/libunibreak/archive/304585d8e2d63187507368d612c3d5fff1486368.tar.gz
