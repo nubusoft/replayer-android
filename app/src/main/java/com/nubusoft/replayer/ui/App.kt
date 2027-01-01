@@ -391,6 +391,9 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
     // Asked from a screen without a catalog, answered by Settings: opens its form to add one.
     val addAddon = remember { mutableStateOf(false) }
     val onAdd = { addAddon.value = true; tab = Tab.SETTINGS }
+    // From an empty list whose titles need it: the field of TMDB's key (standard B990).
+    val addTmdb = remember { mutableStateOf(false) }
+    val openTmdb = remember { { addTmdb.value = true; openTab.value = Tab.SETTINGS } }
     // The same from the Network tab without a server.
     val addServer = remember { mutableStateOf(false) }
     // And from a server's menu there: its form, from which Back returns to the tab (B913).
@@ -467,6 +470,7 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
             else Modifier.padding(start = contentStart, top = if (wide) (if (t in gridTabs) 0.dp else top) else top + (if (t in selfInset) 0.dp else LocalStatusInset.current), bottom = if (phone && (t in gridTabs || t == Tab.SETTINGS || t == Tab.NETWORK)) 0.dp else bottom).tvEndMargins(),
         ) {
           CompositionLocalProvider(
+            LocalAddTmdb provides openTmdb,
             LocalContentStart provides (if (bleed) contentStart else 0.dp),
             LocalContentEnd provides (if (bleed && isTv()) Specs.NavBar.margin - Tokens.s1 else 0.dp),
             LocalBottomInset provides (if (phone && (t in gridTabs || t == Tab.NETWORK)) bottom else 0.dp),
@@ -486,15 +490,15 @@ private fun Tabs(nav: Navigator, catalog: CatalogStore, shown: Boolean, intro: I
                     }
                 }
                 Tab.SETTINGS -> {
-                    SettingsScreen(shown && tab == Tab.SETTINGS, nav, catalog, addAddon, showCatalog, addServer, editServer, settingsTabs)
+                    SettingsScreen(shown && tab == Tab.SETTINGS, nav, catalog, addAddon, showCatalog, addServer, editServer, settingsTabs, addTmdb)
                     // After the screen's own, to come before them.
                     BackHandler(enabled = shown && tab == Tab.SETTINGS && fromNetwork) {
                         tab = Tab.NETWORK
                         scope.launch { withFrameNanos { }; runCatching { tabEntry.requestFocus() } }
                     }
                 }
-                Tab.MOVIES -> catalog.repo()?.let { BrowseScreen(it, MediaType.MOVIE, nav, moviesBar) } ?: noCatalog()
-                Tab.SERIES -> catalog.repo()?.let { BrowseScreen(it, MediaType.SERIES, nav, seriesBar) } ?: noCatalog()
+                Tab.MOVIES -> catalog.repo()?.let { BrowseScreen(it, MediaType.MOVIE, nav, moviesBar, opened = tab == Tab.MOVIES) } ?: noCatalog()
+                Tab.SERIES -> catalog.repo()?.let { BrowseScreen(it, MediaType.SERIES, nav, seriesBar, opened = tab == Tab.SERIES) } ?: noCatalog()
                 Tab.MY_LIST -> MyListScreen(nav, catalog.titles)
                 Tab.NETWORK -> NetworkScreen(nav, opened = tab == Tab.NETWORK, onBar = wide && barFocused, networkList, onAdd = { addServer.value = true; tab = Tab.SETTINGS }, onEdit = { editServer.value = it; fromNetwork = true; tab = Tab.SETTINGS }, overArt = tv && hasArt && HomeFocus.value != null)
                 Tab.RANDOM -> catalog.repo()?.let { RandomScreen(it, nav) } ?: noCatalog()

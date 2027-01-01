@@ -98,7 +98,7 @@ private class SettingsPage(val title: String, val content: @Composable () -> Uni
  * cards). Tablet and TV: tabs across the top, the cards from the rail to the right margin.
  */
 @Composable
-fun SettingsScreen(onScreen: Boolean, nav: Navigator, catalog: com.nubusoft.replayer.data.CatalogStore, addAddon: MutableState<Boolean>, showCatalog: MutableState<Boolean>, addServer: MutableState<Boolean>, editServer: MutableState<String?>, tabs: FocusRequester) {
+fun SettingsScreen(onScreen: Boolean, nav: Navigator, catalog: com.nubusoft.replayer.data.CatalogStore, addAddon: MutableState<Boolean>, showCatalog: MutableState<Boolean>, addServer: MutableState<Boolean>, editServer: MutableState<String?>, tabs: FocusRequester, addTmdb: MutableState<Boolean> = remember { mutableStateOf(false) }) {
     val tv = isTv()
     val phone = isPhone()
     val bottom = if (phone) (if (isPhoneSideways()) 0.dp else Specs.NavBar.bottomHeight) + Tokens.s1 + LocalNavInset.current else Tokens.s1
@@ -113,7 +113,7 @@ fun SettingsScreen(onScreen: Boolean, nav: Navigator, catalog: com.nubusoft.repl
             NetworkServersSection(addServer, editServer)
             NetworkLibrarySection(onRemoved = { addServer.value = true })
         })
-        add(SettingsPage(stringResource(R.string.tmdb)) { TmdbSection() })
+        add(SettingsPage(stringResource(R.string.tmdb)) { TmdbSection(addTmdb) })
         add(SettingsPage(stringResource(R.string.interface_title)) {
             InterfaceSection(); ThemeSection()
         })
@@ -125,6 +125,7 @@ fun SettingsScreen(onScreen: Boolean, nav: Navigator, catalog: com.nubusoft.repl
     }
     if (addAddon.value || showCatalog.value) LaunchedEffect(Unit) { shown.value = if (tv) 1 else 0; showCatalog.value = false } // the addons' place in the list above
     if (addServer.value || editServer.value != null) LaunchedEffect(Unit) { shown.value = if (tv) 2 else 1 } // the content providers', after it
+    if (addTmdb.value) LaunchedEffect(Unit) { shown.value = if (tv) 3 else 2 } // and TMDB, after them
     if (phone) PagedSettings(pages, bottom, shown, onScreen) else TabbedSettings(pages, bottom, shown, tabs)
 }
 
@@ -587,11 +588,14 @@ internal fun LanguageRow() {
 
 /** The user's own TMDB key, used for title logos ([com.nubusoft.replayer.data.TmdbLogos]). */
 @Composable
-internal fun TmdbSection() {
+internal fun TmdbSection(
+    /** True: asked from elsewhere, so that its field has the focus. */
+    add: MutableState<Boolean> = remember { mutableStateOf(false) },
+) {
     val secrets = Playback.secrets
     KeySection(
         stringResource(R.string.tmdb), stringResource(R.string.tmdb_help), stringResource(R.string.tmdb_key),
-        saved = secrets.hasTmdbKey(), stored = secrets::tmdbKey, save = secrets::setTmdbKey, ask = ServiceChecks::tmdb,
+        saved = secrets.hasTmdbKey(), stored = secrets::tmdbKey, save = secrets::setTmdbKey, ask = ServiceChecks::tmdb, add = add,
     )
     val prefs = LocalPrefs.current
     @Suppress("UNUSED_VARIABLE") val rev = prefs.revision.intValue
@@ -618,9 +622,11 @@ internal fun DebridSection(d: Debrid) {
 @Composable
 private fun KeySection(
     name: String, help: String, label: String, saved: Boolean, stored: () -> String?, save: (String?) -> Unit, ask: (String) -> ServiceCheck,
+    add: MutableState<Boolean>? = null,
 ) {
     val check = rememberServiceCheck(name)
     val focus = remember { FocusTo() }
+    if (add?.value == true) LaunchedEffect(Unit) { if (!saved) focus.next = FocusTo.ADD; add.value = false }
     SettingsSection(name, help) {
         if (saved) {
             SettingRow(stringResource(R.string.key_saved)) {

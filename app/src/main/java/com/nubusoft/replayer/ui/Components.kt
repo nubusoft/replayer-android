@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.gestures.animateScrollBy
 import kotlinx.coroutines.launch
@@ -74,6 +75,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -327,6 +329,22 @@ fun EmptyView(message: String, boxed: Boolean = false) {
     }
 }
 
+/** How a screen leads to the field of the TMDB key. Null: it has no way there. */
+val LocalAddTmdb = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** In the place of an empty list whose titles need a TMDB key (standard B990). */
+@Composable
+internal fun NeedsTmdb(add: () -> Unit, focus: FocusRequester = remember { FocusRequester() }, autofocus: Boolean = false) {
+    if (autofocus) FocusOnce(focus, true)
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = Tokens.s4).focusProperties { onEnter = { focus.requestFocus() } }.focusGroup(),
+        verticalArrangement = Arrangement.spacedBy(Tokens.s2, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(stringResource(R.string.needs_tmdb), color = Tokens.textMuted, textAlign = TextAlign.Center)
+        TvButton(add, Modifier.focusRequester(focus)) { Text(stringResource(R.string.needs_tmdb_add)) }
+    }
+}
+
 const val APP_NAME = "Replayer"
 
 /** The app's name, its letters [height] high: in the logo's own colours, or all in [tint] where it stands on a theme's background. */
@@ -507,6 +525,9 @@ fun Label(text: String, color: Color, style: androidx.compose.ui.text.TextStyle,
 
 /** For a row that may be wider than its place: still when it fits, scrolling when it doesn't. */
 fun Modifier.scrollIfCut(): Modifier = basicMarquee(iterations = Int.MAX_VALUE)
+
+/** The same, but only while [moving]: still, it shows its beginning. */
+fun Modifier.scrollIfCut(moving: Boolean): Modifier = if (moving) scrollIfCut() else clipToBounds().wrapContentWidth(Alignment.Start, unbounded = true)
 
 /** Small rounded label: year, counts, latest episode. */
 @Composable

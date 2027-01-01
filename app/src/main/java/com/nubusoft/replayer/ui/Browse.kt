@@ -5,6 +5,7 @@ package com.nubusoft.replayer.ui
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.launch
@@ -113,7 +114,7 @@ fun yearRanges(allLabel: String, olderLabel: String): List<YearRange> {
  * catalog is local; the slowest combination measured 58 ms on the Mac's copy of 30 000 titles).
  */
 @Composable
-fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: BarEntry = remember { BarEntry() }) {
+fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: BarEntry = remember { BarEntry() }, opened: Boolean = false) {
     var chosenSort by rememberSaveable(type) { mutableStateOf(Sort.POPULAR) }
     // The one chosen may have gone with its provider (B264).
     val sort = chosenSort.takeIf { it in repo.sorts } ?: Sort.POPULAR
@@ -138,6 +139,11 @@ fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: 
     // The sagas have the screen, and [restore], to themselves.
     LaunchedEffect(pages, repo, sagas) { if (!sagas) pages.read(repo) { fresh, show -> restore.swap(grid, pages.items, fresh, ::titleKey, repo.providers, show) } }
 
+    // A list that failed a while ago is asked again as the grid is opened (standard F181).
+    LaunchedEffect(opened, repo) {
+        if (opened && !sagas && withContext(Dispatchers.IO) { repo.retries(type) }) pages.read(repo, again = true) { fresh, show -> restore.swap(grid, pages.items, fresh, ::titleKey, repo.providers, show) }
+    }
+
     // From the bar: the chip or the poster that had the focus last, else the first chip (standard B107).
     val chips = if (sagas) listOf("sagas") else listOf("sort", "genre", "year", "4k", "hdr", "sound") + listOfNotNull("sagas".takeIf { type == MediaType.MOVIE })
     var lastChip by remember { mutableStateOf<String?>(null) }
@@ -153,7 +159,8 @@ fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: 
     SideEffect {
         bar.enter = {
             fun FocusRequester.take() = runCatching { requestFocus() }.getOrDefault(false)
-            if (!(restore.rested && (restore.requester.take() || restore.entry.take())) && !barChip.take()) scope.launch {
+            // With no titles but a button, to it (standard B990).
+            if (!((restore.rested || pages.items.isEmpty()) && (restore.requester.take() || restore.entry.take())) && !barChip.take()) scope.launch {
                 chipRow.scrollToItem(chips.indexOf(target) + 1) // After the name.
                 withFrameNanos { }
                 barChip.take()
@@ -167,7 +174,7 @@ fun BrowseScreen(repo: CatalogRepository, type: MediaType, nav: Navigator, bar: 
         val topInset = LocalStatusInset.current + Specs.Toolbar.rowHeight() + detailsTopRoom()
         Box(Modifier.fillMaxSize().focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Up) toFilters() } }.focusGroup()) {
             if (sagas && type == MediaType.MOVIE) CollectionsScreen(repo, nav, topInset = topInset, restore = restore)
-            else TitleGrid(pages.items, pages.done, grid, nav, Modifier.fillMaxSize(), onNearEnd = pages::loadMore, restore = restore, topInset = topInset, beside = true, repo = repo)
+            else TitleGrid(pages.items, pages.done, grid, nav, Modifier.fillMaxSize(), onNearEnd = pages::loadMore, restore = restore, topInset = topInset, beside = true, repo = repo, needsTmdb = { repo.needsTmdb(type) })
         }
         LazyRow(
             Modifier.fillMaxWidth().fadeBar().padding(top = LocalStatusInset.current)
@@ -234,8 +241,8 @@ private class Pages(private val filter: BrowseFilter) {
     private val one = Mutex()
 
     /** [swap] gets the new list and what puts it on screen. */
-    suspend fun read(from: CatalogRepository, swap: suspend (List<TitleCard>, () -> Unit) -> Unit) = one.withLock {
-        if (repo === from) return@withLock
+    suspend fun read(from: CatalogRepository, again: Boolean = false, swap: suspend (List<TitleCard>, () -> Unit) -> Unit) = one.withLock {
+        if (repo === from && !again) return@withLock
         val fresh = mutableListOf<TitleCard>()
         var end: Boolean
         do {
@@ -293,6 +300,8 @@ fun TitleGrid(
     topInset: Dp = 0.dp,
     /** On a TV, says beside the focused poster what the title is ([PosterDetails]), with what [repo] knows of it. */
     beside: Boolean = false, repo: CatalogRepository? = null,
+    /** Whether it is empty for want of a TMDB key (standard B990). Null: that can't be why. */
+    needsTmdb: (() -> Boolean)? = null,
 ) {
     val tv = isTv()
     val details = if (beside && tv) remember(grid) { PosterDetails(grid) } else null
@@ -304,7 +313,11 @@ fun TitleGrid(
     LaunchedEffect(nearEnd, items.size, done) { if (nearEnd && !done) onNearEnd() }
     PrefetchPosters(grid, items.map { TmdbImages.poster(it?.posterPath) })
     when {
-        items.isEmpty() && done -> Box(modifier) { EmptyView(empty) }
+        items.isEmpty() && done -> {
+            val add = LocalAddTmdb.current
+            val needs by produceState(if (needsTmdb == null || add == null) false else null, repo) { if (value == null) value = withContext(Dispatchers.IO) { needsTmdb?.invoke() } }
+            Box(modifier) { if (needs == true && add != null) NeedsTmdb(add, restore.entry) else if (needs != null) EmptyView(empty) }
+        }
         items.isEmpty() -> Box(modifier) { LoadingView() }
         else -> LazyVerticalGrid(
             columns = GridCells.Adaptive(Specs.Poster.gridWidth()),

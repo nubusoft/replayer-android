@@ -137,6 +137,48 @@ class StatesTest {
         }
     }
 
+    /** B990, F181: an addon of IMDb ids alone that had begun to refuse just before the key came. */
+    @Test fun `without the TMDB key it says so with a button to it, and with it the titles come without a restart`() {
+        com.nubusoft.replayer.data.TestKeyStore.install()
+        var key = false
+        val film = """{"metas": [{"id": "tt0010378", "type": "movie", "name": "Big Buck Bunny"}]}"""
+        val fake = com.nubusoft.replayer.addon.FakeAddon(pages = arrayOf("catalog/movie/popular.json" to film))
+        val addons = com.nubusoft.replayer.addon.Addons({ Playback.secrets }, fake.client(), { on ->
+            com.nubusoft.replayer.addon.AddonTitles(File(tmp.root, "addons.sqlite"), fake.client(), on, com.nubusoft.replayer.addon.IdSources(hasKey = { key }, tmdb = { org.json.JSONObject("""{"movie_results": [{"id": 10378}]}""") }))
+        }, { _, _ -> null })
+        com.nubusoft.replayer.addon.Addons.shared = addons
+        try {
+            open {
+                Playback.secrets.setAddons(listOf(com.nubusoft.replayer.addon.FakeAddon.addon()))
+                addons.titles.ask(MediaType.MOVIE, 1, again = true)
+                CatalogState.Ready(CatalogRepository.combined(File(tmp.root, "none.sqlite"))!!)
+            }
+            Playback.secrets.onTmdbKey = { addons.titles.forget(); catalog.reload() }
+            wait(text(R.string.needs_tmdb))
+            rule.waitUntil(5_000) { focused(text(R.string.needs_tmdb_add)) }
+            press(text(R.string.nav_movies))
+            rule.waitUntil(10_000) { rule.onAllNodes(hasText(text(R.string.needs_tmdb))).fetchSemanticsNodes().isNotEmpty() }
+            key(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertTrue(focusedText(), focused(text(R.string.needs_tmdb_add)))
+            key(KeyEvent.KEYCODE_DPAD_CENTER)
+            // By remote the focus rests on what is around the field, which OK opens.
+            val field = isFocused() and androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasSetTextAction())
+            rule.waitUntil(5_000) { rule.onAllNodes(field, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            wait(text(R.string.tmdb_key))
+            fake.status = 429
+            addons.titles.forget()
+            addons.titles.ask(MediaType.MOVIE, 1, again = true)
+            fake.status = 200
+            key = true
+            Playback.secrets.onTmdbKey()
+            press(text(R.string.nav_movies))
+            wait("Big Buck Bunny")
+            assertEquals(0, rule.onAllNodes(hasText(text(R.string.needs_tmdb))).fetchSemanticsNodes().size)
+        } finally {
+            com.nubusoft.replayer.addon.Addons.shared = null
+        }
+    }
+
     /** B156 */
     @Test fun `why the first download failed is said plainly`() {
         fun why(error: NebulaError, cause: Throwable? = null, online: Boolean = true) = syncErrorText(NebulaException(error, "secret words", cause), online)

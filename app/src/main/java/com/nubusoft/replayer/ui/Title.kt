@@ -5,8 +5,6 @@ package com.nubusoft.replayer.ui
 import com.nubusoft.replayer.catalog.byLanguage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import com.nubusoft.replayer.addon.Addons
 import com.nubusoft.replayer.addon.Asked
@@ -818,13 +816,11 @@ private fun SourceLine(s: Source, best: Boolean, label: String?, scrolling: Bool
     }
     // The one part that may be cut short: the size always stays whole.
     val audio: @Composable (Modifier) -> Unit = { m ->
-        val cut = if (scrolling) Modifier.scrollIfCut()
-            else Modifier.clipToBounds().wrapContentWidth(Alignment.Start, unbounded = true)
         val text: @Composable (String) -> Unit = {
             Text(it, color = Tokens.textSecondary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, softWrap = false)
         }
         Box(m) {
-            Row(cut, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
+            Row(Modifier.scrollIfCut(scrolling), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
                 // Where they stay once the file is read, when each language gets its own audio beside it.
                 if (s.audioTracks.isEmpty() && s.languages.isNotEmpty()) LanguageTag(languageBadges(s.languages))
                 if (s.audioTracks.isEmpty()) text(s.audioCodecs.filter { c -> Sound.entries.none { it.spatial && it.names(c) } }.take(3).joinToString(" · "))

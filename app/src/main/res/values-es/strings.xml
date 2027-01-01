@@ -271,6 +271,8 @@
     <string name="info_hdmi_stereo">→ estéreo (lo que admite ahora el HDMI)</string>
     <string name="info_hdmi_audio">El HDMI admite</string>
     <string name="info_none">Ninguno</string>
+    <string name="needs_tmdb">Tus addons necesitan una clave de TMDB para mostrar sus títulos.</string>
+    <string name="needs_tmdb_add">Poner la clave de TMDB</string>
     <string name="nothing_here">No hay nada aquí</string>
     <string name="filter_all_genres">Todos los géneros</string>
     <string name="filter_all_years">Todos los años</string>

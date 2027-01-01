@@ -140,7 +140,7 @@ fun SearchScreen(repo: CatalogRepository, nav: Navigator, opened: Boolean = fals
         // Up from the first row goes to the first filter, not to the nearest one (standard B254).
         Box(Modifier.fillMaxSize().focusProperties { onExit = { if (requestedFocusDirection == androidx.compose.ui.focus.FocusDirection.Up && hasFilters) toFilters() } }.focusGroup()) {
         if (query.isBlank()) Box(Modifier.fillMaxSize()) { EmptyView(stringResource(R.string.search_prompt)) }
-        else if (answer.first == query && answer.second == filter) TitleGrid(answer.third, done = true, grid = grid, nav = nav, restore = results, topInset = fieldInset, empty = stringResource(R.string.search_none, query.trim()), beside = true, repo = repo)
+        else if (answer.first == query && answer.second == filter) TitleGrid(answer.third, done = true, grid = grid, nav = nav, restore = results, topInset = fieldInset, empty = stringResource(R.string.search_none, query.trim()), beside = true, repo = repo, needsTmdb = { repo.needsTmdb() })
         else if (answer.third.isNotEmpty()) TitleGrid(answer.third, done = true, grid = rememberLazyGridState(), nav = nav, topInset = fieldInset, beside = true, repo = repo)
         }
         Column(Modifier.fillMaxWidth().fadeBar().padding(start = LocalContentStart.current, end = LocalContentEnd.current, top = LocalStatusInset.current, bottom = Tokens.s4)) {

@@ -273,6 +273,8 @@
     <string name="info_hdmi_stereo">→ stereo (all HDMI accepts now)</string>
     <string name="info_hdmi_audio">HDMI accepts</string>
     <string name="info_none">None</string>
+    <string name="needs_tmdb">Your addons need a TMDB key to show their titles.</string>
+    <string name="needs_tmdb_add">Add the TMDB key</string>
     <string name="nothing_here">Nothing here</string>
     <string name="filter_all_genres">All genres</string>
     <string name="filter_all_years">All years</string>

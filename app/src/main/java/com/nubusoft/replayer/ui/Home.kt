@@ -142,7 +142,8 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
         val first = rows == null
         val lengths = rows.orEmpty().associate { it.id to it.offset }
         rows = loadRows(repo, labels, lengths) { if (first) rows = it }.map { it.keeping(rows, lengths) }
-        if (com.nubusoft.replayer.data.Playback.secrets.originEnabled) {
+        // An addon's lists too: one that failed is asked again each time Home is opened (standard F181).
+        if (com.nubusoft.replayer.data.Playback.secrets.originEnabled || com.nubusoft.replayer.addon.Addons.shared?.givesTitles == true) {
             for (kind in listOf(RowKind.POPULAR, RowKind.NEW_RELEASES, RowKind.RECENTLY_ADDED)) {
                 rows = withContext(Dispatchers.IO) {
                     for (type in MediaType.entries) repo.refreshRow(kind, type)
@@ -299,7 +300,11 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
     val rowTitle = MaterialTheme.typography.titleLarge.line()
     val pinRow = remember(density, rowTitle) { PinStart(with(density) { rowTitle.toPx() + Tokens.s1.toPx() }) }
     if (loaded && watching.isEmpty() && rows.orEmpty().isEmpty()) {
-        Box(Modifier.padding(start = LocalHomeInset.current)) { EmptyView(stringResource(R.string.home_empty)) }
+        val needsTmdb by produceState<Boolean?>(null, repo) { value = withContext(Dispatchers.IO) { repo.needsTmdb() } }
+        val addTmdb = LocalAddTmdb.current
+        Box(Modifier.padding(start = LocalHomeInset.current)) {
+            if (needsTmdb == true && addTmdb != null) NeedsTmdb(addTmdb, target, autofocus = shown) else if (needsTmdb != null) EmptyView(stringResource(R.string.home_empty))
+        }
         return
     }
     Column(Modifier.fillMaxSize()) {
