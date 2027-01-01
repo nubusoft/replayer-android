@@ -82,7 +82,7 @@ data class FileFacts(
         audioCodecs = if (audio.isEmpty()) s.audioCodecs
             else if (named) audio else SourceInfo.withAtmos(audio, s.atmos, s.audioCodecs), languages = languages.ifEmpty { s.languages },
         atmos = (s.atmos && (!named || audio.isEmpty())) || audio.any { "Atmos" in it }, subtitles = subtitles, threeD = s.threeD || threeD == true, stereo = stereo ?: s.stereo,
-        playable = playable && (stereo ?: s.stereo != null || !s.threeD && threeD != true), cut = cut == true, audioTracks = tracks.orEmpty(),
+        playable = playable, cut = cut == true, audioTracks = tracks.orEmpty(),
     )
 
     /** With what playing it told of its sound: each track, and whether its name is whole. */
@@ -97,24 +97,29 @@ data class FileFacts(
     internal fun toJson() = JSONObject().put("quality", quality.name).putOpt("hdr", hdr).put("audio", JSONArray(audio))
         .put("languages", JSONArray(languages)).put("subtitles", JSONArray(subtitles)).put("playable", playable)
         .putOpt("tracks", tracks?.let { list -> JSONArray(list.map { JSONObject().putOpt("language", it.language).put("name", it.name) }) })
-        .putOpt("3d", threeD).apply { if (threeD == true) put("stereo", stereo?.layout?.name.orEmpty()).put("right_first", stereo?.rightFirst == true) }.putOpt("cut", cut).put("named", named).put("measured", measured)
+        .putOpt("3d", threeD).putOpt("layout", stereo?.takeIf { threeD == true }?.let { LAYOUTS[it.layout] + if (it.rightFirst) "-r" else "" }).putOpt("cut", cut).put("named", named).put("measured", measured)
 
     companion object {
         /** As versions up to 0.7.2 wrote them, and as the standard does (F113). */
         private val RENAMED = mapOf("OPUS" to "Opus", "VORBIS" to "Vorbis", "MPEG" to "MP3", "MPEG-L2" to "MP2")
         private fun named(audio: String) = audio.substringBefore(' ').let { RENAMED[it]?.plus(audio.removePrefix(it)) ?: audio }
 
+        /** As the standard writes them (F120). */
+        private val LAYOUTS = mapOf(StereoLayout.SIDE_BY_SIDE to "sbs", StereoLayout.OVER_UNDER to "ou")
+
         internal fun parse(o: JSONObject): FileFacts {
             fun list(key: String) = o.getJSONArray(key).let { a -> List(a.length()) { a.getString(it) } }
+            val layout = o.optString("layout")
+            // In 3D, and stored before it was asked how, when that alone made it not playable: read once more.
+            val howUnread = o.optBoolean("3d") && layout.isEmpty()
             return FileFacts(
                 Quality.valueOf(o.getString("quality")), o.optString("hdr").ifEmpty { null },
-                list("audio").map(::named), list("languages"), list("subtitles"), o.getBoolean("playable"),
+                list("audio").map(::named), list("languages"), list("subtitles"), o.getBoolean("playable") || howUnread,
                 o.optJSONArray("tracks")?.let { a ->
                     List(a.length()) { i -> a.getJSONObject(i).let { AudioTrack(it.optString("language").ifEmpty { null }, named(it.getString("name"))) } }
                 },
-                // In 3D, and stored before it was asked how: read once more.
-                if (o.has("3d") && (!o.getBoolean("3d") || o.has("stereo"))) o.getBoolean("3d") else null,
-                StereoLayout.entries.firstOrNull { it.name == o.optString("stereo") }?.let { Stereo(it, o.optBoolean("right_first")) },
+                if (o.has("3d") && !howUnread) o.getBoolean("3d") else null,
+                LAYOUTS.entries.firstOrNull { it.value == layout.removeSuffix("-r") }?.let { Stereo(it.key, layout.endsWith("-r")) },
                 if (o.has("cut")) o.getBoolean("cut") else null,
                 o.optBoolean("named"),
                 o.optBoolean("measured"),

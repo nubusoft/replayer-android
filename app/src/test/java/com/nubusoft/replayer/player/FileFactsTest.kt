@@ -27,7 +27,7 @@ class FileFactsTest {
     private val listed = Source(1, "nebula://1", Quality.FHD, false, true, listOf("fr"), listOf("DTS"), true, 5)
 
     @Test fun survivesStorage() {
-        for (f in listOf(facts, facts.copy(hdr = null, playable = true), facts.copy(tracks = null), facts.copy(threeD = true), facts.copy(threeD = true, stereo = Stereo(StereoLayout.OVER_UNDER, rightFirst = true)), facts.copy(threeD = null), facts.copy(cut = true), facts.copy(cut = false), facts.copy(named = true))) assertEquals(f, FileFacts.parse(JSONObject(f.toJson().toString())))
+        for (f in listOf(facts, facts.copy(hdr = null, playable = true), facts.copy(tracks = null), facts.copy(threeD = true, stereo = Stereo(StereoLayout.OVER_UNDER, rightFirst = true)), facts.copy(threeD = null), facts.copy(cut = true), facts.copy(cut = false), facts.copy(named = true))) assertEquals(f, FileFacts.parse(JSONObject(f.toJson().toString())))
     }
 
     /** F113: what older versions stored is read with today's names. */
@@ -91,11 +91,12 @@ class FileFactsTest {
         assertTrue(s.threeD && !s.playable)
         assertFalse(facts.applyTo(listed).threeD)
         val sbs = Stereo(StereoLayout.SIDE_BY_SIDE)
-        val known = facts.copy(playable = true, threeD = true, stereo = sbs).applyTo(listed.copy(playable = false, threeD = true))
+        val known = facts.copy(playable = true, threeD = true, stereo = sbs).applyTo(listed.copy(threeD = true))
         assertTrue("its header says how", known.playable && known.stereo == sbs)
-        assertFalse("still not known", facts.copy(playable = true, threeD = true).applyTo(listed).playable)
+        assertFalse("still not known", facts.copy(playable = true, threeD = true).applyTo(listed).canPlay(stereo2d = true))
         assertEquals("the header wins over the name", sbs, known.copy(stereo = Stereo(StereoLayout.OVER_UNDER)).let(facts.copy(stereo = sbs)::applyTo).stereo)
-        assertNull("stored before it was asked how", FileFacts.parse(facts.copy(threeD = true).toJson().apply { remove("stereo") }).threeD)
+        assertNull("stored before it was asked how", FileFacts.parse(facts.copy(threeD = true).toJson()).threeD)
+        assertEquals("ou-r", facts.copy(threeD = true, stereo = Stereo(StereoLayout.OVER_UNDER, rightFirst = true)).toJson().getString("layout"))
         assertTrue("the catalog's word stays", facts.applyTo(listed.copy(threeD = true)).threeD)
         assertFalse("stored before the header was asked", facts.copy(threeD = null).applyTo(listed).threeD)
     }

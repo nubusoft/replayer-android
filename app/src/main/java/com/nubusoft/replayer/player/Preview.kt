@@ -266,7 +266,7 @@ internal fun choose(repo: CatalogRepository, p: Playing, prefs: PlaybackPrefs, l
     val left = if (off) SourcePicker.best(listed, prefs, Playback.deviceCaps())?.uri ?: return null else p.uri
     fun chosen(files: List<Source>) = previewFile(
         left, withLeft(left, files).map(FileFactsStore::apply).map { if (it.uri in tall) it.copy(quality = Quality.UHD) else it }
-            .map { f -> inStereo[f.uri]?.let { f.copy(threeD = true, stereo = it, playable = true) } ?: f }, prefs, ahead,
+            .map { f -> inStereo[f.uri]?.let { f.copy(threeD = true, stereo = it) } ?: f }, prefs, ahead,
     ) { it in refused || Playback.isOff(it) || (it != p.uri && otherCut(lengths[it], leftMs)) }
     val first = chosen(listed)
     val known = first != null && !(first.uri.usenet && first.quality == Quality.UNKNOWN)
