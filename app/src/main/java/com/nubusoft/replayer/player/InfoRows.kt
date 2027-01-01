@@ -138,7 +138,6 @@ internal fun shapeRows(ctx: Context, width: Int, height: Int, pixel: Double, fps
     )
 }
 
-/** Whether [fit] leaves part of a picture of this [shape] outside the screen. Stretching it leaves nothing out. */
 /** A film in 3D (standard B328): how it keeps its eyes, and what is shown of a frame of [width] x [height]. */
 private fun stereoText(ctx: Context, stereo: Stereo, oneEye: Boolean, width: Int, height: Int): String {
     val layout = ctx.getString(if (stereo.layout == StereoLayout.SIDE_BY_SIDE) R.string.info_3d_sbs else R.string.info_3d_ou)
@@ -150,6 +149,7 @@ private fun stereoText(ctx: Context, stereo: Stereo, oneEye: Boolean, width: Int
 /** What the summary says of a film in 3D that is shown in 2D. */
 internal fun stereoChange(ctx: Context, about: InfoAbout): String? = if (about.stereo != null && about.oneEye) ctx.getString(R.string.info_3d_change) else null
 
+/** Whether [fit] leaves part of a picture of this [shape] outside the screen. Stretching it leaves nothing out. */
 private fun cropped(ctx: Context, shape: Double, fit: VideoFit): Boolean {
     if (fit != VideoFit.ZOOM && fit != VideoFit.CINEMA) return false
     val (w, h) = ctx.resources.displayMetrics.run { widthPixels to heightPixels }
