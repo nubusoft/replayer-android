@@ -561,8 +561,27 @@ class CatalogRepository internal constructor(
 
     private val BrowseFilter.hasFilters get() = genre != null || minYear != null || maxYear != null || uhdOnly || hdrOnly
     /** [among]: those of its genre. */
-    private fun BrowseFilter.takes(c: TitleCard, among: Set<Long>?) = (minYear == null || (c.year ?: 0) >= minYear) && (maxYear == null || (c.year ?: Int.MAX_VALUE) <= maxYear) &&
-        (!uhdOnly || c.best == Quality.UHD) && (!hdrOnly || c.hasHdr) && (genre == null || c.tmdbId in among.orEmpty())
+    private fun BrowseFilter.takes(c: TitleCard, among: Set<Long>?) =
+        SearchFilter(genre, minYear, maxYear, uhdOnly, hdrOnly, sound).matchesCard(c) && (genre == null || c.tmdbId in among.orEmpty())
+
+    /** B380. Keep the library's order and even titles that have left the catalog. No provider requests. */
+    internal fun listEntries(cards: List<TitleCard>): List<ListEntry> {
+        val genresByType = mutableMapOf<MediaType, Map<Long, List<String>>>()
+        return cards.map { saved ->
+            val here = find(saved)
+            val card = here ?: saved
+            val local = if (here != null && here.titleId > 0) nebula?.listEntry(here) else null
+            val files = here?.let { files(it.titleId) }.orEmpty()
+            val sounds = files.fold(local?.sounds ?: 0) { mask, file -> mask or Sound.mask(file.audioCodecs, file.atmos) }
+            if (local != null) return@map local.copy(sounds = sounds)
+            val meta = if (db == null || card.tmdbId <= 0) null else keptMetadata(card, askedLanguage(Playback.language()))
+            val genres = meta?.optJSONArray("genres")
+            val names = if (genres != null) (0 until genres.length()).mapNotNull { genres.optJSONObject(it)?.text("name") }
+                else addonGenres(genresByType.getOrPut(card.type) { listed?.genres(card.type).orEmpty() }[card.tmdbId].orEmpty())
+            val fact = meta?.let { factOf(card.type, it) }
+            ListEntry(card.copy(rating = fact?.rating?.takeIf { it > 0 } ?: card.rating), names, fact?.popularity ?: 0.0, fact?.date.orEmpty(), sounds)
+        }
+    }
 
     /** How far each of Origin's lists was asked for since a filtered grid began with it: up to there, what was kept is read. */
     private val asked = java.util.concurrent.ConcurrentHashMap<Pair<MediaType, String>, Int>()
@@ -627,8 +646,8 @@ class CatalogRepository internal constructor(
         return Found(card, (meta?.text("original_title") ?: meta?.text("original_name")).orEmpty(), meta?.optDouble("popularity", 0.0) ?: 0.0)
     }
 
-    private fun SearchFilter.takes(c: TitleCard, among: Map<MediaType, Set<Long>>?) = (minYear == null || (c.year ?: 0) >= minYear) && (maxYear == null || (c.year ?: Int.MAX_VALUE) <= maxYear) &&
-        (!uhdOnly || c.best == Quality.UHD) && (!hdrOnly || c.hasHdr) && sound == null && (genre == null || c.tmdbId in among?.get(c.type).orEmpty())
+    private fun SearchFilter.takes(c: TitleCard, among: Map<MediaType, Set<Long>>?) =
+        matchesCard(c) && sound == null && (genre == null || c.tmdbId in among?.get(c.type).orEmpty())
 
     /** Whether some addon searches by itself, and asking those that do (standard B954): whether they found something, which [search] then has. Blocking. */
     val seeks get() = listed?.searches == true

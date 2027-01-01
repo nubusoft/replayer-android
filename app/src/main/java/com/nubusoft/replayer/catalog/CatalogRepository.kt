@@ -69,7 +69,8 @@ class NebulaReader private constructor(private val conn: SQLiteConnection, table
 
     private val playable = "(EXISTS (SELECT 1 FROM $ml WHERE title_id = t.id) OR EXISTS (SELECT 1 FROM $el WHERE title_id = t.id))"
 
-    private val sounds = if (exists("SELECT 1 FROM sqlite_master WHERE name = '${CatalogDb.SOUNDS}'")) "t.id IN (SELECT title_id FROM ${CatalogDb.SOUNDS} WHERE mask & ? != 0)" else "? < 0"
+    private val hasSounds = exists("SELECT 1 FROM sqlite_master WHERE name = '${CatalogDb.SOUNDS}'")
+    private val sounds = if (hasSounds) "t.id IN (SELECT title_id FROM ${CatalogDb.SOUNDS} WHERE mask & ? != 0)" else "? < 0"
 
     private val cardColumns = """
         t.id, t.tmdb_id, t.media_type, t.title, t.year, t.poster, t.backdrop, t.rating,
@@ -295,6 +296,16 @@ class NebulaReader private constructor(private val conn: SQLiteConnection, table
     fun nameless(type: MediaType, title: String): List<TitleCard> = guarded(emptyList()) {
         cards("SELECT $cardColumns FROM $t t WHERE t.media_type = ? AND t.title = ? COLLATE NOCASE AND CAST(COALESCE(t.tmdb_id, 0) AS INTEGER) <= 0 AND $playable") {
             bindText(1, type.db); bindText(2, title)
+        }
+    }
+
+    @Synchronized
+    internal fun listEntry(card: TitleCard): ListEntry? = guarded(null) {
+        val mask = if (hasSounds) "(SELECT mask FROM ${CatalogDb.SOUNDS} WHERE title_id = t.id)" else "0"
+        conn.prepare("SELECT t.genres, t.popularity, t.release_date, $mask FROM $t t WHERE t.id = ?").use { st ->
+            st.bindLong(1, card.titleId)
+            if (!st.step()) null else ListEntry(card, text(st, 0).split(',').map { it.trim() }.filter { it.isNotEmpty() },
+                st.getDouble(1), text(st, 2), st.getLong(3).toInt())
         }
     }
 
