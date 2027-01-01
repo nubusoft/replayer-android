@@ -107,6 +107,25 @@ class RemoteAnswerTest {
         assertEquals(200 to "", send("""{"tmdb": {"key": ""}, "catalog": {"refresh": false}}"""))
     }
 
+    /** B993, F190 */
+    @Test fun `Trakt is there when the build has it, and is told what to do`() {
+        fun settings() = JSONObject(raw("GET /api/settings HTTP/1.1", "Host: 127.0.0.1:${server.listeningPort}", "Authorization: Bearer $key").substringAfter("\r\n\r\n").let { it.substring(it.indexOf('{'), it.lastIndexOf('}') + 1) })
+        assertFalse(settings().has("trakt"))
+        assertEquals(400 to "Invalid field: trakt.action", send("""{"trakt": {"action": "link"}}"""))
+        val d = com.nubusoft.replayer.trakt.Device(tokens = null)
+        val trakt = com.nubusoft.replayer.trakt.Trakt(d.api, d.sync, d.queue, kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined), {}, monotonicMs = { 0 }, sleep = { Thread.sleep(60_000) })
+        ReplayerApp::class.java.getDeclaredField("trakt").apply { isAccessible = true }.set(app, trakt)
+        assertEquals("unlinked", settings().getJSONObject("trakt").getString("state"))
+        for (bad in listOf("\"erase\"", "1", "null")) assertEquals(bad, 400 to "Invalid field: trakt.action", send("""{"trakt": {"action": $bad}}"""))
+        assertEquals("one that doesn't fit changes nothing", 200 to "", send("""{"trakt": {"action": "unlink"}}"""))
+        assertEquals(200 to "", send("""{"trakt": {"action": "link"}}"""))
+        val end = System.nanoTime() + 5_000_000_000
+        while (trakt.state.value !is com.nubusoft.replayer.trakt.TraktState.Code) { check(System.nanoTime() < end); Thread.sleep(5) }
+        settings().getJSONObject("trakt").let { assertEquals(listOf("code", "ABCD1234", "https://auth.trakt.tv/activate"), listOf("state", "code", "url").map(it::getString)) }
+        assertEquals(200 to "", send("""{"trakt": {"action": "cancel"}}"""))
+        assertEquals("unlinked", settings().getJSONObject("trakt").getString("state"))
+    }
+
     /** B810 */
     @Test fun `another repository to look in is kept, and none is the official one`() {
         assertEquals(200 to "", send("""{"app": {"updateSource": "https://git.example.org/me/replayer/"}}"""))

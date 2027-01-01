@@ -68,6 +68,8 @@ again yourself.
 - Long press a card (long OK on a remote) to mark it as watched, add it to My List, play a random episode of a series
   or take it out of Continue watching.
 
+- Trakt, if you link it: what you watch, where you left off and My List are the same on all your devices. Development builds only for now.
+
 ### Watch
 - From a debrid service, or straight from your own Usenet servers over TLS, with backup servers.
 - From your own SMB, NFS, SFTP, FTPS, FTP or WebDAV (Nextcloud among others) server: browse its folders and play video and music, with the subtitles beside them.
@@ -120,6 +122,8 @@ again yourself.
   can't check. SMB is encrypted where the server requires it. NFS and FTP aren't, and the app says so of FTP.
 - Keys are sealed with the Android Keystore and never logged.
 - The phone configuration page runs over HTTPS with a one-time key carried in the QR code. Its passwords are write-only.
+- Trakt hears nothing until you link it. Then it is told which film or episode you watch, how far you got and what you mark or list; never a file, an address or a source.
+  Replayer uses Trakt but is not endorsed or certified by Trakt.
 - Nebula's catalog updates are signed, verified and applied only when complete.
 - Data moves here only from the previous Replayer (`com.replayer.app`, from its version 1.0.1 on), and only if it is signed with the same key. Its keys are sealed again before they are written.
 - An app update is installed only if it matches the SHA-256 published with it, and Android checks its signature.
@@ -173,6 +177,7 @@ app/src/main/java/com/nubusoft/replayer/
   network/   the user's own servers: SMB, NFS, SFTP, FTPS, FTP, WebDAV
   data/      library (resume points, watched, My List), preferences, TMDB images and logos, app updates
   player/    ExoPlayer and MPV engines, controls, audio route, info panel
+  trakt/     linking Trakt, telling it what plays, and the two-way sync
   handover/  the move from the previous Replayer
   remote/    phone configuration page (HTTPS, QR)
   ui/        screens and the design system

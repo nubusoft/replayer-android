@@ -148,6 +148,42 @@ fun httpPost(url: String, form: Map<String, String>, maxBytes: Long, headers: Ma
     return HttpResult(status, out.toByteArray())
 }
 
+/** An answer to [httpApi]: any status, and those of its headers that were asked for. */
+class HttpReply(val status: Int, val body: ByteArray, private val headers: Map<String, String> = emptyMap()) {
+    fun header(name: String): String? = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+}
+
+/**
+ * A JSON service that answers with statuses and headers that matter, keeping the headers named in [keep]. Https only, and a redirect
+ * is an answer like any other: it is not followed.
+ */
+fun httpApi(method: String, url: String, json: String?, maxBytes: Long, headers: Map<String, String>, keep: List<String>): HttpReply {
+    for ((k, v) in headers) require('\r' !in k + v && '\n' !in k + v) { "invalid header $k" }
+    val u = URL(url)
+    require(u.protocol == "https") { "scheme not allowed: ${u.protocol}" }
+    val c = u.openConnection() as HttpURLConnection
+    try {
+        c.requestMethod = method
+        // As standard B694 has them.
+        c.connectTimeout = 15_000
+        c.readTimeout = 30_000
+        c.instanceFollowRedirects = false
+        c.setRequestProperty("User-Agent", USER_AGENT)
+        headers.forEach(c::setRequestProperty)
+        json?.toByteArray()?.let { b ->
+            c.doOutput = true
+            c.setFixedLengthStreamingMode(b.size)
+            c.outputStream.use { it.write(b) }
+        }
+        val status = c.responseCode
+        val out = java.io.ByteArrayOutputStream()
+        (if (status >= 400) c.errorStream else c.inputStream)?.use { copyCapped(it, out, maxBytes) }
+        return HttpReply(status, out.toByteArray(), keep.mapNotNull { k -> c.getHeaderField(k)?.let { k to it } }.toMap())
+    } finally {
+        c.disconnect()
+    }
+}
+
 private fun enc(s: String): String = java.net.URLEncoder.encode(s, "UTF-8")
 
 /** Copies at most [maxBytes], checking for cancellation between chunks. */

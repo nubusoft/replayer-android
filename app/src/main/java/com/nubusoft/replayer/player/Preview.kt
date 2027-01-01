@@ -263,7 +263,7 @@ internal fun choose(repo: CatalogRepository, p: Playing, prefs: PlaybackPrefs, l
     // Its addon's list says whether it is there, and ready.
     if (ahead && !off && Addons.isOne(p.uri)) runCatching { repo.addons?.isGone(p.uri, FilesOf(p.card.type, p.card.tmdbId, p.season, p.episode)) }
     val listed = repo.filesOf(p)
-    val left = if (off) SourcePicker.best(listed, prefs, Playback.deviceCaps())?.uri ?: return null else p.uri
+    val left = if (off || p.uri.isEmpty()) SourcePicker.best(listed, prefs, Playback.deviceCaps())?.uri ?: return null else p.uri
     fun chosen(files: List<Source>) = previewFile(
         left, withLeft(left, files).map(FileFactsStore::apply).map { if (it.uri in tall) it.copy(quality = Quality.UHD) else it }
             .map { f -> inStereo[f.uri]?.let { f.copy(threeD = true, stereo = it) } ?: f }, prefs, ahead,
@@ -283,7 +283,9 @@ private suspend fun play(
     end: Long = SystemClock.elapsedRealtime() + GIVE_UP_MS, again: Boolean = false, clean: Boolean = false,
 ) {
     val p = w.playing
-    val (from, leftMs) = library.resumePoint(w.key) ?: return
+    val (from, length) = library.resumePoint(w.key) ?: return
+    // What came from Trakt was left in a file that nobody here knows: no other is another cut of it.
+    val leftMs = if (p.uri.isEmpty()) 0 else length
     suspend fun <T> inTime(block: suspend () -> T) = withTimeout(end - SystemClock.elapsedRealtime()) { block() }
     val original = withContext(Dispatchers.IO) { repo.originalLanguage(p.card) }
     val choosing = prefs.playback(original)

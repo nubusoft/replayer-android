@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- Trakt, in Settings and on the phone page: linked with a code, what you watch is told to it, and watched marks, Continue watching and My List stay the same on all your devices.
+  It is off until you link it, and for now only development builds have it: the released app isn't registered at Trakt yet.
+- What is watched, left halfway or listed on another device comes in. A title of your Trakt list that no source has is in My List all the same.
 - 3D films, side by side or one over the other, are shown in 2D: one eye's picture alone, in its right shape. Play and the preview choose one only when
   the title has nothing else. Settings → Playback → "Show 3D in 2D" turns it off for a screen that shows 3D.
 - With a TMDB key, the titles of your addons are also in New and Top rated on Home, and the grids can be ordered by rating, year and title with addons alone too. What TMDB says of them is read in the background, and what is on screen doesn't move as it comes (standard 68.12.5).
@@ -17,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - OK, or a tap, on a file marked in red because it couldn't be read says why, with a button to play it all the same. The mark stays until the file can be read or the title's page is left.
 
 ### Changed
+- While Trakt is linked, marking as not watched asks first, as Trakt also deletes the plays that other apps told it.
 - Nebula's and Origin's files take from the release's name, where there is one, the quality, HDR, sound and Remux that the catalog doesn't give, so their labels are there before anything is read.
 - Of the name that a file gives an audio or subtitle track, the player shows only what adds something: the language, channels and format already beside it aren't said again (standard B628, ahead of its version).
 

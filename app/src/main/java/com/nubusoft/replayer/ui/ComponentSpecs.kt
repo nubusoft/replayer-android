@@ -266,6 +266,8 @@ object Specs {
         val addonLogo = 40.dp
         /** TMDB's, in About: no taller than the letters of the app's own name there (B987). */
         val tmdbLogo = 8.dp
+        /** The code of Trakt's address (B994). */
+        val traktQr = 160.dp
     }
 
     /** A theme in Settings, drawn in its own colours. */
