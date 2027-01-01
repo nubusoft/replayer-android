@@ -162,4 +162,25 @@ class InfoFrameTest {
         assertTrue(device.keys.containsAll(listOf("Model", "System", "Processor", "Display HDR", "HDMI accepts")))
         assertTrue("no key anywhere", all.none { "secret" in it.toString() })
     }
+
+    /** B328, on ExoPlayer; MPV's in MpvInfoPanelTest. */
+    @Config(qualifiers = "en-rUS")
+    @Test fun `a film in 3D says how it is and what is shown of it`() {
+        val ctx = RuntimeEnvironment.getApplication()
+        com.nubusoft.replayer.data.Playback.device = DeviceAnswers(ctx)
+        val renderers = ReplayerRenderersFactory(ctx)
+        val idle = ExoPlayer.Builder(ctx, renderers).build()
+        val film = androidx.media3.common.Format.Builder().setSampleMimeType("video/avc").setWidth(1920).setHeight(1080).build()
+        val player = object : ExoPlayer by idle { override fun getVideoFormat() = film }
+        fun told(stereo: Stereo?, oneEye: Boolean): List<String?> {
+            val about = InfoAbout("Film", "origin:1", ResolvedLink("https://host.test/film.mkv", null), EngineReason.CHOSEN, VideoFit.FIT, 1f, stereo, oneEye)
+            val (summary, video) = exoSections(ctx, player, renderers, PlaybackFacts(), PictureRate(), 0, Traffic(), LoadingStops(0), DeviceFacts(ctx), about).map { it.rows.toMap() }
+            return listOf(video["3D"], summary["Video"]?.substringBefore(" · SDR"), summary["On the way"])
+        }
+        val sideBySide = Stereo(StereoLayout.SIDE_BY_SIDE)
+        assertEquals(listOf("Side by side · one eye is shown in 2D (960 × 1080)", "1920 × 1080 · 3D", "Film in 3D: only one eye is shown, in 2D"), told(sideBySide, true))
+        assertEquals(listOf("Side by side · shown as it is, with both eyes", "1920 × 1080 · 3D", null), told(sideBySide, false))
+        assertEquals(listOf(null, "1920 × 1080", null), told(null, false))
+        idle.release()
+    }
 }

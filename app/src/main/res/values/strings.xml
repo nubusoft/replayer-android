@@ -211,6 +211,12 @@
     <string name="info_device">Device</string>
     <string name="info_codec">Codec</string>
     <string name="info_resolution">Resolution</string>
+    <string name="info_3d">3D</string>
+    <string name="info_3d_sbs">Side by side</string>
+    <string name="info_3d_ou">Over-under</string>
+    <string name="info_3d_one_eye">one eye is shown in 2D (%1$s)</string>
+    <string name="info_3d_both">shown as it is, with both eyes</string>
+    <string name="info_3d_change">Film in 3D: only one eye is shown, in 2D</string>
     <string name="info_frame_rate">Frame rate</string>
     <string name="info_bitrate">Bitrate</string>
     <string name="info_decoder">Decoder</string>

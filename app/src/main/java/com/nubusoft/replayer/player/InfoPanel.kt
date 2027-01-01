@@ -125,6 +125,8 @@ internal class InfoAbout(
     val title: String, val uri: String, val link: ResolvedLink, val reason: EngineReason, val fit: VideoFit,
     /** What the volume boost multiplies the sound by, after it was measured; 1: nothing. */
     val boost: Float,
+    /** How a film in 3D keeps its two eyes, null for any other, and whether only one of them is shown (standard B328). */
+    val stereo: Stereo? = null, val oneEye: Boolean = false,
 )
 
 /** Which section is shown and how far it is scrolled: a new one each time the panel opens. */
@@ -276,6 +278,7 @@ internal fun exoSections(
     val inApp = decoders.audio?.let(::inAppDecoder) == true
     val objects = if (route?.bitstream == false && sound != null) objectSound(sound.sampleMimeType, sound.soundKind) else null
     val changes = listOfNotNull(
+        stereoChange(ctx, about),
         decoders.dolbyVision?.let { dvChange(ctx, it) },
         objects?.let { ctx.getString(R.string.info_engine_why, ctx.getString(R.string.info_lost, it), decodedWhy(ctx, sound?.sampleMimeType, renderers, inApp)) },
         route?.takeIf { it.converted != null || !it.bitstream && stereoNote(ctx, it.input.channelCount).isNotEmpty() }?.let { sentText(ctx, it) },
@@ -285,7 +288,7 @@ internal fun exoSections(
     return listOf(
         summary(
             ctx, about,
-            picture = video?.let { pictureLine(it.width, it.height, transferOf(ctx, it), videoName(decoders.dolbyVision?.codecs ?: it.codecs, it.sampleMimeType), framesOf(it, picture)) },
+            picture = video?.let { pictureLine(it.width, it.height, transferOf(ctx, it), videoName(decoders.dolbyVision?.codecs ?: it.codecs, it.sampleMimeType), framesOf(it, picture), about.stereo != null) },
             sound = sound?.let { soundLine(ctx, heard ?: it, audioCodecName(it.sampleMimeType, it.soundKind ?: it.codecs), it.channelCount, route?.let { r -> if (r.bitstream) ctx.getString(R.string.info_out_bitstream) else sentText(ctx, r) }) },
             changes = changes, dropped = lost, dropouts = decoders.audioDropouts, ahead = ahead, traffic = traffic, durationMs = player.duration,
         ),
@@ -309,7 +312,7 @@ private fun videoSection(ctx: Context, player: ExoPlayer, decoders: PlaybackFact
         rows += ctx.getString(R.string.info_codec) to videoName(codecs, f.sampleMimeType)
         videoProfile(codecs)?.let { rows += ctx.getString(R.string.info_profile) to it + dv?.layer?.let { l -> " ($l)" }.orEmpty() }
         dv?.let { dvChange(ctx, it) }?.let { rows += ctx.getString(R.string.info_dv_change) to it }
-        rows += shapeRows(ctx, f.width, f.height, f.pixelWidthHeightRatio.toDouble(), framesOf(f, picture), about.fit)
+        rows += shapeRows(ctx, f.width, f.height, f.pixelWidthHeightRatio.toDouble(), framesOf(f, picture), about)
         rows += "HDR" to transferOf(ctx, f)
         val color = f.colorInfo
         colourRow(

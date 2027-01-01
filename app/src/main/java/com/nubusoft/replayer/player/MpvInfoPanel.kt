@@ -81,7 +81,7 @@ internal fun mpvSections(
         p("video-codec")?.let { ctx.getString(R.string.info_codec) to it },
         p("current-tracks/video/codec-profile")?.let { ctx.getString(R.string.info_profile) to it },
         dolbyVision?.let { ctx.getString(R.string.info_dv_change) to it },
-        *shapeRows(ctx, width, height, n("video-params/par") ?: 1.0, fps, about.fit).toTypedArray(),
+        *shapeRows(ctx, width, height, n("video-params/par") ?: 1.0, fps, about).toTypedArray(),
         hdr?.let { "HDR" to it },
         colourRow(ctx, pixelBits(pixels), pixelChroma(pixels), p("video-dec-params/colormatrix")?.let(::colourSpace), when (p("video-dec-params/colorlevels")) { "limited" -> ctx.getString(R.string.info_range_limited); "full" -> ctx.getString(R.string.info_range_full); else -> null }),
         *lightRows(ctx, light).toTypedArray(),
@@ -119,9 +119,10 @@ internal fun mpvSections(
     return listOf(
         summary(
             ctx, about,
-            picture = if (width > 0) pictureLine(width, height, hdr, p("current-tracks/video/codec")?.let { codecLongName(MPV_CODECS[it] ?: "video/$it") }, fps) else null,
+            picture = if (width > 0) pictureLine(width, height, hdr, p("current-tracks/video/codec")?.let { codecLongName(MPV_CODECS[it] ?: "video/$it") }, fps, about.stereo != null) else null,
             sound = playing?.let { soundLine(ctx, it, audioCodecName(it.sampleMimeType, it.soundKind ?: it.codecs), it.channelCount, if (spdif) ctx.getString(R.string.info_out_bitstream) else sent) },
             changes = listOfNotNull(
+                stereoChange(ctx, about),
                 dolbyVision,
                 objects?.let { ctx.getString(R.string.info_engine_why, ctx.getString(R.string.info_lost, it), ctx.getString(R.string.info_why_player)) },
                 sent?.takeIf { stereo.isNotEmpty() },

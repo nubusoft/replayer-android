@@ -209,6 +209,12 @@
     <string name="info_device">Dispositivo</string>
     <string name="info_codec">Códec</string>
     <string name="info_resolution">Resolución</string>
+    <string name="info_3d">3D</string>
+    <string name="info_3d_sbs">Lado a lado</string>
+    <string name="info_3d_ou">Arriba y abajo</string>
+    <string name="info_3d_one_eye">se muestra un ojo en 2D (%1$s)</string>
+    <string name="info_3d_both">se muestra tal cual, con los dos ojos</string>
+    <string name="info_3d_change">Película en 3D: se muestra un solo ojo, en 2D</string>
     <string name="info_frame_rate">Cadencia</string>
     <string name="info_bitrate">Tasa de bits</string>
     <string name="info_decoder">Decodificador</string>

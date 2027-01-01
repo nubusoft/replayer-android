@@ -22,11 +22,27 @@ class MpvInfoPanelTest {
 
     private val audio = MpvTrack(1, "audio", 1, "es", null, "truehd", null, true, false, true, 8, 48_000, null, null, null)
 
-    private fun rows(vararg said: Pair<String, String>, meter: SoundMeter = SoundMeter(), dropouts: Int = 0, boost: Float = 1f): Map<String, Map<String, String>> = mpvSections(
+    private fun rows(vararg said: Pair<String, String>, meter: SoundMeter = SoundMeter(), dropouts: Int = 0, boost: Float = 1f, stereo: Stereo? = null, oneEye: Boolean = false): Map<String, Map<String, String>> = mpvSections(
         ApplicationProvider.getApplicationContext(), mapOf(*said)::get, Traffic(), PictureRate(), MpvPlayer.mediaTracks(listOf(audio)).groups, emptyList(), null, 3, meter, dropouts,
-        InfoAbout("Film", "nebula://1", ResolvedLink("https://host.test/film.mkv?key=secret", null, "TorBox", keptAs = "nebula://1"), EngineReason.CHOSEN, VideoFit.FIT, boost),
+        InfoAbout("Film", "nebula://1", ResolvedLink("https://host.test/film.mkv?key=secret", null, "TorBox", keptAs = "nebula://1"), EngineReason.CHOSEN, VideoFit.FIT, boost, stereo, oneEye),
     ).also { last = it }.associate { ApplicationProvider.getApplicationContext<Application>().getString(it.title) to it.rows.toMap() }
     private var last = emptyList<InfoSection>()
+
+    /** B328 */
+    @Test fun aFilmIn3dSaysHowItIsAndWhatIsShown() {
+        val film = arrayOf("video-params/w" to "1920", "video-params/h" to "1080", "hwdec-current" to "mediacodec")
+        val sideBySide = Stereo(StereoLayout.SIDE_BY_SIDE, rightFirst = true)
+        val one = rows(*film, stereo = sideBySide, oneEye = true)
+        assertEquals("Side by side · one eye is shown in 2D (960 × 1080)", one["Video"]!!["3D"])
+        assertEquals("1920 × 1080 · 3D", one["Summary"]!!["Video"])
+        assertEquals("Film in 3D: only one eye is shown, in 2D", one["Summary"]!!["On the way"])
+        assertEquals("Over-under · one eye is shown in 2D (1920 × 540)", rows(*film, stereo = Stereo(StereoLayout.OVER_UNDER), oneEye = true)["Video"]!!["3D"])
+        val both = rows(*film, stereo = sideBySide)
+        assertEquals("Side by side · shown as it is, with both eyes", both["Video"]!!["3D"])
+        assertEquals("1920 × 1080 · 3D" to null, both["Summary"]!!.let { it["Video"] to it["On the way"] })
+        val flat = rows(*film)
+        assertEquals(listOf(null, "1920 × 1080", null), listOf(flat["Video"]!!["3D"], flat["Summary"]!!["Video"], flat["Summary"]!!["On the way"]))
+    }
 
     /** Each number brings its own unit: the texts have none. */
     @Test fun aSlowConnectionIsToldInKbps() {

@@ -70,8 +70,8 @@ internal fun summary(
     )
 }
 
-internal fun pictureLine(width: Int, height: Int, transfer: String?, codec: String?, fps: Double): String =
-    listOfNotNull(if (width >= UHD_WIDTH || height >= UHD_HEIGHT) "4K" else "$width × $height", transfer, codec, if (fps > 0) frameRate(fps) else null).joinToString(" · ")
+internal fun pictureLine(width: Int, height: Int, transfer: String?, codec: String?, fps: Double, threeD: Boolean = false): String =
+    listOfNotNull(if (width >= UHD_WIDTH || height >= UHD_HEIGHT) "4K" else "$width × $height", if (threeD) "3D" else null, transfer, codec, if (fps > 0) frameRate(fps) else null).joinToString(" · ")
 
 /** Narrower than 3840 or lower than 2160: a film without its bars. */
 private const val UHD_WIDTH = 3200
@@ -126,18 +126,30 @@ internal fun colourRow(ctx: Context, bits: Int?, chroma: String?, space: String?
     listOfNotNull(bits?.let { "$it bit" }, chroma, space, range).takeIf { it.isNotEmpty() }?.let { ctx.getString(R.string.info_colour) to it.joinToString(" · ") }
 
 /** The size, the shape, the rate, and what the screen does with them. [pixel]: the width of one of its pixels, over its height. */
-internal fun shapeRows(ctx: Context, width: Int, height: Int, pixel: Double, fps: Double, fit: VideoFit): List<Pair<String, String>> {
+internal fun shapeRows(ctx: Context, width: Int, height: Int, pixel: Double, fps: Double, about: InfoAbout): List<Pair<String, String>> {
     val mode = screen(ctx)?.mode
     val shape = if (width > 0 && height > 0) width * pixel / height else 0.0
     return listOfNotNull(
         if (width > 0 && height > 0) ctx.getString(R.string.info_resolution) to "$width × $height" else null,
-        if (shape <= 0) null else ctx.getString(R.string.info_aspect) to decimal(shape, 2) + ":1" + if (cropped(ctx, shape, fit)) " · " + ctx.getString(R.string.info_aspect_cropped) else "",
+        if (width > 0 && height > 0) about.stereo?.let { ctx.getString(R.string.info_3d) to stereoText(ctx, it, about.oneEye, width, height) } else null,
+        if (shape <= 0) null else ctx.getString(R.string.info_aspect) to decimal(shape, 2) + ":1" + if (cropped(ctx, shape, about.fit)) " · " + ctx.getString(R.string.info_aspect_cropped) else "",
         if (fps > 0) ctx.getString(R.string.info_frame_rate) to frameRate(fps) else null,
         mode?.let { ctx.getString(R.string.info_display_mode) to modeText(it) + if (fps > 0 && !evenly(fps, it)) " · " + ctx.getString(R.string.info_display_mode_other) else "" },
     )
 }
 
 /** Whether [fit] leaves part of a picture of this [shape] outside the screen. Stretching it leaves nothing out. */
+/** A film in 3D (standard B328): how it keeps its eyes, and what is shown of a frame of [width] x [height]. */
+private fun stereoText(ctx: Context, stereo: Stereo, oneEye: Boolean, width: Int, height: Int): String {
+    val layout = ctx.getString(if (stereo.layout == StereoLayout.SIDE_BY_SIDE) R.string.info_3d_sbs else R.string.info_3d_ou)
+    val eye = stereo.cut(width, height)
+    val size = "${(width * (eye.right - eye.left)).toInt()} × ${(height * (eye.bottom - eye.top)).toInt()}"
+    return layout + " · " + if (oneEye) ctx.getString(R.string.info_3d_one_eye, size) else ctx.getString(R.string.info_3d_both)
+}
+
+/** What the summary says of a film in 3D that is shown in 2D. */
+internal fun stereoChange(ctx: Context, about: InfoAbout): String? = if (about.stereo != null && about.oneEye) ctx.getString(R.string.info_3d_change) else null
+
 private fun cropped(ctx: Context, shape: Double, fit: VideoFit): Boolean {
     if (fit != VideoFit.ZOOM && fit != VideoFit.CINEMA) return false
     val (w, h) = ctx.resources.displayMetrics.run { widthPixels to heightPixels }

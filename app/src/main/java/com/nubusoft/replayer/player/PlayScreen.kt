@@ -672,7 +672,8 @@ private fun EnginePlayer(
         engine.player.addListener(listener)
         onDispose { engine.player.removeListener(listener) }
     }
-    engine.stereo = (headerStereo ?: FileFactsStore.of(req.uri)?.stereo ?: req.stereo).takeIf { userPrefs.stereo2d }
+    val stereo = headerStereo ?: FileFactsStore.of(req.uri)?.stereo ?: req.stereo
+    engine.stereo = stereo.takeIf { userPrefs.stereo2d }
     // The catalog doesn't always say (Continue watching, untagged files): MPV reports the transfer once it has decoded
     // video. Read from the stream, never guessed from an error.
     if (mpvAvailable && engine is MpvEngine) LaunchedEffect(engine) {
@@ -970,7 +971,7 @@ private fun EnginePlayer(
     val boostWorks = booster.working || engine.converts
     engine.setAudioDecoding(decoding)
     val info = if (viewer.showInfo) remember { InfoState() } else null
-    val about = InfoAbout(req.title, req.uri, current, choice.reason, viewer.fit, if (engine.boostable && boostWorks) boostGain(boost) else 1f)
+    val about = InfoAbout(req.title, req.uri, current, choice.reason, viewer.fit, if (engine.boostable && boostWorks) boostGain(boost) else 1f, stereo, oneEye = engine.stereo != null)
     Box(Modifier.fillMaxSize().background(Tokens.videoBlack)) {
         engine.Video(viewer.fit, controlsVisible, subtitleStyle, Modifier.fillMaxSize())
         if (!rendered) TitleBackdrop(req.card)
