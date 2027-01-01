@@ -11,7 +11,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.nubusoft.replayer.ReplayerApp
-import com.nubusoft.replayer.data.Library
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -62,12 +61,10 @@ class CatalogWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val app = applicationContext as ReplayerApp
         return try {
             app.startup.join() // the catalog on disk is opened first
+            app.trakt?.run(read = true) // once a day too, whatever the catalog is (standard B1005)
             val boot = app.userPrefs.catalogBoot ?: return Result.success() // nothing imported yet: nothing to update
             if (!app.catalog.refresh(boot).await()) return Result.retry()
-            // Read only: the app's own copy, if it is open, is the one that writes.
-            withContext(Dispatchers.IO) {
-                HomeRows.update(app, app.catalog.current) { Library(app.getSharedPreferences("library", Context.MODE_PRIVATE).getString("json", null)) {} }
-            }
+            withContext(Dispatchers.IO) { HomeRows.update(app, app.catalog.current) { app.library } }
             Result.success()
         } catch (e: CancellationException) {
             currentCoroutineContext().ensureActive()

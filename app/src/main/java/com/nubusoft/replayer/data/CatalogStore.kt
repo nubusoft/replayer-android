@@ -62,6 +62,8 @@ class CatalogStore(
     /** After each sync that worked, also when there was nothing new. */
     private val onUpdated: (CatalogCounts) -> Unit = {},
 ) {
+    /** Each time that what can be read is another. */
+    var onOpened: () -> Unit = {}
     private val sync = NebulaSync(HttpsTransport(userAgent), dataDir)
     val state = mutableStateOf<CatalogState>(CatalogState.Empty)
 
@@ -122,6 +124,7 @@ class CatalogStore(
         beside.value = files ?: repo?.takeIf { !shows && MediaType.entries.any(it::canAsk) }
         if (before !== current) before?.close()
         repo?.let(::learn)
+        onOpened()
         if (repo != null && !shows) asking = scope.launch(start = CoroutineStart.UNDISPATCHED) { ask(repo) }
     }
 

@@ -10,7 +10,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
-import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import com.nubusoft.replayer.network.Connections
 import com.nubusoft.replayer.network.NetworkExplorer
@@ -42,11 +41,9 @@ class MainActivity : ComponentActivity() {
         // Light icons, as nearly every theme is dark, whatever the device's; a light one changes them below.
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
-        // Convenience data on this device only (not secret): plain app-private preferences.
-        val prefs = getSharedPreferences("library", MODE_PRIVATE)
-        library = Library(prefs.getString("json", null)) { prefs.edit { putString("json", it) } }
-        FileFactsStore.onReplaced = library::forgetPoint
         val app = application as ReplayerApp
+        library = app.library
+        FileFactsStore.onReplaced = library::forgetPoint
         val userPrefs = app.userPrefs
         val catalog = app.catalog
         // Not on a restart or from the recent apps: the title was opened then already.

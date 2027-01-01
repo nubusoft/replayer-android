@@ -40,6 +40,16 @@ class ReplayerApp : Application() {
     lateinit var themes: com.nubusoft.replayer.themes.ThemeStore
         private set
 
+    /** What was watched and left, for the app and for what works while it is closed. Not secret: plain app-private preferences. */
+    val library by lazy {
+        val prefs = getSharedPreferences("library", MODE_PRIVATE)
+        com.nubusoft.replayer.data.Library(prefs.getString("json", null)) { prefs.edit { putString("json", it) } }
+    }
+
+    /** Null in a build without a client id: nothing of Trakt is then anywhere (standard B993). */
+    var trakt: com.nubusoft.replayer.trakt.Trakt? = null
+        private set
+
     private val scope = MainScope()
 
     /** What is on disk being opened at launch: what syncs it waits for this. */
@@ -117,6 +127,9 @@ class ReplayerApp : Application() {
             NetworkExplorer.shared?.catalogUpdated()
         }
         catalog.failure.value = userPrefs.catalogFailure
+        library.canAsk = { catalog.titles?.canAsk(it) == true }
+        trakt = com.nubusoft.replayer.trakt.createTrakt(this, scope)
+        catalog.onOpened = { trakt?.let { t -> scope.launch { t.catalogChanged() } } }
         NetworkExplorer.shared = NetworkExplorer(
             scope, userPrefs, titles, { Playback.secrets.networkServers },
             search = { Playback.secrets.tmdbKey()?.let { key -> TitleSearch(askedLanguage(Playback.language())) { com.nubusoft.replayer.data.TmdbLogos.ask(it, key) } } },
@@ -135,6 +148,7 @@ class ReplayerApp : Application() {
         updates.onAppShown()
         scope.launch {
             startup.join()
+            trakt?.opened()
             // What they give may have changed since yesterday.
             launch(Dispatchers.IO) { if (Addons.shared?.refresh() == true) catalog.reload() }
             // Without Nebula nothing says that the catalog is being updated.
