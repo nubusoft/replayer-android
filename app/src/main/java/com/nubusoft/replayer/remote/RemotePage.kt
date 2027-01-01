@@ -49,6 +49,8 @@ object RemotePage {
           h1 { font-size: 20px; margin: 0 0 4px; }
           h2 { font-size: 15px; margin: 24px 0 8px; color: var(--soft); text-transform: uppercase; letter-spacing: .04em; }
           p.hint { color: var(--soft); font-size: 13px; margin: 0 0 12px; }
+          /* The card's notice follows its buttons, which have space above them only. */
+          #trakt { margin-bottom: 12px; }
           label { display: block; font-size: 13px; margin: 10px 0 4px; }
           input, textarea { font-family: inherit; width: 100%; box-sizing: border-box; background: var(--field); border: 1px solid var(--line); color: var(--text);
                   border-radius: var(--r-field); padding: 10px 12px; font-size: 15px; }
