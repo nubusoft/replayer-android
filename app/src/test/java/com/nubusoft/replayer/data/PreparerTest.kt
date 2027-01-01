@@ -139,14 +139,19 @@ class PreparerTest {
         assertEquals(emptyList<String>(), did)
     }
 
-    @Test fun aRefusalIsShownOnItsRowAndTriedAgainOnReturn() = runTest {
+    /** B325 */
+    @Test fun aRefusalIsKeptForItsRowAndTriedAgainOnReturn() = runTest {
         refuses = true
         val p = preparer()
         p.focus(film("a")); wait(600)
-        assertEquals("a", p.failed); assertNull(p.reading)
+        assertEquals("no", p.failure("a")?.message); assertNull(p.reading)
+        p.leave(film("a")); wait(200); p.focus(film("b")); wait(600)
+        assertEquals("kept on the others", listOf("no", "no"), listOf("a", "b").map { p.failure(it)?.message })
         refuses = false
         p.focus(film("a")); wait(600)
-        assertNull(p.failed)
-        assertEquals(listOf("ask a", "ask a", "read a@0"), did)
+        assertNull(p.failure("a"))
+        assertEquals(listOf("ask a", "ask b", "ask a", "read a@0"), did)
+        p.left()
+        assertNull("its page was left", p.failure("b"))
     }
 }

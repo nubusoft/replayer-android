@@ -535,8 +535,8 @@ class StatesTest {
     }
 
     /** To the window of the menu or dialog that is open, as the device does. */
-    private fun menuKey(code: Int) {
-        val root = (rule.onAllNodes(isRoot())[1].fetchSemanticsNode().root as ViewRootForTest).view.rootView
+    private fun menuKey(code: Int, window: Int = 1) {
+        val root = (rule.onAllNodes(isRoot())[window].fetchSemanticsNode().root as ViewRootForTest).view.rootView
         activity.onActivity { for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) root.dispatchKeyEvent(KeyEvent(action, code)) }
         rule.waitForIdle()
     }
@@ -624,6 +624,54 @@ class StatesTest {
             wait(" · AllDebrid")
             wait("Good test addon")
         }
+    }
+
+    private fun withAFile(tv: Boolean, test: (uri: String) -> Unit) {
+        val fake = com.nubusoft.replayer.addon.FakeAddon(pages = arrayOf(
+            "catalog/movie/popular.json" to com.nubusoft.replayer.addon.FakeAddon.metas(com.nubusoft.replayer.addon.FakeAddon.film(10378, "Big Buck Bunny")), "stream/movie/tmdb%3A10378.json" to file("Big.1080p.mkv"),
+        ))
+        withAddon(fake, nebula = false, tv = tv) { addons ->
+            press(text(R.string.nav_movies))
+            wait("Big Buck Bunny")
+            if (tv) press("Big Buck Bunny") else click("Big Buck Bunny")
+            wait(if (tv) context.getString(R.string.files_n, 1) else "1080p")
+            test(addons.files(com.nubusoft.replayer.addon.FilesOf(MediaType.MOVIE, 10378)).single().uri)
+        }
+    }
+
+    /** B325 */
+    @Test fun `OK on a file that couldn't be read says why, and plays it only if asked to`() = withAFile(tv = true) { uri ->
+        press(context.getString(R.string.files_n, 1))
+        wait("1080p")
+        rule.runOnUiThread { com.nubusoft.replayer.player.Ahead.preparer.note(uri, com.nubusoft.replayer.nebula.ResolveException(com.nubusoft.replayer.nebula.ResolveError.RATE_LIMITED)) }
+        rule.waitUntil(5_000) { focused("1080p") }
+        menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        wait(text(R.string.resolver_limit))
+        assertTrue(shows(text(R.string.file_unreadable)))
+        rule.waitUntil(5_000) { focused(text(R.string.play)) }
+        menuKey(KeyEvent.KEYCODE_BACK, window = 2)
+        rule.waitUntil(5_000) { !shows(text(R.string.resolver_limit)) }
+        assertTrue("still on the list", shows("1080p"))
+        rule.runOnUiThread { com.nubusoft.replayer.player.Ahead.preparer.note(uri, java.io.IOException("https://a.test/secret")) }
+        rule.waitUntil(5_000) { focused("1080p") }
+        menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        rule.waitUntil(5_000) { focused(text(R.string.play)) }
+        assertFalse("nothing to tell: the title alone", shows(text(R.string.unknown_error)) || shows("secret"))
+        menuKey(KeyEvent.KEYCODE_DPAD_CENTER, window = 2)
+        rule.waitUntil(5_000) { !shows(text(R.string.file_unreadable)) && !shows("1080p") }
+    }
+
+    /** B325 */
+    @Test fun `by touch a file that couldn't be read says why too`() = withAFile(tv = false) { uri ->
+        com.nubusoft.replayer.addon.Addons.ahead = { true }
+        rule.runOnUiThread { com.nubusoft.replayer.player.Ahead.preparer.note(uri, com.nubusoft.replayer.nebula.ResolveException(com.nubusoft.replayer.nebula.ResolveError.NETWORK)) }
+        rule.waitForIdle()
+        val row = rule.onAllNodes(hasText("1080p", substring = true) and hasClickAction())
+        row[row.fetchSemanticsNodes().lastIndex].performClick()
+        wait(text(R.string.resolver_offline))
+        click(text(R.string.close))
+        rule.waitUntil(5_000) { !shows(text(R.string.resolver_offline)) }
+        com.nubusoft.replayer.addon.Addons.ahead = { false }
     }
 
     /** B958 */

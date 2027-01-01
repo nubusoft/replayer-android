@@ -470,6 +470,17 @@ private fun resolveErrorText(e: Exception): String = when {
     }
 }
 
+/** Why a file couldn't be read before Play, as Play says it when it fails for the same (standard B325). Null: nothing that says more than that. */
+@Composable
+internal fun unreadableText(e: Exception): String? {
+    return when {
+        (e as? ResolveException)?.error == ResolveError.NOT_CONFIGURED -> stringResource(R.string.resolver_missing) + "\n" + stringResource(R.string.resolver_missing_detail)
+        (e as? DebridException)?.code == Playback.NO_DEBRID -> stringResource(R.string.debrid_missing) + "\n" + stringResource(R.string.debrid_missing_detail)
+        e.isDeadLink() -> stringResource(R.string.link_unavailable)
+        else -> resolveErrorText(e).takeIf { it != stringResource(R.string.unknown_error) }
+    }
+}
+
 /** Origin did not deliver the release's NZB, or it can't be read. */
 private class NzbUnavailable : java.io.IOException()
 

@@ -132,6 +132,7 @@ import com.nubusoft.replayer.data.titleKey
 import com.nubusoft.replayer.network.NetworkAddress
 import com.nubusoft.replayer.player.Ahead
 import com.nubusoft.replayer.player.FileFactsStore
+import com.nubusoft.replayer.player.unreadableText
 import com.nubusoft.replayer.player.PlayRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -254,7 +255,7 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
     // Not under the list of files: a touch gives the page the focus back while the list is open.
     val restsOnPlay = onPlay && !(tv && showList) && opened == null
     LaunchedEffect(best?.uri, unplayable, restsOnPlay) { if (restsOnPlay && best != null && !unplayable) Ahead.preparer.focus(wanted(best)) }
-    DisposableEffect(Unit) { onDispose { Ahead.preparer.leave() } }
+    DisposableEffect(Unit) { onDispose { Ahead.preparer.left() } }
 
     val told = corrected(repo, card)
     val phone = isPhone()
@@ -725,32 +726,37 @@ private fun SourceRow(s: Source, best: Boolean, label: String? = null, focus: Fo
     val scope = rememberCoroutineScope()
     @Suppress("UNUSED_VARIABLE") val rev = LocalPrefs.current.revision.intValue
     val done = FileFactsStore.has(s) || !Addons.mayAhead(s.uri)
+    val tv = isTv()
     var reading by remember(s.uri) { mutableStateOf(false) }
-    var failed by remember(s.uri) { mutableStateOf(false) }
+    val broken = Ahead.preparer.failure(s.uri)
+    var why by remember(s.uri) { mutableStateOf<Exception?>(null) }
+    why?.let { UnreadableDialog(it, { why = null }) { why = null; onClick() } }
+    // One that couldn't be read says why before it is played (standard B325).
+    val choose = { if (broken != null && (tv || !done)) why = broken else onClick() }
     suspend fun read() {
         reading = true
-        failed = false
         try {
             FileFactsStore.read(context, s)
+            Ahead.preparer.note(s.uri, null)
         } catch (e: TimeoutCancellationException) {
-            failed = true
+            Ahead.preparer.note(s.uri, e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            failed = true
+            Ahead.preparer.note(s.uri, e)
         } finally {
             reading = false
         }
     }
-    if (!isTv()) {
-        val row = if (isPhone()) Modifier.focusCard(onClick, focus, zoom = false).background(Tokens.panel).heightIn(min = Specs.FileRow.heightPhone)
-            .padding(start = Tokens.s2, end = if (done) Tokens.s2 else Tokens.sHalf, top = Tokens.sHalf, bottom = Tokens.sHalf) else Modifier.focusRow(onClick, focus)
+    if (!tv) {
+        val row = if (isPhone()) Modifier.focusCard(choose, focus, zoom = false).background(Tokens.panel).heightIn(min = Specs.FileRow.heightPhone)
+            .padding(start = Tokens.s2, end = if (done) Tokens.s2 else Tokens.sHalf, top = Tokens.sHalf, bottom = Tokens.sHalf) else Modifier.focusRow(choose, focus)
         Row(Modifier.fillMaxWidth().then(row), verticalAlignment = Alignment.CenterVertically) {
             SourceLine(s, best, label, scrolling = true, Modifier.weight(1f))
             if (!done) IconButton({ scope.launch { read() } }, enabled = !reading) {
                 when {
                     reading -> CircularProgressIndicator(Modifier.size(Specs.FileRow.status), strokeWidth = Specs.Progress.stroke)
-                    failed -> Icon(Icons.Rounded.ErrorOutline, stringResource(R.string.file_unreadable), tint = Tokens.danger)
+                    broken != null -> Icon(Icons.Rounded.ErrorOutline, stringResource(R.string.file_unreadable), tint = Tokens.danger)
                     else -> Icon(Icons.AutoMirrored.Rounded.ManageSearch, stringResource(R.string.file_read_action), tint = Tokens.textSecondary)
                 }
             }
@@ -760,21 +766,37 @@ private fun SourceRow(s: Source, best: Boolean, label: String? = null, focus: Fo
     // Leaving the row stops it; coming back to one that failed tries again.
     var focused by remember { mutableStateOf(false) }
     val sweeping = Ahead.preparer.reading == s.uri
-    val broken = Ahead.preparer.failed == s.uri
     Column {
         Row(
             Modifier.onFocusChanged {
                 if (it.isFocused && !focused) Ahead.preparer.focus(wanted()) else if (focused && !it.isFocused) Ahead.preparer.leave(wanted())
                 focused = it.isFocused
-            }.focusCard(onClick, focus, zoom = false)
+            }.focusCard(choose, focus, zoom = false)
                 .then(if (sweeping) Modifier.readingSweep() else Modifier).padding(horizontal = Tokens.s2, vertical = Tokens.s1),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Tokens.s1),
         ) {
             SourceLine(s, best, label, scrolling = focused, Modifier.weight(1f))
-            if (broken) Icon(Icons.Rounded.ErrorOutline, stringResource(R.string.file_unreadable), Modifier.size(Specs.FileRow.status), Tokens.danger)
+            if (broken != null) Icon(Icons.Rounded.ErrorOutline, stringResource(R.string.file_unreadable), Modifier.size(Specs.FileRow.status), Tokens.danger)
         }
         HorizontalDivider(color = Tokens.outline)
     }
+}
+
+/** Why a file couldn't be read, and playing it all the same (standard B325). */
+@Composable
+private fun UnreadableDialog(why: Exception, close: () -> Unit, play: () -> Unit) {
+    val first = remember { FocusRequester() }
+    val reason = unreadableText(why)
+    AskDialog(
+        close, stringResource(R.string.file_unreadable),
+        confirm = {
+            TvButton(play, Modifier.focusRequester(first)) { Text(stringResource(R.string.play)) }
+            // From inside its window: asked from outside, the window gave it to the first button from the left.
+            LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
+        },
+        dismiss = { TvOutlinedButton(close) { Text(stringResource(R.string.close)) } },
+        text = reason?.let { { Text(it) } },
+    )
 }
 
 /** The row itself as a progress bar without a known end: a band of the accent crossing it. */

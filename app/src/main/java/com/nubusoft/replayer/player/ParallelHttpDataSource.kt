@@ -40,6 +40,13 @@ private val DEAD_LINK = setOf(401, 403, 404, 410, 429, 500, 502, 503)
 internal fun PlaybackException.isDeadLink() = (cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode in DEAD_LINK ||
     errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
 
+/** The same of a read that no player made. */
+@UnstableApi
+internal fun Throwable.isDeadLink() = generateSequence(this) { it.cause }.any {
+    (it as? HttpDataSource.InvalidResponseCodeException)?.responseCode in DEAD_LINK ||
+        it is HttpDataSource.HttpDataSourceException && it.reason in setOf(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)
+}
+
 /**
  * Whether the server has nothing where the file's own index says there is more: what was read of it before was of another file, whose
  * kept parts [KeptDataSource] has thrown away. Opened again, it starts clean.

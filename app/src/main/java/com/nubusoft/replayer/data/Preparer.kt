@@ -3,6 +3,7 @@
 package com.nubusoft.replayer.data
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.nubusoft.replayer.addon.Addons
@@ -53,9 +54,12 @@ class Preparer<T>(
     /** The file whose header is being read now, for the page to show it. */
     var reading by mutableStateOf<String?>(null)
         private set
-    /** The last one that couldn't be read, while the focus stays on it. */
-    var failed by mutableStateOf<String?>(null)
-        private set
+    /** Why each file that couldn't be read couldn't, until a read of it works or its page is left (B325). Compose state. */
+    private val failures = mutableStateMapOf<String, Exception>()
+    fun failure(uri: String): Exception? = failures[uri]
+
+    /** How a read of [uri] ended, also one that the page asked for itself. Null: it worked. */
+    fun note(uri: String, failure: Exception?) { if (failure == null) failures -= uri else failures[uri] = failure }
 
     /** The focus arrived at Play or at a file. */
     fun focus(wanted: Wanted) {
@@ -72,6 +76,12 @@ class Preparer<T>(
             val t = task
             if (!playing && t?.closed == false && (wanted == null || t.wanted == wanted)) stop()
         }
+    }
+
+    /** The page of a title closed. */
+    fun left() {
+        failures.clear()
+        leave()
     }
 
     /** Before opening [uri] to play it. If its link is on its way it is let finish, and the player waits for that one. */
@@ -109,7 +119,6 @@ class Preparer<T>(
     private fun start(wanted: Wanted, restMs: Long, closed: Boolean = false) {
         if (task?.wanted == wanted) return
         stop()
-        failed = null
         if (!may(wanted.uri)) return
         val now = clock()
         ready.values.removeAll { now - it >= Playback.LINK_TTL_MS }
@@ -127,14 +136,15 @@ class Preparer<T>(
                     if (t.onlyLink) return@withLock
                     read(wanted, asked) { if (task === t) reading = null }
                     ready[wanted] = clock()
+                    note(wanted.uri, null)
                 }
             } catch (e: TimeoutCancellationException) {
-                if (task === t) failed = wanted.uri
+                if (task === t) note(wanted.uri, e)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
                 // Silent: Play asks again, and says what went wrong. The list of files marks it.
-                if (task === t) failed = wanted.uri
+                if (task === t) note(wanted.uri, e)
             } finally {
                 if (task === t) { task = null; reading = null }
             }

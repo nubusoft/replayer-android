@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - Where there is nothing to show because your addons' titles need a TMDB key, Replayer says so, with a button that opens the key's field.
+- OK, or a tap, on a file marked in red because it couldn't be read says why, with a button to play it all the same. The mark stays until the file can be read or the title's page is left.
 
 ### Changed
 - Nebula's and Origin's files take from the release's name, where there is one, the quality, HDR, sound and Remux that the catalog doesn't give, so their labels are there before anything is read.
