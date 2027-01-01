@@ -383,6 +383,7 @@ its content, reaches below the buttons, and Up from them finds nothing.
   from a panel 900 wide with more than 12 rows: a TV (1002 wide there, at `TV_SCALE`), a tablet or a long phone on its side.
   Opening it hides the controls, which stay hidden, and it has the keys (`infoWithKeys` in `PlayerControls`), but not under the next episode's card.
   Back closes it; by touch, also a tap beside it. At the right of the names, the film's position, with a pause icon while paused. Nothing in it takes the focus.
+- Info panel, 3D (`InfoAbout.stereo`, B676): the layout and what is shown, one eye with its size or both, for a film in 3D whose layout is known; nothing for any other.
 - Info panel, Bitrate (`player/PictureRate.kt`): the file's average, then the picture's own over the last 10 s and its highest since the start, counted with the
   panel closed too: on ExoPlayer from the size of each picture as it is read, on MPV from its `video-bitrate`.
 - Info panel, Audio: say what is measured and what is only asked for. "Sound level" is read from the decoded samples (peak
@@ -678,7 +679,7 @@ system bars, with a dark strip behind the clock once scrolled.
 **Wide screens.** Tablets (shorter side >= 600 dp, not TV): a text column capped at
 `Specs.TitlePage.columnMax` (640 dp, a readable measure) with title, meta, synopsis and buttons, then the files or
 season chips and episode lines below it, and the poster at the right as on TV. TV keeps its own two-column design, opens the files
-or episodes in a centred dialog (`FilesDialog`: focus starts on the first file; a tap outside does nothing, B500; one line per file, only the audio and subtitles may be cut
+or episodes in a centred dialog (`FilesDialog`: focus starts on the file that Play takes, in sight, else on the first, B316; a tap outside does nothing, B500; one line per file, only the audio and subtitles may be cut
 short, and they scroll on the focused file (always on touch screens); once the file is read, each language's flag stands before its own formats; on top, optional filters (`SourceFilter`), only those that would leave some files out. Resting on a file (`docs/preloading.md`) reads its
 header, once ever, with a band of the accent crossing the line meanwhile (`readingSweep`); after a failure, resting on it again retries; phones and tablets have a button for it instead: `FileFactsStore` keeps the result on the device and it replaces what the catalog says), and the
 synopsis in as many whole lines as the buttons leave, 8 at most (`OVERVIEW_LINES_TV`, B331); with none, no gap (D-pad, 10-foot). On tablets the details block scrolls once it passes
@@ -686,7 +687,7 @@ synopsis in as many whole lines as the buttons leave, 8 at most (`OVERVIEW_LINES
 Under the synopsis, one line says who made it (`CreditsLine`, B336): TMDB's word, which comes with its details (`append_to_response=credits`), or the addon's without a key.
 
 **A series goes in two steps** (`ui/Episodes.kt`, standard B332 to B335), whatever its source: the season chips with one line per episode, then the files
-of the one that is opened (`Opened`), under a Play of their own. On TV both are the same window, where Back goes from the second to the first and then closes it;
+of the one that is opened (`Opened`), under a Play of their own; the focus starts on the file that it takes (B316). On TV both are the same window, where Back goes from the second to the first and then closes it;
 on a phone or tablet the second is a page over the title's (`OpenedPage`), kept by `Route.Title.opened`, so that the player comes back to it. "Other", the last chip,
 has what belongs to no one episode (`CatalogRepository.others`). The two steps change without a slide: no theme has a page transition.
 

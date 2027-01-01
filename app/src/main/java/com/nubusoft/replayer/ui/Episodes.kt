@@ -103,11 +103,11 @@ internal fun EpisodeLine(line: SeriesLine, focus: FocusRequester?, onClick: () -
 
 /** The first line of an episode's files: the best there is when it is pressed, got ready as the title's own Play is (B802). */
 @Composable
-internal fun PlayLine(best: Source, focus: FocusRequester, wanted: (Source) -> Wanted, onClick: () -> Unit) {
+internal fun PlayLine(best: Source, wanted: (Source) -> Wanted, onClick: () -> Unit) {
     val tv = isTv()
     var resting by remember { mutableStateOf(!tv) }
     LaunchedEffect(best.uri, resting) { if (resting) Ahead.preparer.focus(wanted(best)) }
-    TvButton(onClick, Modifier.padding(bottom = Tokens.s1).widthIn(max = Specs.Button.columnWidth).fillMaxWidth().focusRequester(focus).onFocusChanged {
+    TvButton(onClick, Modifier.padding(bottom = Tokens.s1).widthIn(max = Specs.Button.columnWidth).fillMaxWidth().onFocusChanged {
         if (tv) { if (resting && !it.isFocused) Ahead.preparer.leave(wanted(best)); resting = it.isFocused }
     }) {
         Icon(Icons.Rounded.PlayArrow, null, Modifier.padding(end = Tokens.s1))

@@ -15,8 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Each list of an addon is a row of its own on Home, after the others, 12 at most of each addon. A switch in the addon's row of Settings hides them.
 - Where there is nothing to show because your addons' titles need a TMDB key, Replayer says so, with a button that opens the key's field.
 - OK, or a tap, on a file marked in red because it couldn't be read shows the reason and known technical details. Retry reads it again without closing the dialog, or choose Play to try it anyway (standard 68.12.6). The mark stays until the file can be read or the title's page is left.
+- The player's information panel says that a film is in 3D, how it keeps the two eyes, and whether one or both are shown (standard 68.14.0).
 
 ### Changed
+- A title's list of files opens on the file that Play would play, and a series' list on its episode, instead of on the first (standard 68.15.0).
 - While Trakt is linked, marking as not watched asks first, as Trakt also deletes the plays that other apps told it.
 - Nebula's and Origin's files take from the release's name, where there is one, the quality, HDR, sound and Remux that the catalog doesn't give, so their labels are there before anything is read.
 - Of the name that a file gives an audio or subtitle track, the player shows only what adds something: the language, channels and format already beside it aren't said again (standard B628, ahead of its version).

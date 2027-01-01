@@ -398,6 +398,8 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
     /** The one that was open: Back returns to it (standard B332). */
     var left by remember { mutableStateOf(opened) }
     val open: (SeriesLine) -> Unit = { left = it.at; opened = it.at }
+    /** The list of episodes opens on the one that was open, else on the one that Play takes. */
+    val lineAt = (left ?: episode?.let { Opened(it.season, it.episode) }).let { at -> lines.indexOfFirst { it.at == at } }.coerceAtLeast(0)
     // Its addons are asked as it opens, and for no other (standard B333); what is asked isn't lost by going back at once.
     val openedFiles = opened?.takeIf { it.file == null && card.tmdbId > 0 && addons != null && repo.canAsk(card.type) }?.let { FilesOf(card.type, card.tmdbId, it.season, it.episode) }
     LaunchedEffect(openedFiles) { if (openedFiles != null) scope.launch { addons?.ask(openedFiles, retry = true) } }
@@ -407,8 +409,8 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
         else items(lines, key = { it.key }) { l -> EpisodeLine(l, null) { open(l) } }
     }
     val spacing = Arrangement.spacedBy(if (tv) 0.dp else Tokens.s1)
-    /** Files under their filters. [above]: what goes before them in the list. */
-    val fileList: @Composable (Modifier, List<Source>, Source?, Boolean, FocusRequester?, LazyListScope.() -> Unit) -> Unit = { modifier, all, top, looking, first, above ->
+    /** Files under their filters, opening on [top], the one that Play takes (standard B316), whose row has [first]. [above]: what goes before them in the list, if anything. */
+    val fileList: @Composable (Modifier, List<Source>, Source?, Boolean, FocusRequester, (LazyListScope.() -> Unit)?) -> Unit = { modifier, all, top, looking, first, above ->
         Column(modifier) {
             val listed = all.map(FileFactsStore::apply) // Read again here: one may have been read since the page opened.
             val useful = remember(listed) { SourceFilter.useful(listed) }
@@ -424,22 +426,24 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
             if (chosen.isNotEmpty() && listed.filteredBy(chosen).isEmpty()) {
                 Text(stringResource(R.string.no_files_match), color = Tokens.textMuted, modifier = Modifier.padding(vertical = Tokens.s3))
             }
-            val position = rememberLazyListState()
+            val from = listed.filteredBy(chosen).startAt(top)
+            // What is above it stays in sight, to say that there is more.
+            val start = (if (above == null) from - 1 else from).coerceAtLeast(0)
+            val position = remember(listed.isEmpty()) { LazyListState(start) }
             // Rows have keys, so without this the list would stay at the row it had on top.
-            LaunchedEffect(chosen) { position.scrollToItem(0) }
+            LaunchedEffect(position, chosen) { position.scrollToItem(start) }
             LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().fadeCut(position), position, verticalArrangement = spacing) {
-                above()
+                above?.invoke(this)
                 fileRows(all, chosen, top, looking, first, ::wanted, pick)
             }
         }
     }
     /** The first step of a series (standard B332), or a film's files. */
     val list: @Composable (Modifier) -> Unit = { modifier ->
-        if (card.type == MediaType.MOVIE) fileList(modifier, movieFiles, best, asks && state == Asked.WAITING, listFirst) { }
+        if (card.type == MediaType.MOVIE) fileList(modifier, movieFiles, best, asks && state == Asked.WAITING, listFirst, null)
         else Column(modifier) {
             seasons(PaddingValues())
-            val at = left ?: episode?.let { Opened(it.season, it.episode) }
-            val from = lines.indexOfFirst { it.at == at }.coerceAtLeast(0)
+            val from = lineAt
             // A line above it stays in sight, to say that there are more.
             val position = remember(lines.firstOrNull()?.at) { LazyListState((from - 1).coerceAtLeast(0)) }
             LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().fadeCut(position), position, verticalArrangement = spacing) {
@@ -459,8 +463,8 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
         val answer = if (openedFiles != null) addons?.state(openedFiles) else null
         val failed = ranked.isEmpty() && answer == Asked.FAILED
         val first = remember { FocusRequester() }
-        fileList(modifier, ranked, top, looking(answer), first.takeIf { top == null }) {
-            if (top != null) item(key = "play") { PlayLine(top, first, ::wanted) { pick(top) } }
+        fileList(modifier, ranked, top, looking(answer), first) {
+            if (top != null) item(key = "play") { PlayLine(top, ::wanted) { pick(top) } }
             else if (failed) item(key = "failed") {
                 Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
                     Text(stringResource(R.string.files_failed))
@@ -514,6 +518,7 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
                 TouchActions(repo, card, prefs, nav, scope)
             },
             seasons = seasons, rows = phoneRows,
+            start = if (card.type == MediaType.MOVIE) movieFiles.startAt(best).takeIf { movieFiles.isNotEmpty() } else lineAt.takeIf { lines.isNotEmpty() },
         )
     } }
     if (paged) {
@@ -539,7 +544,7 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
         },
     ) {
         if (opened != null) openedList(Modifier) else list(Modifier)
-        if (card.type == MediaType.MOVIE) FocusOnce(listFirst, movieFiles.isNotEmpty())
+        if (card.type == MediaType.MOVIE) FocusLaidOut(listFirst, movieFiles.isNotEmpty())
     }
 }
 
@@ -554,11 +559,15 @@ internal fun corrected(repo: CatalogRepository, card: TitleCard): TitleCard {
 
 private fun nonePlayable(files: List<Source>, stereo2d: Boolean) = files.isNotEmpty() && files.none { FileFactsStore.apply(it).plays(stereo2d) }
 
-/** The files of a film, of an episode or of what belongs to none: only those that pass [chosen]. */
+/** Where a list of files opens: on [top], the one that Play takes, or on the first where it isn't there (standard B316). */
+private fun List<Source>.startAt(top: Source?) = indexOfFirst { it.uri == top?.uri }.coerceAtLeast(0)
+
+/** The files of a film, of an episode or of what belongs to none: only those that pass [chosen]. [first]: for the row it opens on. */
 private fun LazyListScope.fileRows(files: List<Source>, chosen: Set<SourceFilter>, best: Source?, looking: Boolean, first: FocusRequester?, wanted: (Source) -> Wanted, pick: (Source) -> Unit) {
     val shown = files.map(FileFactsStore::apply).filteredBy(chosen)
+    val from = shown.startAt(best)
     items(shown.size, key = { shown[it].linkId }) { i ->
-        SourceRow(shown[i], best = shown[i].uri == best?.uri, focus = if (i == 0) first else null, wanted = { wanted(shown[i]) }) { pick(shown[i]) }
+        SourceRow(shown[i], best = shown[i].uri == best?.uri, focus = if (i == from) first else null, wanted = { wanted(shown[i]) }) { pick(shown[i]) }
     }
     if (looking) item(key = "looking") { Text(stringResource(R.string.addon_looking), Modifier.padding(Tokens.s2), Tokens.textMuted) }
 }
@@ -568,10 +577,11 @@ private const val PHONE_ITEMS_ABOVE = 4
 
 /**
  * A phone's title page: upright, one list from the title to the last file, so nothing is squeezed by what stands above it.
- * On its side, two of them: the title and its actions at the left, the files at the right. Turning it keeps the place.
+ * On its side, two of them: the title and its actions at the left, the files at the right, which open on the row [start] (null until there are
+ * any); upright the page opens on the title and its Play. Turning it keeps the place.
  */
 @Composable
-private fun PhoneTitle(overview: String, credits: @Composable () -> Unit, head: @Composable () -> Unit, actions: @Composable () -> Unit, seasons: @Composable (PaddingValues) -> Unit, rows: LazyListScope.() -> Unit) {
+private fun PhoneTitle(overview: String, credits: @Composable () -> Unit, head: @Composable () -> Unit, actions: @Composable () -> Unit, seasons: @Composable (PaddingValues) -> Unit, rows: LazyListScope.() -> Unit, start: Int?) {
     val sideways = isPhoneSideways()
     val safe = WindowInsets.safeDrawing.asPaddingValues()
     val dir = LocalLayoutDirection.current
@@ -591,6 +601,8 @@ private fun PhoneTitle(overview: String, credits: @Composable () -> Unit, head: 
         if (sideways) files.requestScrollToItem((page.firstVisibleItemIndex - PHONE_ITEMS_ABOVE + 1).coerceAtLeast(0))
         else if (files.canScrollBackward) page.requestScrollToItem(files.firstVisibleItemIndex + PHONE_ITEMS_ABOVE - 1)
     }
+    // The seasons are an item before the rows: the one above it stays in sight.
+    LaunchedEffect(start != null) { if (start != null && sideways && !files.canScrollBackward) files.scrollToItem(start) }
     val more: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
             Overview(overview, open) { open = !open }

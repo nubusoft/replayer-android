@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.isFocused
@@ -942,9 +943,9 @@ class StatesTest {
             assertEquals("passing over one, or resting on it, asks nothing", listOf("own-1"), fake.askedFor())
             menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
             wait("Dark · S1 E02 · Lies")
-            rule.waitUntil(5_000) { playFocused() }
-            menuKey(KeyEvent.KEYCODE_DPAD_DOWN)
-            assertTrue(focused("720p"))
+            rule.waitUntil(5_000) { focused("720p") }
+            menuKey(KeyEvent.KEYCODE_DPAD_UP)
+            assertTrue("Play is above its file", playFocused())
             assertEquals(listOf("own-1", "own-2"), fake.askedFor())
             menuKey(KeyEvent.KEYCODE_BACK)
             rule.waitUntil(5_000) { focused("E02") }
@@ -1018,7 +1019,7 @@ class StatesTest {
         assertFalse("no whole season: no chip for it", shows(text(R.string.season_other)))
         menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
         wait("Padre de familia 2 · S1 E02")
-        rule.waitUntil(5_000) { playFocused() }
+        rule.waitUntil(5_000) { focused("GB") }
     }
 
     /** B334 */
@@ -1048,7 +1049,7 @@ class StatesTest {
         menuKey(KeyEvent.KEYCODE_DPAD_DOWN)
         menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
         wait("Padre de familia 2 · " + context.getString(R.string.season_whole, 3))
-        rule.waitUntil(5_000) { playFocused() }
+        rule.waitUntil(5_000) { focused("Origin") }
         menuKey(KeyEvent.KEYCODE_BACK)
         rule.waitUntil(5_000) { focused(context.getString(R.string.season_whole, 3)) }
         menuKey(KeyEvent.KEYCODE_BACK)
@@ -1065,6 +1066,96 @@ class StatesTest {
 
     /** The chip with the focus: the page under the window keeps its own. */
     private fun chip() = focusedText().substringAfterLast(", ")
+
+    private fun cannotPlay(vararg uris: String) = activity.onActivity {
+        for (uri in uris) FileFactsStore.put(uri, FileFacts(Quality.FHD, null, emptyList(), emptyList(), emptyList(), playable = false, tracks = emptyList(), threeD = false))
+    }.also { rule.waitForIdle() }
+
+    private fun gb(n: Int) = diskAmount(n * 1_000_000_000L)
+
+    /** A film with 21 files: its 4K one, then these from 20 GB down. */
+    private fun manyFiles() = fuller { db ->
+        for (n in 1..20) db.exec("INSERT INTO rb_movie_links VALUES (${100 + n}, 1, '', 'nebula://f$n', '', ${n * 1_000_000_000L}, 'Fichero.$n.mkv', '1080p', '1080p', 0, 0, 'spa', '', '{}', '', '2026-12-01 10:00:00')")
+    }
+
+    private fun openFilm(repo: CatalogRepository) {
+        open { CatalogState.Ready(repo) }
+        press(text(R.string.nav_movies))
+        wait("Avatar 1")
+        press("Avatar 1")
+        rule.waitUntil(5_000) { focused("Reproducir") }
+    }
+
+    /** B316: the headers read since the page opened changed what Play takes, and no row moved. */
+    @Test fun `a film's files open on the one that Play takes, however far down it is`() {
+        openFilm(manyFiles())
+        cannotPlay("nebula://1", *(5..20).map { "nebula://f$it" }.toTypedArray())
+        press(context.getString(R.string.files_n, 21))
+        rule.waitUntil(5_000) { focused(gb(4)) }
+        rule.onNode(isFocused() and hasText(gb(4), substring = true)).assertIsDisplayed()
+        assertTrue("the one above says that there are more", shows(gb(5)))
+        menuKey(KeyEvent.KEYCODE_BACK)
+        rule.waitUntil(5_000) { focused(context.getString(R.string.files_n, 21)) }
+    }
+
+    /** B316 */
+    @Test fun `a film's files open on the first when none is for Play`() {
+        openFilm(manyFiles())
+        cannotPlay("nebula://1", *(1..20).map { "nebula://f$it" }.toTypedArray())
+        wait(text(R.string.title_unplayable))
+        press(context.getString(R.string.files_n, 21))
+        rule.waitUntil(5_000) { rule.onAllNodes(isFocused() and hasText("GB", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(focusedText(), focused(diskAmount(74_500_000_000L)))
+    }
+
+    /** Its second episode is the one to go on with, and has five files: 4K, 1080p of 3 and 2 GB, 720p of 5 and 4 GB. */
+    private fun goingOn(tv: Boolean) {
+        val card = TitleCard(2, 902, MediaType.SERIES, "Padre de familia 2", 2020, null, null, null, Quality.UHD, true)
+        val library = Library(null) {}.apply {
+            notePlaying(episodeKey(card, 1, 2), Playing(card, "nebula://2", 1, 2))
+            savePosition(episodeKey(card, 1, 2), 1_800_000, 7_200_000)
+        }
+        val repo = fuller { db ->
+            for ((n, q) in listOf(3 to "1080p", 2 to "1080p", 5 to "720p", 4 to "720p") + if (tv) emptyList() else (11..25).map { it to "1080p" })
+                db.exec("INSERT INTO rb_episode_links VALUES (${900 + n}, 2, '', 'nebula://e$n', '', ${n * 1_000_000_000L}, 'Fichero.$n.mkv', '$q', '$q', 0, 0, 'spa', '', '{}', '', '2026-12-01 10:00:00', 1, 2)")
+        }
+        open(library, tv = tv) { CatalogState.Ready(repo) }
+        if (tv) press(text(R.string.nav_series)) else click(text(R.string.nav_series))
+        wait("Padre de familia 4")
+        rule.onAllNodes(hasText("Padre de familia 2") and hasClickAction()).run { get(fetchSemanticsNodes().lastIndex) }.performSemanticsAction(SemanticsActions.OnClick)
+        wait("Reproducir")
+    }
+
+    /** B316, B310 */
+    @Test fun `a series opens on Play's episode and its file, or on the first that passes the filter`() {
+        goingOn(tv = true)
+        rule.waitUntil(5_000) { focused("Reproducir") }
+        cannotPlay("nebula://2", "nebula://e3")
+        press(text(R.string.episodes))
+        rule.waitUntil(5_000) { focused("E02") }
+        menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        rule.waitUntil(5_000) { focused(gb(2)) }
+        repeat(6) { if (chip() != "4K") menuKey(KeyEvent.KEYCODE_DPAD_UP) }
+        repeat(4) { if (chip() != "720p") menuKey(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        assertEquals("720p", chip())
+        menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        rule.waitUntil(5_000) { !shows(gb(2)) }
+        menuKey(KeyEvent.KEYCODE_BACK)
+        rule.waitUntil(5_000) { focused("E02") }
+        menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        rule.waitUntil(5_000) { focused(gb(5)) }
+    }
+
+    /** B316: nothing has the focus there. */
+    @Config(qualifiers = "es-rES-w360dp-h640dp-port-xhdpi")
+    @Test fun `by touch an episode's files open with the one that Play takes in sight`() {
+        goingOn(tv = false)
+        cannotPlay("nebula://2", "nebula://e3", *(11..25).map { "nebula://e$it" }.toTypedArray())
+        rule.onAllNodes(hasText("E02", substring = true) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnClick)
+        wait("Padre de familia 2 · S1 E02")
+        wait(gb(2))
+        rule.onNode(hasText(gb(2), substring = true) and hasClickAction()).assertIsDisplayed()
+    }
 
     /** B416 */
     @Test fun `Up from the episodes goes to the season that is chosen, however far the row was scrolled`() {
@@ -2216,7 +2307,7 @@ class StatesTest {
             rule.waitUntil(60_000) { rule.waitForIdle(); rule.onAllNodes(hasText(text(R.string.all_files)) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
             press(text(R.string.all_files))
             wait("Padre de familia 2 · S1 E02")
-            rule.waitUntil(5_000) { playFocused() }
+            rule.waitUntil(5_000) { focused("GB") }
             menuKey(KeyEvent.KEYCODE_BACK)
             rule.waitUntil(5_000) { focused("E02") }
             assertFalse(shows("S1 E02"))
