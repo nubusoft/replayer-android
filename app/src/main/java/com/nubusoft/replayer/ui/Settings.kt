@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -45,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -185,31 +187,44 @@ internal fun SettingsNavRow(title: String, modifier: Modifier = Modifier, mark: 
     }
 }
 
+/** How long the focus rests on a section before it opens (standard B402). */
+internal const val SECTION_REST_MS = 150L
+
 /**
  * Tablet and TV: a chip per section in one scrollable row, like the filter bars elsewhere, the selected one's content below.
- * [tabs] is where the menu leads: left to itself, focus lands on whatever a scrolled page has nearest.
+ * [tabs], on the open section, is where the menu leads: left to itself, focus lands on whatever a scrolled page has nearest.
+ * Resting the focus on a section opens it (standard B402), so the row has to be entered on the open one.
  */
 @Composable
 private fun TabbedSettings(pages: List<SettingsPage>, bottom: androidx.compose.ui.unit.Dp, shown: MutableState<Int?>, tabs: FocusRequester) {
     val selected = shown.value ?: 0
+    var focused by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(focused) {
+        val at = focused ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(SECTION_REST_MS)
+        shown.value = at
+    }
     Column(Modifier.fillMaxHeight().fillMaxWidth().padding(bottom = bottom)) {
         Choices { landing ->
             // Not lazy: the chosen section has to be there for the focus, however far the row was scrolled.
             Row(
-                Modifier.fillMaxWidth().padding(bottom = Tokens.s2)
-                    .then(if (Tokens.menuOnTop) Modifier else Modifier.focusRequester(tabs)).then(landing)
+                Modifier.fillMaxWidth().padding(bottom = Tokens.s2).then(landing)
                     .horizontalScroll(rememberScrollState())
                     // The content's own `s1`: with `contentStartTv` it makes the rail margin, as in the poster grids.
                     .padding(horizontal = Tokens.s1),
                 horizontalArrangement = Arrangement.spacedBy(Tokens.s1),
             ) {
                 pages.forEachIndexed { i, p ->
-                    // A bar on top enters it from above, so on the chosen one too.
-                    SelectChip(p.title, selected == i, { shown.value = i }, if (Tokens.menuOnTop && selected == i) Modifier.focusRequester(tabs) else Modifier)
+                    SelectChip(
+                        p.title, selected == i, { shown.value = i },
+                        Modifier.onFocusChanged { if (it.isFocused) focused = i else if (focused == i) focused = null }
+                            .then(if (selected == i) Modifier.focusRequester(tabs) else Modifier),
+                    )
                 }
             }
         }
-        val scroll = rememberScrollState()
+        // Each opens at its top, not where the one before was.
+        val scroll = key(selected) { rememberScrollState() }
         Column(
             Modifier.fillMaxWidth().weight(1f).fadeCut(scroll).verticalScroll(scroll).padding(horizontal = Tokens.s1),
             verticalArrangement = Arrangement.spacedBy(Tokens.s3),

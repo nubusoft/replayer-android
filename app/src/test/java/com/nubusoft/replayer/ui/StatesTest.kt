@@ -1782,6 +1782,41 @@ class StatesTest {
         assertEquals("the open section, not the nearest", text(R.string.playback), up.last())
     }
 
+    /** B402 */
+    @Test fun `resting the focus on a section of Settings opens it, and passing over one doesn't`() {
+        open { CatalogState.Ready(repo()) }
+        wait("Padre")
+        press(text(R.string.nav_settings))
+        press(text(R.string.addons))
+        // A text of each one's own, by its name.
+        val sections = mapOf(R.string.addons to R.string.addon_help, R.string.content_providers to R.string.network_help, R.string.interface_title to R.string.theme_help, R.string.playback to R.string.playback_help)
+        fun open() = sections.filterValues { rule.onAllNodes(hasText(text(it))).fetchSemanticsNodes().isNotEmpty() }.keys.map(::text)
+        val (addons, providers, _, playback) = sections.keys.map(::text)
+        rule.mainClock.autoAdvance = false
+        fun move(code: Int) { key(code); rule.mainClock.advanceTimeBy(64) }
+        move(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("before the rest", listOf(addons), open())
+        rule.mainClock.advanceTimeBy(SECTION_REST_MS + 50)
+        assertEquals("after it", listOf(providers), open())
+        repeat(3) {
+            move(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertEquals("passing over", listOf(providers), open())
+        }
+        rule.mainClock.advanceTimeBy(SECTION_REST_MS + 50)
+        assertEquals("only the last", listOf(playback), open())
+        rule.mainClock.autoAdvance = true
+        // From the section below, and from the menu beside it.
+        key(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals("it opens at its top", text(R.string.combo_new), focusedText())
+        key(KeyEvent.KEYCODE_DPAD_UP)
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals(playback to listOf(playback), focusedText() to open())
+        press(text(R.string.nav_settings))
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        rule.mainClock.advanceTimeBy(500)
+        assertEquals(playback to listOf(playback), focusedText() to open())
+    }
+
     /** B402, B416: a bar on top enters the sections from above. */
     @Test fun `from a bar on top the focus lands on the open section`() {
         open { CatalogState.Ready(repo()) }
