@@ -9,10 +9,13 @@ Las listas vuelven a cargarse si fallan o si añades una clave de TMDB, sin rein
 
 En Mi lista puedes elegir películas o series y filtrar por género, año, 4K, HDR y sonido. Lo último que añadiste aparece primero. También puedes ordenar por popularidad, valoración, fecha de estreno o título. Cada pestaña recuerda tus filtros y dónde te quedaste.
 
-Trakt sincroniza lo que has visto, Seguir viendo y Mi lista entre dispositivos. Hasta que Trakt apruebe la aplicación, solo funciona en las versiones de prueba. Ajustes indica cuándo terminó la última sincronización.
+Replayer ya incluye Trakt. Vincula tu cuenta en Ajustes > Trakt para sincronizar lo que has visto, Seguir viendo y Mi lista entre dispositivos. Ajustes indica cuándo terminó la última sincronización. Replayer usa Trakt, pero no está avalado ni certificado por Trakt.
 
 **Instalación**
 Instala el APK sobre tu versión actual para conservar tus ajustes.
+
+**Código fuente**
+El de Replayer es `replayer-1.2.0-source.tar.gz`. El de cada parte que incluye se descarga de la dirección que `SOURCES.tsv` da para ella, con su suma SHA-256. `SHA256SUMS` comprueba los archivos de esta versión.
 
 <!-- en -->
 Replayer 1.2.0
@@ -25,7 +28,10 @@ Lists reload after a failure or when you add a TMDB key, without restarting the 
 
 In My List, choose films or series and filter by genre, year, 4K, HDR and sound. The titles you added last appear first. You can also sort by popularity, rating, release date or title. Each tab remembers your filters and where you left off.
 
-Trakt syncs your watch history, Continue watching and My List across devices. It works only in test builds until Trakt approves the app. Settings shows when the last sync ended.
+Replayer now includes Trakt. Link your account in Settings > Trakt to sync your watch history, Continue watching and My List across devices. Settings shows when the last sync ended. Replayer uses Trakt but is not endorsed or certified by Trakt.
 
 **Installation**
 Install the APK over your current version to keep your settings.
+
+**Source code**
+Replayer's is `replayer-1.2.0-source.tar.gz`. The source of each part it includes is downloaded from the address that `SOURCES.tsv` gives for it, with its SHA-256. `SHA256SUMS` checks this release's files.
