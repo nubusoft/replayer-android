@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [1.1.1] - 2027-01-01
 
 ### Added
-- The first setup opens with a welcome page, before anything is asked.
+- The first setup opens with a welcome page, before anything is asked. It and the previous Replayer's page have the logo on one half and the words on the other.
 
 ### Changed
 - With a remote or keys, moving along the sections of Settings opens the one the focus rests on, without pressing OK.

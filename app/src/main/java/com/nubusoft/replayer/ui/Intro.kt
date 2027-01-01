@@ -233,10 +233,10 @@ fun IntroScreen(intro: Intro, opening: Opening, ready: () -> Boolean) {
     }
 }
 
-/** The opening's logo, still and whole, in the theme's colours and without the icon's margin. */
+/** The opening's logo, still and whole, in the theme's colours or the [brand]'s and without the icon's margin. */
 @Composable
-internal fun Logo(modifier: Modifier = Modifier) = Canvas(modifier.semantics { contentDescription = APP_NAME }) {
-    scale(108f / MARK, Offset.Zero) { translate(-MARK_START * size.minDimension / 108f, -MARK_START * size.minDimension / 108f) { mark(STILL_MS, 1f, SolidColor(Tokens.accentText), Tokens.accentText, Tokens.textPrimary) } }
+internal fun Logo(modifier: Modifier = Modifier, brand: Boolean = false) = Canvas(modifier.semantics { contentDescription = APP_NAME }) {
+    scale(108f / MARK, Offset.Zero) { translate(-MARK_START * size.minDimension / 108f, -MARK_START * size.minDimension / 108f) { if (brand) mark(STILL_MS, 1f) else mark(STILL_MS, 1f, SolidColor(Tokens.accentText), Tokens.accentText, Tokens.textPrimary) } }
 }
 
 /** What [mark] fills of the icon's canvas, both ways. */

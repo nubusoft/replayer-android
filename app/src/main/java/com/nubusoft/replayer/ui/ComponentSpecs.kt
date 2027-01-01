@@ -292,8 +292,15 @@ object Specs {
 
     /** The logo over the previous Replayer's page (B982): this much of the screen's height, and no more than [logo]. */
     object Setup {
-        const val logoShare = 0.2f
-        val logo = 96.dp
+        /** The opening pages (standard B989): the logo's share of the screen's height, on a wide screen and on a tall one. */
+        const val LOGO_WIDE = 0.5f
+        const val LOGO_TALL = 1 / 3f
+        const val ENTRANCE_MS = 400
+        /** How far to its side the text comes in from. */
+        val slide = 24.dp
+        /** The name's size at most, and the width of the buttons one under the other. */
+        val name = 96.dp
+        val buttons = 420.dp
     }
 
     /** The logo as the app opens (Intro.kt). */

@@ -700,6 +700,7 @@
     <string name="setup_fresh">Start from scratch</string>
     <string name="setup_again">See the first setup again</string>
     <string name="setup_welcome">Welcome to Replayer</string>
+    <string name="setup_tagline">Your cinema, your sources</string>
     <string name="setup_welcome_help">A player for your own sources. It arrives empty: in a few steps you choose its look, tell it where what you watch comes from and how you want it to behave. Everything can be changed later in Settings.</string>
     <string name="setup_begin">Set up</string>
     <string name="setup_look">Look</string>

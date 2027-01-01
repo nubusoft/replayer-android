@@ -639,7 +639,7 @@ first: refused, it stays in the field and is not saved; no clear answer, it is s
 no button: Update already asks it.
 
 ## First setup (`ui/Setup.kt`, standard B980 to B986, F174)
-A few pages over Home the first time, while nothing of the person's is here (`setupDue`, asked by `MainActivity`): the previous Replayer's if it can be offered, a welcome (B988, not one of the steps counted), Look, Sources,
+A few pages over Home the first time, while nothing of the person's is here (`setupDue`, asked by `MainActivity`): the previous Replayer's if it can be offered, a welcome (B988), both in two halves (`OpeningPage`, B989) and without the count of steps, Look, Sources,
 "Before you press Play" and what is left in Settings. A route (`Route.Setup`), so Home gets ready under it, and the opening covers it.
 - **Each control is Settings' own** (`LanguageRow`, `ThemeChoices`, `TextSizeRow`, `OpeningRow`, `PreviewRow`, `PrepareRow`, `AddonAheadRow`) and so are the forms, opened over the
   page: a change is made once. A new page is an entry of `SetupPage`.

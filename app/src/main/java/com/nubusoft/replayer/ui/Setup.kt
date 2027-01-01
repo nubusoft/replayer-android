@@ -3,24 +3,32 @@
 package com.nubusoft.replayer.ui
 
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -42,19 +50,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.em
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.nubusoft.replayer.R
 import com.nubusoft.replayer.data.AppUpdates
@@ -150,6 +164,8 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
     // The welcome isn't one of the steps (B988).
     val steps = pages - SetupPage.WELCOME
     val tv = isTv()
+    /** The opening pages have come in, which they do once. */
+    var entered by rememberSaveable { mutableStateOf(false) }
     var adding by rememberSaveable { mutableStateOf<Source?>(null) }
     /** Back from Settings' form: the focus goes where it was opened from. */
     var added by remember(page) { mutableStateOf(false) }
@@ -158,14 +174,39 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
     val next = { if (page == pages.last()) onEnd() else at = pages[index + 1] }
 
     BackHandler { if (adding != null) { adding = null; added = true } else if (index > 0) at = pages[index - 1] else onEnd() }
+    if (page == SetupPage.PREVIOUS || page == SetupPage.WELCOME) {
+        // The previous app may be updated while its page is shown: its main button is then another.
+        key(page, update) {
+            val main = remember { FocusRequester() }
+            val activity = LocalActivity.current
+            val arriving = stringResource(page.title)
+            OpeningPage(
+                stringResource(if (page == SetupPage.WELCOME) R.string.setup_tagline else page.title),
+                stringResource(if (page == SetupPage.WELCOME) R.string.setup_welcome_help else if (update) R.string.import_needs_update else R.string.import_offer),
+                entered, { entered = true }, Modifier.semantics { paneTitle = arriving },
+            ) { button ->
+                if (page == SetupPage.WELCOME) TvButton(next, button.focusRequester(main)) { Text(stringResource(R.string.setup_begin)) }
+                else {
+                    // The previous app updates itself: until it has, it is opened for that.
+                    TvButton({ if (update) handover.open() else activity?.let(ImportActivity::bring) }, button.focusRequester(main)) {
+                        Text(stringResource(if (update) R.string.import_open_previous else R.string.import_title))
+                    }
+                    TvOutlinedButton(next, button) { Text(stringResource(R.string.setup_fresh)) }
+                }
+                if (!alone) TvOutlinedButton(onEnd, button) { Text(stringResource(R.string.setup_skip_all)) }
+            }
+            KeysFirst()
+            FocusOnce(main, true)
+        }
+        return
+    }
     Box(
         // A TV's keyboard floats over the page, which Android moves by itself, as in the tabs.
         Modifier.fillMaxSize().then(if (tv) Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)).tvOverscan() else Modifier.safeDrawingPadding().padding(Tokens.s2)),
     ) {
         val source = adding
         if (source != null) return@Box SourceForm(source, catalog) { adding = null; added = true }
-        // The previous app may be updated while its page is shown: its main button is then another.
-        key(page, page == SetupPage.PREVIOUS && update) {
+        key(page) {
             val main = remember { FocusRequester() }
             val here = remember { FocusRequester() }
             val last = remember { FocusRequester() }
@@ -176,10 +217,7 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                 verticalArrangement = Arrangement.spacedBy(Tokens.s2),
             ) {
                 Column {
-                    if (page == SetupPage.PREVIOUS || page == SetupPage.WELCOME) {
-                        val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
-                        Logo(Modifier.padding(bottom = Tokens.s2).size(minOf(screen * Specs.Setup.logoShare, Specs.Setup.logo)))
-                    } else Text(stringResource(R.string.setup_step, steps.indexOf(page) + 1, steps.size), color = Tokens.textMuted)
+                    Text(stringResource(R.string.setup_step, steps.indexOf(page) + 1, steps.size), color = Tokens.textMuted)
                     Text(stringResource(page.title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
                 Column(
@@ -192,8 +230,7 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                     verticalArrangement = Arrangement.spacedBy(Tokens.s3),
                 ) {
                     when (page) {
-                        SetupPage.PREVIOUS -> Text(stringResource(if (update) R.string.import_needs_update else R.string.import_offer))
-                        SetupPage.WELCOME -> Text(stringResource(R.string.setup_welcome_help))
+                        SetupPage.PREVIOUS, SetupPage.WELCOME -> Unit // [OpeningPage]s
                         SetupPage.LOOK -> LookPage(last)
                         SetupPage.SOURCES -> SourcesPage(phone, here) { adding = it }
                         SetupPage.AHEAD -> {
@@ -205,21 +242,91 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                     }
                 }
                 SetupButtons {
-                    if (!alone) TvOutlinedButton(onEnd) { Text(stringResource(R.string.setup_skip_all)) }
-                    if (page == SetupPage.PREVIOUS) {
-                        val activity = LocalActivity.current
-                        TvOutlinedButton(next) { Text(stringResource(R.string.setup_fresh)) }
-                        // The previous app updates itself: until it has, it is opened for that.
-                        TvButton({ if (update) handover.open() else activity?.let(ImportActivity::bring) }, Modifier.focusRequester(main)) {
-                            Text(stringResource(if (update) R.string.import_open_previous else R.string.import_title))
-                        }
-                    } else TvButton(next, Modifier.focusRequester(main)) { Text(stringResource(when (page) { SetupPage.WELCOME -> R.string.setup_begin; pages.last() -> R.string.setup_start; else -> R.string.setup_next })) }
+                    TvOutlinedButton(onEnd) { Text(stringResource(R.string.setup_skip_all)) }
+                    TvButton(next, Modifier.focusRequester(main)) { Text(stringResource(if (page == pages.last()) R.string.setup_start else R.string.setup_next)) }
                 }
             }
-            // Opened after a touch, which a TV can also get, nothing could hold the focus until a key was pressed.
-            val input = LocalInputModeManager.current
-            if (tv) LaunchedEffect(Unit) { input.requestInputMode(InputMode.Keyboard) }
+            KeysFirst()
             FocusOnce(if (added && tv) here else main, true)
+        }
+    }
+}
+
+/** Opened after a touch, which a TV can also get, nothing could hold the focus until a key was pressed. */
+@Composable
+private fun KeysFirst() {
+    val input = LocalInputModeManager.current
+    if (isTv()) LaunchedEffect(Unit) { input.requestInputMode(InputMode.Keyboard) }
+}
+
+/**
+ * The setup's opening pages in two halves (standard B989): the logo over a glow, then the name, [title], [text] and [buttons], which take
+ * the modifier they are given. Side by side, or one over the other where it is taller than wide. Unless [entered], they come in and say so.
+ */
+@Composable
+private fun OpeningPage(title: String, text: String, entered: Boolean, onEntered: () -> Unit, modifier: Modifier, buttons: @Composable (Modifier) -> Unit) {
+    val resolver = LocalContext.current.contentResolver
+    val come = remember { Animatable(if (entered || Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) 1f else 0f) }
+    LaunchedEffect(Unit) { come.animateTo(1f, tween(Specs.Setup.ENTRANCE_MS, easing = LinearOutSlowInEasing)); onEntered() }
+    val slide = with(LocalDensity.current) { Specs.Setup.slide.toPx() }
+    val tv = isTv()
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val wide = maxWidth > maxHeight
+        val screen = maxHeight
+        val glow = Tokens.accentFill
+        val logo = @Composable { half: Modifier ->
+            Box(
+                half.drawBehind {
+                    val radius = size.minDimension / 2
+                    drawCircle(Brush.radialGradient(0f to glow.copy(alpha = 0.35f), 0.45f to glow.copy(alpha = 0.16f), 0.75f to glow.copy(alpha = 0.04f), 1f to Color.Transparent, center = center, radius = radius), radius, alpha = come.value)
+                },
+                Alignment.Center,
+            ) {
+                Logo(
+                    Modifier.size(screen * if (wide) Specs.Setup.LOGO_WIDE else Specs.Setup.LOGO_TALL).graphicsLayer {
+                        alpha = come.value
+                        scaleX = 0.9f + 0.1f * come.value
+                        scaleY = scaleX
+                    },
+                    // The brand's white is lost on a light background.
+                    brand = !Tokens.lightTheme,
+                )
+            }
+        }
+        val words = @Composable { half: Modifier ->
+            val scroll = rememberScrollState()
+            BoxWithConstraints(half.then(if (tv) Modifier.keysScroll(scroll) else Modifier)) {
+                val room = maxHeight
+                // By the room there is and not the text size, so that the name is never cut: it is five of its sizes wide at most.
+                val name = with(LocalDensity.current) { minOf(Specs.Setup.name, maxWidth / 5, screen * 0.18f).toSp() }
+                val body = MaterialTheme.typography.bodyLarge
+                // Some 60 characters.
+                val line = with(LocalDensity.current) { body.fontSize.toDp() * 30 }
+                val align = if (wide) TextAlign.Start else TextAlign.Center
+                Column(
+                    Modifier.fillMaxWidth().fadeCut(scroll).verticalScroll(scroll).heightIn(min = room).graphicsLayer {
+                        alpha = come.value
+                        val off = slide * (1 - come.value)
+                        if (wide) translationX = off else translationY = off
+                    },
+                    Arrangement.Center, if (wide) Alignment.Start else Alignment.CenterHorizontally,
+                ) {
+                    Text(APP_NAME, style = MaterialTheme.typography.displayLarge.copy(fontSize = name, lineHeight = name * 1.1f, letterSpacing = (-0.02).em), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    Text(title, Modifier.padding(top = Tokens.s1), style = MaterialTheme.typography.titleLarge, textAlign = align)
+                    Text(text, Modifier.padding(top = Tokens.s2).widthIn(max = line), style = body.copy(lineHeight = body.fontSize * 1.5f), color = Tokens.textSecondary, textAlign = align)
+                    if (wide) FlowRow(Modifier.padding(top = Tokens.s4), Arrangement.spacedBy(Tokens.s2), Arrangement.spacedBy(Tokens.sMid)) { buttons(Modifier) }
+                    else Column(Modifier.padding(top = Tokens.s3).widthIn(max = Specs.Setup.buttons), Arrangement.spacedBy(Tokens.sMid)) { buttons(Modifier.fillMaxWidth()) }
+                }
+            }
+        }
+        // Only the words keep the screen's margins: the glow is free to reach its edges.
+        val margins = if (tv) Modifier.tvOverscan() else Modifier.safeDrawingPadding().padding(Tokens.s2)
+        if (wide) Row(Modifier.fillMaxSize()) {
+            logo(Modifier.weight(1f).fillMaxHeight())
+            words(Modifier.weight(1f).fillMaxHeight().then(margins).padding(end = Tokens.s2))
+        } else Column(Modifier.fillMaxSize()) {
+            logo(Modifier.weight(0.42f).fillMaxWidth())
+            words(Modifier.weight(0.58f).fillMaxWidth().then(margins).padding(horizontal = Tokens.s1))
         }
     }
 }
