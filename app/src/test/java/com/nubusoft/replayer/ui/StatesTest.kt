@@ -778,7 +778,7 @@ class StatesTest {
     }
 
     /** B325 */
-    @Test fun `retry replaces the reason on failure and closes on success`() {
+    @Test fun `retry replaces the title and reason on failure and closes on success`() {
         context = ApplicationProvider.getApplicationContext()
         activity = ActivityScenario.launch(ComponentActivity::class.java)
         val attempt = androidx.compose.runtime.mutableIntStateOf(0)
@@ -802,10 +802,12 @@ class StatesTest {
             })
         }
         wait(text(R.string.network_error_unreachable))
+        assertTrue(shows(text(R.string.file_unreadable)))
         click(text(R.string.retry))
         wait(text(R.string.video_unsupported))
+        assertTrue(shows(text(R.string.file_unplayable)))
         click(text(R.string.retry))
-        rule.waitUntil(5_000) { !shows(text(R.string.file_unreadable)) }
+        rule.waitUntil(5_000) { !shows(text(R.string.file_unplayable)) }
         assertEquals(2, attempt.intValue)
     }
 

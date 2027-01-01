@@ -799,7 +799,7 @@ private fun SourceRow(s: Source, best: Boolean, label: String? = null, focus: Fo
 
 /** Why a file couldn't be read, and playing it all the same (standard B325). */
 @Composable
-internal fun UnreadableDialog(reason: String, details: String, retry: suspend () -> Boolean, close: () -> Unit, play: () -> Unit) {
+internal fun UnreadableDialog(failure: com.nubusoft.replayer.player.FileFailureText, details: String, retry: suspend () -> Boolean, close: () -> Unit, play: () -> Unit) {
     val first = remember { FocusRequester() }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(busy) {
@@ -812,7 +812,7 @@ internal fun UnreadableDialog(reason: String, details: String, retry: suspend ()
         }
     }
     AskDialog(
-        close, stringResource(R.string.file_unreadable),
+        close, stringResource(failure.title),
         confirm = {
             // Keep the actions together in reading order inside AskDialog's end-aligned button area.
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Specs.Question.betweenButtons)) {
@@ -827,7 +827,7 @@ internal fun UnreadableDialog(reason: String, details: String, retry: suspend ()
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
-                Text(reason, color = Tokens.textPrimary)
+                Text(failure.reason, color = Tokens.textPrimary)
                 Text(details, style = MaterialTheme.typography.bodySmall, color = Tokens.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },

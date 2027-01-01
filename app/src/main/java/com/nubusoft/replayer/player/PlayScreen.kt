@@ -514,19 +514,23 @@ internal fun fileDetails(stage: String, uri: String, service: String?, e: Except
     return listOfNotNull(stage, provider, code, container, video).joinToString(" · ")
 }
 
+internal data class FileFailureText(val title: Int, val reason: String)
+
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-internal fun unreadableText(e: Exception, unsupported: Boolean = false): String {
-    return when {
+internal fun unreadableText(e: Exception, unsupported: Boolean = false): FileFailureText {
+    val format = FileFailureText(R.string.file_unplayable, stringResource(R.string.video_unsupported))
+    val reason = when {
         (e as? ResolveException)?.error == ResolveError.NOT_CONFIGURED -> stringResource(R.string.resolver_missing) + "\n" + stringResource(R.string.resolver_missing_detail)
         (e as? DebridException)?.code == Playback.NO_DEBRID -> stringResource(R.string.debrid_missing) + "\n" + stringResource(R.string.debrid_missing_detail)
         e is DebridException && !e.badKey && e.safeCode() == null -> stringResource(R.string.file_unreadable_unknown)
-        e is NoVideoTrack || e is PlaybackException && e.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> stringResource(R.string.video_unsupported)
+        e is NoVideoTrack || e is PlaybackException && e.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> return format
         e.isDeadLink() || (e is PlaybackException && e.isDeadLink()) -> stringResource(R.string.link_unavailable)
         e is kotlinx.coroutines.TimeoutCancellationException || e is java.net.SocketTimeoutException || e is java.net.ConnectException -> stringResource(R.string.network_error_unreachable)
         else -> resolveErrorText(e).takeIf { it != stringResource(R.string.unknown_error) }
-            ?: stringResource(if (unsupported) R.string.video_unsupported else R.string.file_unreadable_unknown)
+            ?: if (unsupported) return format else stringResource(R.string.file_unreadable_unknown)
     }
+    return FileFailureText(R.string.file_unreadable, reason)
 }
 
 /** Origin did not deliver the release's NZB, or it can't be read. */
