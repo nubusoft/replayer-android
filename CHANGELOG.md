@@ -2,7 +2,7 @@
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] - 2027-01-01
 
 ### Added
 - Trakt, in Settings and on the phone page: linked with a code, what you watch is told to it, and watched marks, Continue watching and My List stay the same on all your devices.
@@ -12,10 +12,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   the title has nothing else. Settings → Playback → "Show 3D in 2D" turns it off for a screen that shows 3D.
 - With a TMDB key, the titles of your addons are also in New and Top rated on Home, and the grids can be ordered by rating, year and title with addons alone too. What TMDB says of them is read in the background, and what is on screen doesn't move as it comes (standard 68.12.5).
 - Each list of an addon is a row of its own on Home, after the others, 12 at most of each addon. A switch in the addon's row of Settings hides them.
-
-## [1.1.2] - 2027-01-01
-
-### Added
 - Where there is nothing to show because your addons' titles need a TMDB key, Replayer says so, with a button that opens the key's field.
 - OK, or a tap, on a file marked in red because it couldn't be read says why, with a button to play it all the same. The mark stays until the file can be read or the title's page is left.
 
