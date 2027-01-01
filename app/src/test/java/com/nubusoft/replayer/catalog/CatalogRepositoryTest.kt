@@ -381,19 +381,25 @@ class CatalogRepositoryTest {
 
     /** F180 */
     @Test
-    fun whatTheCatalogLeavesEmptyComesFromTheFilesName() {
+    fun whatTheCatalogLeavesEmptyComesFromTheReleasesName() {
         fun said(id: Long) = repo.movieSources(1).single { it.linkId == id }.run { listOf(quality, hdr, remux, audioCodecs, atmos) }
-        fun put(sql: String) { repo.close(); CatalogDb.open(file).use { it.exec(sql) }; repo = CatalogRepository.open(file)!! }
-        val before = listOf(10L, 11L).map(::said)
-        put("UPDATE rb_movie_links SET filename = NULL")
-        assertEquals("no name", before, listOf(10L, 11L).map(::said))
-        put("UPDATE rb_movie_links SET filename = 'Total.Action.2001.2160p.DV.REMUX.TrueHD.Atmos.7.1.mkv', quality = '', info = ''  WHERE id = 10")
-        assertEquals(listOf(Quality.UHD, true, true, listOf("TrueHD Atmos"), true), said(10))
-        put("UPDATE rb_movie_links SET filename = 'Total.Action.720p.DTS.mkv' WHERE id = 11")
-        assertEquals("the catalog's own first", before[1], said(11))
-        put("UPDATE rb_episode_links SET filename = 'Long.Show.S01E01.1080p.HDR.DDP5.1.mkv', info = '' WHERE id = 21")
+        fun put(sql: String) { repo.close(); CatalogDb.open(file).use { it.exec("UPDATE $sql") }; repo = CatalogRepository.open(file)!! }
+        put("rb_movie_links SET quality = '', audio = '', info = '' WHERE id = 10")
+        val nothing = listOf(Quality.UNKNOWN, false, false, emptyList<String>(), false)
+        for (empty in listOf("NULL", "''", "'TMDB 1480720.mkv'", "'Sunny Dancer.mkv'")) {
+            put("rb_movie_links SET raw_quality = $empty WHERE id = 10")
+            assertEquals(empty, nothing, said(10))
+        }
+        put("rb_movie_links SET filename = 'seg-4k5431ldntccc-dd61.DTS.REMUX.mkv' WHERE id = 10")
+        assertEquals("a scrambled name is never read", nothing, said(10))
+        put("rb_movie_links SET raw_quality = 'A Fondo (2024) [AMZN WEB-DL 1080p AVC ES DD+ 5.1][HDO].mkv' WHERE id = 10")
+        assertEquals(listOf(Quality.FHD, false, false, listOf("DD+"), false), said(10))
+        val own = said(11)
+        put("rb_movie_links SET raw_quality = 'Otra (2001) [720p DTS].mkv' WHERE id = 11")
+        assertEquals("the catalog's own first", own, said(11))
+        put("rb_episode_links SET raw_quality = '01x01 - Uno [tmdbid=87108] DV HDR10 [spa] [DTS] [6ch] (h265)', info = '' WHERE id = 21")
         val episode = repo.episodes(5, 1).first()
-        assertEquals(listOf(1, 1, true, listOf("DD+")), episode.sources.single().run { listOf(season, this.episode, hdr, audioCodecs) })
+        assertEquals(listOf(1, 1, true, listOf("DTS")), episode.sources.single().run { listOf(season, this.episode, hdr, audioCodecs) })
     }
 
     @Test

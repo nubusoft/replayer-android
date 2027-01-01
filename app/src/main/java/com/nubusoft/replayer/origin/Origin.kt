@@ -105,7 +105,7 @@ internal data class Release(val id: String, val name: String, val type: MediaTyp
         val sound = SourceInfo.audio(attrs["audio"].orEmpty())
         // Its catalog names the format and never says Atmos, which the name does.
         val atmos = sound.atmos || name.contains("atmos", true)
-        return Source(-1L - index, "origin:$id", Quality.of(attrs["resolution"].orEmpty()), hdr = false, remux = false,
+        return Source(-1L - index, "origin:$id", Quality.of(attrs["resolution"].orEmpty()), hdr = false, remux = name.contains("remux", true),
             attrs["language"].orEmpty().split(',').mapNotNull {
                 when (it.trim().lowercase()) { "spa" -> "es"; "eng" -> "en"; "fra", "fre" -> "fr"; "ita" -> "it"; "deu", "ger" -> "de"; else -> it.takeIf { code -> code.length == 2 } }
             }, SourceInfo.withAtmos(sound.codecs, atmos), atmos,

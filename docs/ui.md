@@ -114,7 +114,7 @@ there is one. One request per title, the first time it is focused, brings the be
 Settings → TMDB. A dark logo that is black or grey all over is drawn white, and one with any colour keeps it and gets a light glow (standard B304). The written title keeps the place meanwhile.
 
 ## Sound
-What Nebula and Origin leave empty of a file's quality, HDR, Remux and audio comes from its name (`filledFrom`, standard F180), before anything is read.
+What Nebula and Origin leave empty of a file's quality, HDR, Remux and audio comes from the release's name (`filledFrom`, standard F180: Origin's own, and Nebula's `raw_quality`, never its `filename`, which is scrambled), before anything is read.
 What a file sounds like (`SourceInfo.audio`, standard F122 and F123): the catalog's summary of its tracks first, then its labels; a loose
 "Atmos" goes to TrueHD or DD+ if the file has only one of them, else nobody says which kind it is. `Sound` has the names and is the only place that
 tells them apart: tags, the filters of the file list and the sound menu of Movies, Series and Search (`SoundChoice`, with "any Atmos").

@@ -120,6 +120,11 @@ internal fun Source.filledFrom(facts: NamedFacts): Source {
     )
 }
 
+/** [namedFacts] of a release as Nebula names it, often with no ending and at times by its id alone ("TMDB 1480720.mkv"), whose digits say no quality. */
+internal fun releaseFacts(name: String): NamedFacts = factsIn(name.take(MAX_RELEASE).replace(TMDB_ID, " "))
+private const val MAX_RELEASE = 1000
+private val TMDB_ID = Regex("""tmdb(?:id)?[ =_.:-]*\d+""", RegexOption.IGNORE_CASE)
+
 /** [namedFacts] of any other [words]. */
 internal fun factsIn(words: String): NamedFacts {
     val text = spaced(words)

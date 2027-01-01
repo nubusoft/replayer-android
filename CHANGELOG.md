@@ -5,7 +5,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Changed
-- Nebula's and Origin's files take from their name the quality, HDR, sound and Remux that the catalog doesn't give, so their labels are there before anything is read.
+- Nebula's and Origin's files take from the release's name, where there is one, the quality, HDR, sound and Remux that the catalog doesn't give, so their labels are there before anything is read.
 
 ## [1.1.1] - 2027-01-01
 

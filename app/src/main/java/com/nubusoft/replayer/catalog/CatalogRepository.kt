@@ -10,7 +10,7 @@ import com.nubusoft.replayer.nebula.CatalogDb
 import com.nubusoft.replayer.nebula.NebulaError
 import com.nubusoft.replayer.nebula.NebulaException
 import com.nubusoft.replayer.network.filledFrom
-import com.nubusoft.replayer.network.namedFacts
+import com.nubusoft.replayer.network.releaseFacts
 import org.json.JSONArray
 import java.io.File
 
@@ -347,9 +347,9 @@ class NebulaReader private constructor(private val conn: SQLiteConnection, table
     /** Every file of a title, episodes too, with no more than its quality and HDR. */
     @Synchronized
     fun named(titleId: Long): List<Source> = guarded(emptyList()) {
-        conn.prepare("SELECT url, quality, hdr, $nameColumn FROM $ml WHERE title_id = ?1 UNION ALL SELECT url, quality, hdr, $nameColumn FROM $el WHERE title_id = ?1").use { st ->
+        conn.prepare("SELECT url, quality, hdr, $releaseColumn FROM $ml WHERE title_id = ?1 UNION ALL SELECT url, quality, hdr, $releaseColumn FROM $el WHERE title_id = ?1").use { st ->
             st.bindLong(1, titleId)
-            buildList { while (st.step()) add(Source(0, text(st, 0), Quality.of(text(st, 1)), st.getLong(2) == 1L, false, emptyList(), emptyList(), false, 0).filledFrom(namedFacts(text(st, 3).take(MAX_NAME)))) }
+            buildList { while (st.step()) add(Source(0, text(st, 0), Quality.of(text(st, 1)), st.getLong(2) == 1L, false, emptyList(), emptyList(), false, 0).filledFrom(releaseFacts(text(st, 3)))) }
         }
     }
 
@@ -369,15 +369,13 @@ class NebulaReader private constructor(private val conn: SQLiteConnection, table
         }
     }
 
-    /** [column], or nothing where a catalog doesn't have it. */
-    private fun optional(column: String) =
-        if (listOf(ml, el).all { links -> conn.prepare("SELECT * FROM $links LIMIT 0").use { column in it.getColumnNames() } }) column else "''"
-    private val nameColumn = optional("filename")
-    private val linkColumns = "id, url, quality, hdr, remux, audio, info, mediainfo, file_size, ${optional("raw_quality")}, $nameColumn"
+    /** The release's name where the catalog has it. Its `filename` is never read: it is scrambled, and its random letters look like tags (standard F180). */
+    private val releaseColumn = if (listOf(ml, el).all { links -> conn.prepare("SELECT * FROM $links LIMIT 0").use { "raw_quality" in it.getColumnNames() } }) "raw_quality" else "''"
+    private val linkColumns = "id, url, quality, hdr, remux, audio, info, mediainfo, file_size, $releaseColumn"
 
     private fun sources(sql: String, vararg args: Long): List<Source> = guarded(emptyList()) { conn.prepare(sql).use { st ->
         args.forEachIndexed { i, a -> st.bindLong(i + 1, a) }
-        val episodes = st.getColumnCount() > 11
+        val episodes = st.getColumnCount() > 10
         buildList {
             while (st.step()) {
                 val uri = text(st, 1)
@@ -399,10 +397,10 @@ class NebulaReader private constructor(private val conn: SQLiteConnection, table
                         channels = probe?.channels,
                         videoCodec = probe?.videoCodec,
                         fps = probe?.fps,
-                        season = if (episodes) st.getLong(11).toInt() else null,
-                        episode = if (episodes) st.getLong(12).toInt() else null,
+                        season = if (episodes) st.getLong(10).toInt() else null,
+                        episode = if (episodes) st.getLong(11).toInt() else null,
                         playable = !threeD, threeD = threeD,
-                    ).filledFrom(namedFacts(text(st, 10).take(MAX_NAME))),
+                    ).filledFrom(releaseFacts(text(st, 9))),
                 )
             }
         }
@@ -445,8 +443,6 @@ class NebulaReader private constructor(private val conn: SQLiteConnection, table
             "id", "media_type", "tmdb_id", "imdb_id", "title", "original_title", "year", "release_date", "category", "genres",
             "overview", "poster", "backdrop", "rating", "popularity", "duration_sec", "collection", "seasons",
         )
-        /** What is read of a file's name, at most. */
-        private const val MAX_NAME = 1000
         private val REQUIRED_LINK_COLUMNS = setOf("id", "title_id", "url", "quality", "hdr", "remux", "audio", "info", "mediainfo", "file_size", "created_at")
 
         /** Null when there is no synced catalog yet. Throws (CORRUPT) when its format is not the one this app reads. */
