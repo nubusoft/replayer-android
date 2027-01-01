@@ -135,9 +135,9 @@ class AddonTitles(
         cards(a, type, wanted).let { cards -> wanted.mapNotNull(cards::get) }
     }
 
-    /** Each list that has a row of its own on Home (standard B992), in the order of the rows. */
+    /** Each list that has a row of its own on Home (standard B992), in the order of the rows: of each addon, the first with titles. */
     fun rows(): List<OwnRow> = on().filter { it.on(Part.ROWS) }.flatMap { a ->
-        MediaType.entries.flatMap { type -> a.manifest.lists.filter { it.type == type && it.shows } }.take(MOST_ROWS).map { OwnRow(a.id, a.manifest.name, it) }
+        MediaType.entries.asSequence().flatMap { type -> a.manifest.lists.filter { it.type == type && it.shows } }.filter { Kept(a, it).titles.isNotEmpty() }.take(MOST_ROWS).toList().map { OwnRow(a.id, a.manifest.name, it) }
     }
 
     private fun kept(row: OwnRow) = on().firstOrNull { it.id == row.addon && it.on(Part.ROWS) }?.let { Kept(it, row.list) }
@@ -470,7 +470,8 @@ internal fun TitleCard.withPictures(poster: String?, backdrop: String?) = copy(p
 /** A list of an addon that is a row of its own on Home (standard B992). */
 data class OwnRow(val addon: String, val name: String, val list: AddonList) {
     val id get() = "addon:$addon:${list.type.db}:${list.id}"
-    val title get() = list.name.orEmpty().let { if (it.isEmpty()) name else if (it.startsWith(name, ignoreCase = true)) it else "$name · $it" }
+    /** [type]: what films or series are called. */
+    fun title(type: String) = list.name.orEmpty().let { if (it.isEmpty()) name else if (it.startsWith(name, ignoreCase = true)) it else "$name · $it" } + " · $type"
 }
 
 /** [titles], and the [round] at which a list that goes on has nothing more yet. */

@@ -167,7 +167,7 @@ fun HomeScreen(repo: CatalogRepository, nav: Navigator, shown: Boolean, top: Dp,
                 rows = withContext(Dispatchers.IO) {
                     for (type in MediaType.entries) repo.refreshRow(kind, type)
                     val before = rows.orEmpty().associate { it.id to it.offset }
-                    val fresh = (titleRows(repo, labels, kind, before) + if (kind == RowKind.POPULAR) ownRows(repo, before) else emptyList()).map { it.keeping(rows, before) }.associateBy { it.id }
+                    val fresh = (titleRows(repo, labels, kind, before) + if (kind == RowKind.POPULAR) ownRows(repo, labels, before) else emptyList()).map { it.keeping(rows, before) }.associateBy { it.id }
                     val shownRows = rows.orEmpty()
                     // A row that was empty until now has a place of its own: only a full load knows it.
                     if (shownRows.map { it.id }.containsAll(fresh.keys)) shownRows.map { fresh[it.id] ?: it } else loadRows(repo, labels, before)
@@ -463,6 +463,8 @@ private fun rowLabels(): RowLabels {
     val series = stringResource(R.string.nav_series)
     return RowLabels(
         buildMap {
+            put("own:movie", movies)
+            put("own:series", series)
             put("popular:movie", stringResource(R.string.row_popular, movies))
             put("popular:series", stringResource(R.string.row_popular, series))
             put("new:movie", stringResource(R.string.row_new_releases, movies))
@@ -495,9 +497,9 @@ private val PLACES = ROW_KINDS.flatMap { (name) -> listOf("$name:movie", "$name:
 private fun placeOf(id: String) = PLACES.indexOf(id).let { if (it < 0) PLACES.size else it }
 
 /** The addons' own lists (standard B992). */
-private fun ownRows(repo: CatalogRepository, lengths: Map<String, Int>): List<HomeRowData> = repo.ownRows().mapNotNull { row ->
+private fun ownRows(repo: CatalogRepository, labels: RowLabels, lengths: Map<String, Int>): List<HomeRowData> = repo.ownRows().mapNotNull { row ->
     val length = length(lengths[row.id])
-    repo.ownRow(row, length).takeIf { it.isNotEmpty() }?.let { HomeRowData(row.id, row.title, it, more = it.size >= length || repo.goesOn(row)) }
+    repo.ownRow(row, length).takeIf { it.isNotEmpty() }?.let { HomeRowData(row.id, row.title(labels.text.getValue("own:${row.list.type.db}")), it, more = it.size >= length || repo.goesOn(row)) }
 }
 
 /** As long as the row was, in whole pages. */
@@ -531,7 +533,7 @@ private suspend fun loadRows(repo: CatalogRepository, labels: RowLabels, lengths
             val length = length(lengths["cat:$it"])
             val cards = repo.category(it, length)
             HomeRowData("cat:$it", it, cards, more = cards.size >= length)
-        }.filter { it.cards.size >= 3 } + ownRows(repo, lengths)
+        }.filter { it.cards.size >= 3 } + ownRows(repo, labels, lengths)
     }
     return out
 }

@@ -143,6 +143,18 @@ class AddonCatalogTest {
         assertEquals("kept", before, asked.size)
     }
 
+    /** F118, F160 */
+    @Test fun `a manifest kept before its lists had names is read again`() {
+        val old = FakeAddon.addon().toJson().apply { getJSONObject("manifest").getJSONArray("lists").let { l -> for (i in 0 until l.length()) l.getJSONObject(i).remove("name") }; put("readAt", System.currentTimeMillis()) }
+        Playback.secrets.setAddons(listOf(com.nubusoft.replayer.addon.Addon.parse(old)))
+        fake.pages["manifest.json"] = FakeAddon.MANIFEST.replace("\"id\": \"paged\"", "\"id\": \"paged\", \"name\": \"Paged\"")
+        assertTrue(addons.refresh())
+        assertEquals(listOf("", "Paged", "", ""), addons.all.single().manifest.lists.map { it.name })
+        fake.asked.clear()
+        addons.refresh()
+        assertEquals("once", emptyList<String>(), fake.asked)
+    }
+
     /** B991 */
     @Test fun `a grid that began doesn't move as facts arrive`() = repo().use { r ->
         fake.pages["catalog/movie/popular.json"] = metas(*Array(6) { film(it + 1) })
@@ -169,16 +181,16 @@ class AddonCatalogTest {
         val asked = asking(r) { _ -> most.accumulateAndGet(now.incrementAndGet(), ::maxOf); Thread.sleep(2); now.decrementAndGet(); told(1, 1.0, 1, "2000-01-01") }
         MediaType.entries.forEach { r.refreshRow(RowKind.POPULAR, it) }
         var playing = true
-        r.playing = { playing }
+        r.busy = { playing }
         val learning = Thread { r.learn() }.apply { start() }
         Thread.sleep(300)
         assertEquals("playing", 0, asked.size)
         playing = false
         learning.join(20_000)
         assertEquals(81, asked.size)
-        assertTrue("${most.get()} at once", most.get() in 1..3)
+        assertTrue("${most.get()} at once", most.get() in 1..4)
         fun place(id: Int) = asked.indexOfFirst { it.startsWith("movie/$id?") }
-        assertTrue("both lists' first before the rest of either", listOf(1, 101, 2, 102).maxOf(::place) < 9 && asked.take(6).any { it.startsWith("tv/") })
+        assertTrue("both lists' first before the rest of either", listOf(1, 101, 2, 102).maxOf(::place) < 11 && asked.take(6).any { it.startsWith("tv/") })
     }
 
     /** B992 */
@@ -195,9 +207,9 @@ class AddonCatalogTest {
         fake.pages["catalog/movie/a%3Ab.json"] = metas(film(3), film(1))
         fake.pages["catalog/movie/none.json"] = metas()
         MediaType.entries.forEach { r.refreshRow(RowKind.POPULAR, it) }
-        fun rows() = r.ownRows().associate { it.title to r.ownRow(it).map { c -> c.tmdbId.toInt() } }
-        assertEquals("films first, in the manifest's order", listOf("Mine · In 4K", "mine best", "Mine · Empty", "Mine · Series"), rows().keys.toList())
-        assertEquals(listOf(listOf(3, 1), emptyList(), listOf(70523)), rows().values.drop(1))
+        fun rows() = r.ownRows().associate { it.title(if (it.list.type == MediaType.MOVIE) "Films" else "Series") to r.ownRow(it).map { c -> c.tmdbId.toInt() } }
+        assertEquals("films first, in the manifest's order", listOf("Mine · In 4K · Films", "mine best · Films", "Mine · Series · Series"), rows().keys.toList())
+        assertEquals(listOf(listOf(3, 1), listOf(70523)), rows().values.drop(1))
         val long = r.ownRows().first()
         val here = r.ownRow(long).size
         assertEquals("its next page", (100 - here downTo 61).toList(), r.ownRowPage(long.id, here).map { it.tmdbId.toInt() })
@@ -206,7 +218,10 @@ class AddonCatalogTest {
         assertEquals("its switch", 0 to 2, r.ownRows().size to r.row(RowKind.POPULAR, MediaType.MOVIE, 2).size)
         assertEquals("kept", setOf(Part.ROWS), com.nubusoft.replayer.addon.Addon.parse(Playback.secrets.addons.single().toJson()).off)
         use(FakeAddon.addon(manifest = manifest(*Array(9) { list("series", "s$it", "S$it") }, *Array(9) { list("movie", "m$it", "M$it") })))
-        assertEquals("twelve at most", List(9) { "Mine · M$it" } + List(3) { "Mine · S$it" }, r.ownRows().map { it.title })
+        for (i in 0..8) { fake.pages["catalog/movie/m$i.json"] = if (i < 2) metas() else metas(film(i + 1)); fake.pages["catalog/series/s$i.json"] = fake.pages["catalog/series/popular.json"] }
+        MediaType.entries.forEach { r.refreshRow(RowKind.POPULAR, it) }
+        assertEquals("twelve with titles at most", List(7) { "M${it + 2}" } + List(5) { "S$it" }, r.ownRows().map { it.list.name })
+        assertEquals("one without a name", "Mine · Films", com.nubusoft.replayer.addon.OwnRow("a", "Mine", com.nubusoft.replayer.addon.AddonList(MediaType.MOVIE, "x", false, false, true)).title("Films"))
     }
 
     /** F167 */

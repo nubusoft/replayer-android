@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        com.nubusoft.replayer.catalog.CatalogRepository.covered = false
         (application as ReplayerApp).onAppShown()
     }
 
@@ -77,6 +78,7 @@ class MainActivity : ComponentActivity() {
 
     // Leaving the app is when the TV's home screen is about to be seen (Google asks for it within 5 s).
     override fun onStop() {
+        com.nubusoft.replayer.catalog.CatalogRepository.covered = true
         super.onStop()
         Chime.stop()
         if (!isChangingConfigurations) { NetworkExplorer.shared?.stop(); thread { Connections.shared.closeAll() } }

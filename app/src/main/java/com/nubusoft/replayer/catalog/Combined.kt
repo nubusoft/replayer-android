@@ -128,11 +128,13 @@ class CatalogRepository internal constructor(
         /** How many votes a title of an addon needs to be among the top rated (standard B991). */
         private const val VOTES = 200
         /** How many titles TMDB is asked about at once, and after how many the screens are told. */
-        private const val LEARN_AT_ONCE = 3
+        private const val LEARN_AT_ONCE = 4
         private const val TELL_EVERY = 90
-        /** How many of the facts that are no longer good are renewed each time there is news. */
-        private const val RENEWED = 500
+        /** How many films and how many series have their facts renewed once those aren't good any longer: those that the lists begin with. */
+        private const val RENEWED = 100
         private const val FACTS_MS = 24 * 60 * 60_000L
+        /** The app isn't on screen. */
+        @Volatile internal var covered = false
     }
 
     val hasNebula get() = nebula != null
@@ -164,8 +166,8 @@ class CatalogRepository internal constructor(
     internal var hasKey: () -> Boolean = { Playback.secrets.hasTmdbKey() }
     /** As [TmdbLogos.ask]. */
     internal var askTmdb: (path: String, key: String) -> JSONObject? = TmdbLogos::ask
-    /** Whether something is playing: nothing is learnt meanwhile. */
-    internal var playing: () -> Boolean = { runCatching { com.nubusoft.replayer.player.Ahead.preparer.playing }.getOrDefault(false) }
+    /** Whether something is playing, or the app isn't on screen: nothing is learnt meanwhile. */
+    internal var busy: () -> Boolean = { covered || runCatching { com.nubusoft.replayer.player.Ahead.preparer.playing }.getOrDefault(false) }
 
     init {
         execute("PRAGMA busy_timeout=5000")
@@ -477,14 +479,15 @@ class CatalogRepository internal constructor(
             if (others.values.any { it.isNotEmpty() }) learnGenreNames(key)
             val kept = facts().of
             // The addons' as their lists begin, a film and a series by turns, and then the others'.
-            val addons = listed?.run { MediaType.entries.map { type -> turns(known(type)).map { type to it } } }?.let(::turns).orEmpty()
+            val each = listed?.run { MediaType.entries.map { type -> turns(known(type)).map { type to it } } }.orEmpty()
+            val addons = turns(each)
             val wanted = (addons + others.flatMap { (type, ids) -> ids.map { type to it } }).distinct().filter { !kept.containsKey(it) && it !in unknown }
             val now = System.currentTimeMillis()
-            val stale = addons.filter { t -> kept[t]?.let { now - it.at !in 0 until FACTS_MS } == true }.take(RENEWED)
+            val stale = turns(each.map { it.take(RENEWED) }).filter { t -> kept[t]?.let { now - it.at !in 0 until FACTS_MS } == true }
             // One alone first: if it doesn't answer, nor will it about the rest.
             val asks = wanted + stale
             for (some in listOf(asks.take(1)) + asks.drop(1).chunked(LEARN_AT_ONCE)) {
-                while (playing() && !isClosed) Thread.sleep(1000)
+                while (busy() && !isClosed) Thread.sleep(1000)
                 checkInterrupted()
                 if (isClosed) return
                 val answers = com.nubusoft.replayer.addon.AddonTitles.allOf(some.filter { (type, id) -> nebula?.card(type, id) == null }.map { (type, id) -> {
