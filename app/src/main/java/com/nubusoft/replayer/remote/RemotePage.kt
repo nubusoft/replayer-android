@@ -616,6 +616,8 @@ object RemotePage {
             select(pb.volumeBoostOptions.map(v => [v, v + ' %']), pb.volumeBoost, v => save({playback: {volumeBoost: Number(v)}})),
             ...about(${js(R.string.dv_profile7)}, ${js(R.string.dv_profile7_help)}),
             check(${js(R.string.dv_convert)}, pb.dolbyVisionConvert, v => save({playback: {dolbyVisionConvert: v}})),
+            ...about(${js(R.string.stereo_2d)}, ${js(R.string.stereo_2d_help)}),
+            check(${js(R.string.forced_subtitles_on)}, pb.stereo2d, v => save({playback: {stereo2d: v}})),
             ...(pb.matchFrameRate === undefined ? [] : [
               ...about(${js(R.string.match_frame_rate)}, ${js(R.string.match_frame_rate_help)}),
               check(${js(R.string.match_frame_rate_on)}, pb.matchFrameRate, v => save({playback: {matchFrameRate: v}})),

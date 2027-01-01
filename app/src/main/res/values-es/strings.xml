@@ -334,6 +334,8 @@
     <string name="dv_profile7">Dolby Vision perfil 7</string>
     <string name="dv_profile7_help">Si lo desactivas, en los dispositivos sin perfil 7 esos archivos se ven en HDR10.</string>
     <string name="dv_convert">Convertir a 8.1 si hace falta</string>
+    <string name="stereo_2d">Ver el 3D en 2D</string>
+    <string name="stereo_2d_help">Las películas en 3D se ven como una película normal, con la imagen de un solo ojo. Desactívalo si tu pantalla muestra 3D.</string>
     <string name="match_frame_rate">Frecuencia de la pantalla</string>
     <string name="match_frame_rate_help">Las películas a 24 fps se ven sin tirones. La TV se queda en negro 1–2 s en cada cambio, antes del vídeo y al cerrarlo.</string>
     <string name="match_frame_rate_on">Igualar a la del vídeo</string>

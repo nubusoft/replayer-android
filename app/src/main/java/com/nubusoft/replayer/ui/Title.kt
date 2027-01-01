@@ -216,7 +216,7 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
     val pick: (Source) -> Unit = { s ->
         // A touch screen comes back from the player to the page that it left.
         if (tv) { showList = false; opened = null }
-        val req = PlayRequest(card, s.uri, s.season, s.episode, s.hdr, s.fps)
+        val req = PlayRequest(card, s.uri, s.season, s.episode, s.hdr, s.fps, stereo = s.stereo)
         scope.launch {
             val next = if (s.season != null) withContext(Dispatchers.IO) { nextEpisode(repo, req, prefs) } else null
             nav.open(Route.Play(req, next = next))
@@ -249,7 +249,7 @@ private fun TitleBody(repo: CatalogRepository, d: TitleDetail, nav: Navigator, o
     val failed = !coming && inPlay.isEmpty() && (d.filesFailed || state == Asked.FAILED)
     // Then there is no Play, which would only end in an error; the list still lets each one be tried. Nor when that episode has no
     // file that plays here: no other is played in its place (standard B329).
-    val unplayable = if (card.type == MediaType.MOVIE) nonePlayable(movieFiles) else episode != null && best == null
+    val unplayable = if (card.type == MediaType.MOVIE) nonePlayable(movieFiles, prefs.stereo2d) else episode != null && best == null
     // What Play starts is got ready while the focus rests on it; on touch screens, which have none, while the page is open.
     fun wanted(s: Source) = PlayRequest(card, s.uri, s.season, s.episode).wanted(library)
     var onPlay by remember { mutableStateOf(!tv) }
@@ -553,7 +553,7 @@ internal fun corrected(repo: CatalogRepository, card: TitleCard): TitleCard {
     return told
 }
 
-private fun nonePlayable(files: List<Source>) = files.isNotEmpty() && files.none { FileFactsStore.apply(it).playable }
+private fun nonePlayable(files: List<Source>, stereo2d: Boolean) = files.isNotEmpty() && files.none { FileFactsStore.apply(it).plays(stereo2d) }
 
 /** The files of a film, of an episode or of what belongs to none: only those that pass [chosen]. */
 private fun LazyListScope.fileRows(files: List<Source>, chosen: Set<SourceFilter>, best: Source?, looking: Boolean, first: FocusRequester?, wanted: (Source) -> Wanted, pick: (Source) -> Unit) {
@@ -808,13 +808,14 @@ private fun SourceLine(s: Source, best: Boolean, label: String?, scrolling: Bool
             if (s.quality == Quality.UNKNOWN) "" else qualityLabel(s.quality), if (phone) Modifier else Modifier.widthIn(min = Specs.FileRow.qualityWidth),
             if (best) Tokens.accentText else Tokens.textPrimary, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false,
         )
-        if (!s.playable) Tag(stringResource(R.string.file_unplayable), textColor = Tokens.danger)
+        val plays = s.plays(LocalPrefs.current.stereo2d)
+        if (!plays) Tag(stringResource(R.string.file_unplayable), textColor = Tokens.danger)
         if (!s.ready) Tag(stringResource(R.string.file_not_ready), textColor = Tokens.textPrimary)
         if (s.cut) Tag(stringResource(R.string.file_incomplete), textColor = Tokens.danger)
         if (s.threeD) Tag("3D", textColor = Tokens.textPrimary)
         if (s.hdr) Tag(s.hdrFormat ?: "HDR", textColor = Tokens.textPrimary)
         Sound.spatial(listOf(s)).forEach { Tag(it.label, textColor = Tokens.textPrimary) }
-        if (s.remux && s.playable) Tag("Remux", textColor = Tokens.textPrimary)
+        if (s.remux && plays) Tag("Remux", textColor = Tokens.textPrimary)
     }
     // The one part that may be cut short: the size always stays whole.
     val audio: @Composable (Modifier) -> Unit = { m ->
@@ -915,7 +916,7 @@ fun nextEpisode(repo: CatalogRepository, req: PlayRequest, prefs: PlaybackPrefs,
     val e = if (ask) episodeAfter(repo, req) ?: return null else after
     val best = SourcePicker.best(e.sources, prefs, Playback.deviceCaps())
         ?: return if (!ask && repo.unasked(req.card, e.season, e.episode)) PlayRequest(req.card, Addons.UNASKED, e.season, e.episode) else null
-    return PlayRequest(req.card, best.uri, e.season, e.episode, best.hdr, best.fps)
+    return PlayRequest(req.card, best.uri, e.season, e.episode, best.hdr, best.fps, stereo = best.stereo)
 }
 
 private fun episodeAfter(repo: CatalogRepository, req: PlayRequest): Episode? {
@@ -931,7 +932,7 @@ private fun episodeAfter(repo: CatalogRepository, req: PlayRequest): Episode? {
 }
 
 /** The episode after [req], if none of its files can be played here: it is never started by itself, nor another in its place (standard B329). */
-fun blockedAfter(repo: CatalogRepository, req: PlayRequest): Episode? = episodeAfter(repo, req)?.takeIf { e -> e.sources.isNotEmpty() && e.sources.none { it.playable } }
+fun blockedAfter(repo: CatalogRepository, req: PlayRequest, stereo2d: Boolean = true): Episode? = episodeAfter(repo, req)?.takeIf { e -> e.sources.isNotEmpty() && e.sources.none { it.plays(stereo2d) } }
 
 
 /** "Random episode" of this series: drawn when it is pressed, so nothing is asked for before. */

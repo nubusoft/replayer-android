@@ -1775,7 +1775,7 @@ class StatesTest {
         press(text(R.string.playback))
         fun walk(code: Int, steps: Int) = List(steps) { key(code); focusedText() }
         val rows = listOf(R.string.forced_subtitles_on).map(::text) + "4K" + "Atmos" + listOf(R.string.prepare_on, R.string.preview_on, R.string.addon_ahead_on).map(::text) + "ExoPlayer" +
-            text(R.string.audio_decoding_device) + "150 %" + text(R.string.dv_convert) + List(2) { text(R.string.match_frame_rate_on) }
+            text(R.string.audio_decoding_device) + "150 %" + text(R.string.dv_convert) + text(R.string.forced_subtitles_on) + List(2) { text(R.string.match_frame_rate_on) }
         assertEquals(rows, walk(KeyEvent.KEYCODE_DPAD_DOWN, 3 + rows.size).drop(3))
         val up = walk(KeyEvent.KEYCODE_DPAD_UP, 3 + rows.size)
         assertEquals(rows.reversed().drop(1), up.take(rows.size - 1))

@@ -336,6 +336,8 @@
     <string name="dv_profile7">Dolby Vision profile 7</string>
     <string name="dv_profile7_help">When off, on devices without profile 7 those files play as HDR10.</string>
     <string name="dv_convert">Convert to 8.1 when needed</string>
+    <string name="stereo_2d">Show 3D in 2D</string>
+    <string name="stereo_2d_help">3D films play as ordinary films, with one eye\'s picture. Turn it off if your screen shows 3D.</string>
     <string name="match_frame_rate">Screen refresh rate</string>
     <string name="match_frame_rate_help">Shows 24 fps films without judder. The TV goes black for 1–2 s when it switches, before the video and after closing it.</string>
     <string name="match_frame_rate_on">Match the video</string>

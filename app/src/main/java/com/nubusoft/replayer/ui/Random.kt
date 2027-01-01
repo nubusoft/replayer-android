@@ -80,7 +80,7 @@ fun randomEpisodeOf(repo: CatalogRepository, library: Library, prefs: PlaybackPr
             repo.episodes(card.titleId, season.number).firstOrNull { it.episode == drawn.episode } ?: return@repeat
         }
         val best = SourcePicker.best(e.sources, prefs.copy(original = detail.originalLanguage), Playback.deviceCaps()) ?: return@repeat
-        return PlayRequest(card, best.uri, e.season, e.episode, best.hdr, best.fps)
+        return PlayRequest(card, best.uri, e.season, e.episode, best.hdr, best.fps, stereo = best.stereo)
     }
     return null
 }

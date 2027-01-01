@@ -3,6 +3,7 @@
 package com.nubusoft.replayer.player
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
@@ -49,14 +50,14 @@ internal fun barsOf(frames: List<IntArray>, width: Int, height: Int): Bars {
     return Bars(bar(0, width, MOST_X), bar(2, height, MOST_Y))
 }
 
-/** Looks at the film a few times in half a second. Null: it can't be seen. Main thread. */
-internal suspend fun barsOf(view: SurfaceView): Bars? = withTimeoutOrNull(LOOKS_MS) {
+/** Looks at the film a few times in half a second. Null: it can't be seen. Main thread. [stereo]: only the eye that is shown counts. */
+internal suspend fun barsOf(view: SurfaceView, stereo: Stereo? = null): Bars? = withTimeoutOrNull(LOOKS_MS) {
     val frames = List(LOOKS) { i ->
         if (i > 0) delay(BETWEEN_MS)
         val small = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
         val seen = suspendCancellableCoroutine { done ->
             try {
-                PixelCopy.request(view, small, { if (done.isActive) done.resume(it == PixelCopy.SUCCESS) }, Handler(Looper.getMainLooper()))
+                PixelCopy.request(view, stereo?.partOf(view.holder.surfaceFrame), small, { if (done.isActive) done.resume(it == PixelCopy.SUCCESS) }, Handler(Looper.getMainLooper()))
             } catch (_: IllegalArgumentException) { // its surface has just gone
                 done.resume(false)
             }
@@ -65,6 +66,11 @@ internal suspend fun barsOf(view: SurfaceView): Bars? = withTimeoutOrNull(LOOKS_
         IntArray(WIDTH * HEIGHT).also { small.getPixels(it, 0, WIDTH, 0, 0, WIDTH, HEIGHT) }
     }
     barsOf(frames, WIDTH, HEIGHT)
+}
+
+private fun Stereo.partOf(frame: Rect): Rect? {
+    val cut = cut(frame.width().coerceAtLeast(1), frame.height().coerceAtLeast(1))
+    return Rect((cut.left * frame.width()).toInt(), (cut.top * frame.height()).toInt(), (cut.right * frame.width()).toInt(), (cut.bottom * frame.height()).toInt()).takeIf { !it.isEmpty }
 }
 
 private const val WIDTH = 320

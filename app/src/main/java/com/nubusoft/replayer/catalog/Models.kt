@@ -2,6 +2,8 @@
 // Copyright the Replayer authors
 package com.nubusoft.replayer.catalog
 
+import com.nubusoft.replayer.player.Stereo
+
 /** As the catalog stores `media_type`. */
 enum class MediaType(val db: String) {
     MOVIE("movie"),
@@ -132,10 +134,12 @@ data class Source(
     val hdrFormat: String? = null,
     val subtitles: List<String> = emptyList(),
     val audioTracks: List<AudioTrack> = emptyList(),
-    /** False once the file was read and this device can't decode its video, and always when it is in [threeD]. */
+    /** False once the file was read and this device can't decode its video, and for a file in [threeD] whose [stereo] isn't known. */
     val playable: Boolean = true,
-    /** No Android API says whether the screen does 3D, and elsewhere the picture shows twice: the user picks these by hand. */
+    /** Both eyes are in its picture: no Android API says whether the screen does 3D, and elsewhere it shows twice. See [plays]. */
     val threeD: Boolean = false,
+    /** How, for one eye to be shown alone (standard B328); null while it isn't known. */
+    val stereo: Stereo? = null,
     /** Its end is missing, by its own header (standard F125): it plays as far as it goes. */
     val cut: Boolean = false,
     /** Its addon's place in the person's order, which only tells apart files that nothing else does (standard B961). */
@@ -148,7 +152,10 @@ data class Source(
     val ready: Boolean = true,
     /** The release's or the file's own, where nothing else tells it from others (standard B334). */
     val name: String = "",
-)
+) {
+    /** Whether it can be started without the user having picked it. [stereo2d]: the setting that shows 3D in 2D (standard B328). */
+    fun plays(stereo2d: Boolean) = playable && (!threeD || stereo2d)
+}
 
 /** One audio track: its ISO 639-1 language (null when the file doesn't say) and its name, "DD+ 5.1". */
 data class AudioTrack(val language: String?, val name: String)

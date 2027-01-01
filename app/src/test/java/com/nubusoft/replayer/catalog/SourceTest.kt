@@ -102,6 +102,17 @@ class SourceTest {
         assertEquals("the list still has it", 1, SourcePicker.rank(listOf(threeD), PlaybackPrefs(), DeviceCaps()).size)
     }
 
+    /** B328 */
+    @Test
+    fun aFileIn3dIsTheBestOnlyWithNothingElse() {
+        val threeD = src(1, Quality.UHD).copy(threeD = true, stereo = com.nubusoft.replayer.player.Stereo(com.nubusoft.replayer.player.StereoLayout.SIDE_BY_SIDE))
+        assertEquals(1L, best(threeD))
+        assertEquals(1L, best(threeD, src(2, Quality.SD).copy(playable = false)))
+        assertEquals("whatever the other is", 3L, best(threeD, src(3, Quality.SD, listOf("fr")).copy(cut = true)))
+        assertEquals("one that can't be opened is no other", 1L, best(threeD, src(4, Quality.HD).copy(secure = false)))
+        assertEquals("the setting is off", null, SourcePicker.best(listOf(threeD), PlaybackPrefs(stereo2d = false), DeviceCaps()))
+    }
+
     @Test
     fun languageComesFirst() {
         assertEquals(2L, best(src(1, Quality.UHD, listOf("en")), src(2, Quality.HD)))

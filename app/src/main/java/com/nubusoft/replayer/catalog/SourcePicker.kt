@@ -15,11 +15,13 @@ data class PlaybackPrefs(
     val maxQuality: Quality? = null,
     val preferAtmos: Boolean = true,
     val preferRemux: Boolean = true,
+    /** 3D files are shown in 2D, so they can be picked when there is nothing else (standard B328). */
+    val stereo2d: Boolean = true,
 )
 
 /**
- * Orders a title's files, best first, for the Play button. Files known not to play here go last, and before
- * them those cut short (standard F125); then, by importance:
+ * Orders a title's files, best first, for the Play button. Files known not to play here go last, before
+ * them those in 3D, which show half of their detail (standard B328), and before these those cut short (standard F125); then, by importance:
  * 1. Audio and subtitles: the first combination beats the second (subtitles only count against a file that was read and
  *    lacks them), and Spanish and English come before the rest; a file that does not say counts as Spanish (the
  *    catalog is), so a 4K file isn't passed over for a labelled 1080p one; other languages last.
@@ -42,7 +44,8 @@ object SourcePicker {
     fun rank(sources: List<Source>, prefs: PlaybackPrefs, caps: DeviceCaps): List<Source> {
         val cap = minOf(caps.maxQuality.rank, prefs.maxQuality?.rank ?: Int.MAX_VALUE)
         return sources.sortedWith(
-            compareBy<Source> { !it.playable }
+            compareBy<Source> { !it.plays(prefs.stereo2d) }
+                .thenBy { it.threeD }
                 .thenBy { it.cut }
                 .thenBy { language(it, prefs) }
                 .thenBy { if (it.quality.rank > cap) 1 else 0 }
@@ -58,9 +61,9 @@ object SourcePicker {
     }
 
     /**
-     * The file that Play, the next episode and a random one start. Never one that can't be played here, 3D ones included (standard
-     * B328, B329): those are only picked by hand. One without https only if there is nothing else, to say why it doesn't play (F168).
+     * The file that Play, the next episode and a random one start. Never one that can't be played here (standard
+     * B328, B329): those are only picked by hand, and one in 3D only if there is nothing else. One without https only if there is nothing else, to say why it doesn't play (F168).
      */
     fun best(sources: List<Source>, prefs: PlaybackPrefs, caps: DeviceCaps): Source? = 
-        rank(sources, prefs, caps).filter { it.playable }.let { all -> all.firstOrNull { it.secure } ?: all.firstOrNull() }
+        rank(sources, prefs, caps).filter { it.plays(prefs.stereo2d) }.let { all -> all.firstOrNull { it.secure } ?: all.firstOrNull() }
 }

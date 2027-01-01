@@ -244,7 +244,7 @@ fun App(library: Library, prefs: com.nubusoft.replayer.data.UserPrefs, catalog: 
                             // Played from its folder, that is where it goes back to (B908), whatever title it is of.
                             if (NetworkAddress.isOne(route.req.uri) && tab.value == Tab.NETWORK && stack.size == 2) return@PlayScreen back()
                             // The next episode has no file that plays here: its title page says so, instead of another one starting.
-                            val blocked = catalog.titles?.let { blockedAfter(it, route.req) }
+                            val blocked = catalog.titles?.let { blockedAfter(it, route.req, prefs.stereo2d) }
                             if (blocked == null) return@PlayScreen back()
                             stack.removeAt(stack.lastIndex)
                             if (stack.last() is Route.Title) stack.removeAt(stack.lastIndex)

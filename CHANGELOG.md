@@ -4,6 +4,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- 3D films, side by side or one over the other, are shown in 2D: one eye's picture alone, in its right shape. Play and the preview choose one only when
+  the title has nothing else. Settings → Playback → "Show 3D in 2D" turns it off for a screen that shows 3D.
+
 ## [1.1.1] - 2027-01-01
 
 ### Added

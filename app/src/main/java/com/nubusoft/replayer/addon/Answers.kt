@@ -9,7 +9,7 @@ import com.nubusoft.replayer.catalog.SourceInfo
 import com.nubusoft.replayer.catalog.TmdbImages
 import com.nubusoft.replayer.network.factsIn
 import com.nubusoft.replayer.network.namedFacts
-import com.nubusoft.replayer.origin.isThreeD
+import com.nubusoft.replayer.player.stereoIn
 import java.net.URI
 import java.security.MessageDigest
 import java.time.LocalDate
@@ -191,7 +191,7 @@ private fun fileOf(entry: JSONObject, addon: String, season: Int?, episode: Int?
     // The file's name first, and each of the others for what is still unknown.
     val facts = texts.mapIndexed { i, text -> if (i == 0 && filename != null) namedFacts(text) else factsIn(text) }
     val atmos = facts.any { it.atmos }
-    val threeD = texts.any(::isThreeD)
+    val stereo = texts.firstNotNullOfOrNull(::stereoIn)
     val uri = "addon:$addon/" + hash(if (filename != null && size != null) "$filename\n$size" else url)
     return AddonFile(
         Source(
@@ -199,7 +199,7 @@ private fun fileOf(entry: JSONObject, addon: String, season: Int?, episode: Int?
             LINKS - hash(uri).take(12).toLong(16), uri, facts.firstOrNull { it.quality != Quality.UNKNOWN }?.quality ?: Quality.UNKNOWN,
             facts.any { it.hdr }, facts.any { it.remux }, texts.flatMap(SourceInfo::namedLanguages).distinct(),
             SourceInfo.withAtmos(facts.firstOrNull { it.audio.isNotEmpty() }?.audio.orEmpty(), atmos), atmos, size ?: 0,
-            season = season, episode = episode, playable = !threeD, threeD = threeD, secure = url.startsWith("https://", ignoreCase = true),
+            season = season, episode = episode, threeD = stereo != null, stereo = stereo, secure = url.startsWith("https://", ignoreCase = true),
             service = serviceOf(hints, name.orEmpty()), ready = hints?.opt("cached") != false && !FETCHES_FIRST.containsMatchIn(name.orEmpty()),
         ),
         filename?.cut(ANALYSED)?.shown(TITLE), url, headers,

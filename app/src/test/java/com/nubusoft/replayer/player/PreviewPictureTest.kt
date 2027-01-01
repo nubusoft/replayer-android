@@ -36,8 +36,10 @@ class PreviewPictureTest {
         assertFalse("Dolby Vision that doesn't say its profile", shown(null, mime = MimeTypes.VIDEO_DOLBY_VISION))
     }
 
-    @Test fun `neither 3D nor what can't be decoded`() {
-        assertFalse(shown(null, stereo = C.STEREO_MODE_TOP_BOTTOM))
+    @Test fun `neither 3D that can't be cut nor what can't be decoded`() {
+        assertTrue("one eye alone", shown(null, stereo = C.STEREO_MODE_TOP_BOTTOM))
+        assertFalse("nobody knows how", shown(null, stereo = C.STEREO_MODE_STEREO_MESH))
+        assertFalse("the setting is off", normalPicture(Format.Builder().setStereoMode(C.STEREO_MODE_TOP_BOTTOM).build(), true, stereo2d = false))
         assertFalse(shown(null, supported = false))
     }
 

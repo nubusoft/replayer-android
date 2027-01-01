@@ -127,15 +127,15 @@ internal fun withLeft(left: String, files: List<Source>): List<Source> {
  * The file to show of what was left at [left], among all the [files] of that film or episode, never one in HDR or Dolby Vision (B227):
  * the same if it isn't above 1080p; else one of 1080p, in the user's language if there is; else the lightest, and one above 1080p only
  * if there is nothing else. Another one from Usenet comes after all of the rest, whatever they are (B228). Null: none. [unfit]: files
- * that won't do, whatever the catalog says.
+ * that won't do, whatever the catalog says. One in 3D only if there is no other (B328).
  */
 internal fun previewFile(left: String, files: List<Source>, prefs: PlaybackPrefs, ahead: Boolean = false, unfit: (String) -> Boolean = { false }): Source? {
     val fit = files.filter {
         // Nothing of an addon's is opened before Play (B811), unless [ahead], and never what isn't ready (B812).
-        (!Addons.isOne(it.uri) || ahead && it.ready) && it.playable && !it.hdr && it.hdrFormat == null && !unfit(it.uri) && (it.uri == left || it.uri.startsWith("nebula://") || it.uri.usenet || Addons.isOne(it.uri))
+        (!Addons.isOne(it.uri) || ahead && it.ready) && it.plays(prefs.stereo2d) && !it.hdr && it.hdrFormat == null && !unfit(it.uri) && (it.uri == left || it.uri.startsWith("nebula://") || it.uri.usenet || Addons.isOne(it.uri))
     }
-    return fit.firstOrNull { it.uri == left && it.quality != Quality.UHD } ?: fit.minWithOrNull(
-        compareBy<Source> { it.uri != left && it.uri.usenet }
+    return fit.firstOrNull { it.uri == left && it.quality != Quality.UHD && !it.threeD } ?: fit.minWithOrNull(
+        compareBy<Source> { it.threeD }.thenBy { it.uri != left && it.uri.usenet }
             .thenBy { when (it.quality) { Quality.FHD -> 0; Quality.HD, Quality.SD -> 1; Quality.UNKNOWN -> 2; Quality.UHD -> 3 } }
             // Those of 1080p are alike whatever they weigh.
             .thenBy { if (it.quality == Quality.FHD) SourcePicker.language(it, prefs) else 0 }
@@ -145,7 +145,7 @@ internal fun previewFile(left: String, files: List<Source>, prefs: PlaybackPrefs
 
 /** Its picture covers the view, as the still one does (B225): Media3 counts pixels that aren't square. */
 @OptIn(UnstableApi::class)
-internal fun previewView(context: Context) = PlayerView(context).apply {
+internal fun previewView(context: Context) = EyeView(context).apply {
     useController = false
     isFocusable = false
     descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
@@ -160,6 +160,7 @@ class PreviewFilm {
     internal var player by mutableStateOf<ExoPlayer?>(null)
     /** Those of the film that plays. */
     internal var bars by mutableStateOf(Bars.NONE)
+    internal var stereo by mutableStateOf<Stereo?>(null)
     internal var surface: SurfaceView? = null
         private set
     private val seeing = Animatable(0f)
@@ -176,14 +177,14 @@ class PreviewFilm {
         val now = player ?: return
         AndroidView(
             factory = { previewView(it).apply { surface = videoSurfaceView as? SurfaceView } },
-            update = { it.player = now },
+            update = { it.stereo = stereo; it.player = now },
             onRelease = { it.player = null; surface = null },
             // Larger than the screen, about its centre, for the bars of the picture to fall outside.
             modifier = Modifier.fillMaxSize().layout { view, screen ->
                 val (w, h) = screen.maxWidth to screen.maxHeight
                 val size = now.videoSize
                 val zoom = if (bars == Bars.NONE || size.width == 0 || size.height == 0) 1f
-                else coverZoom(w.toFloat() / h, size.width * size.pixelWidthHeightRatio / size.height, bars)
+                else (size.width * size.pixelWidthHeightRatio / size.height).let { coverZoom(w.toFloat() / h, stereo?.cutOf(it)?.aspect ?: it, bars) }
                 val placed = view.measure(Constraints.fixed((w * zoom).roundToInt(), (h * zoom).roundToInt()))
                 layout(w, h) { placed.place((w - placed.width) / 2, (h - placed.height) / 2) }
             },
@@ -241,6 +242,9 @@ private val refused: MutableSet<String> = java.util.concurrent.ConcurrentHashMap
 /** Files above 1080p by their own header, whatever the catalog says. */
 private val tall: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
+/** Files in 3D by their own header, whatever the catalog says. */
+private val inStereo: MutableMap<String, Stereo> = java.util.concurrent.ConcurrentHashMap()
+
 /** What bars the files shown have. */
 private val barred: MutableMap<String, Bars> = java.util.concurrent.ConcurrentHashMap()
 
@@ -261,7 +265,8 @@ internal fun choose(repo: CatalogRepository, p: Playing, prefs: PlaybackPrefs, l
     val listed = repo.filesOf(p)
     val left = if (off) SourcePicker.best(listed, prefs, Playback.deviceCaps())?.uri ?: return null else p.uri
     fun chosen(files: List<Source>) = previewFile(
-        left, withLeft(left, files).map(FileFactsStore::apply).map { if (it.uri in tall) it.copy(quality = Quality.UHD) else it }, prefs, ahead,
+        left, withLeft(left, files).map(FileFactsStore::apply).map { if (it.uri in tall) it.copy(quality = Quality.UHD) else it }
+            .map { f -> inStereo[f.uri]?.let { f.copy(threeD = true, stereo = it, playable = true) } ?: f }, prefs, ahead,
     ) { it in refused || Playback.isOff(it) || (it != p.uri && otherCut(lengths[it], leftMs)) }
     val first = chosen(listed)
     val known = first != null && !(first.uri.usenet && first.quality == Quality.UNKNOWN)
@@ -322,15 +327,19 @@ private suspend fun play(
             }
             val group = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO }
             val video = group?.getTrackFormat(0)
-            if (video == null || !normalPicture(video, group.isTrackSupported(0))) {
+            if (video == null || !normalPicture(video, group.isTrackSupported(0), choosing.stereo2d)) {
                 refused += uri
                 android.util.Log.i("replayer.preview", "not shown: HDR, 3D or not for this device; ${video?.facts()} ${video?.colorInfo}")
                 return@withFile
             }
-            if (qualityOf(video.width, video.height) == Quality.UHD) {
-                tall += uri
+            val stereo = video.stereo ?: file.stereo
+            val untold = stereo != null && !file.threeD
+            if (untold) inStereo[uri] = stereo
+            val isTall = qualityOf(video.width, video.height) == Quality.UHD
+            if (isTall) tall += uri
+            if (isTall || untold) {
                 if (inTime { runInterruptible(Dispatchers.IO) { choose(repo, p, choosing, leftMs) } }?.uri != uri) {
-                    android.util.Log.i("replayer.preview", "not shown: above 1080p, and there is a lighter file; ${video.facts()}")
+                    android.util.Log.i("replayer.preview", "not shown: above 1080p or in 3D, and there is a better file; ${video.facts()}")
                     return@withFile
                 }
             }
@@ -343,12 +352,13 @@ private suspend fun play(
                 TrackDefaults(prefs.trackCombos, prefs.forcedSubtitles, original),
             )
             film.bars = barred[uri] ?: Bars.NONE
+            film.stereo = stereo
             film.player = player
             player.play()
             inTime { told.picture.await() }
             val began = SystemClock.elapsedRealtime()
             // While the still picture hides it.
-            if (uri !in barred) film.surface?.let { barsOf(it) }?.let { barred[uri] = it; film.bars = it }
+            if (uri !in barred) film.surface?.let { barsOf(it, stereo) }?.let { barred[uri] = it; film.bars = it }
             if (BuildConfig.DEBUG) android.util.Log.d("replayer.preview", "bars: ${barred[uri] ?: "can't be seen"}")
             coroutineScope {
                 val appearing = launch { film.appear() }

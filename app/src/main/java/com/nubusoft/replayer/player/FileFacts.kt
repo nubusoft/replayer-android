@@ -66,6 +66,8 @@ data class FileFacts(
     val tracks: List<AudioTrack>?,
     /** Its picture is stereoscopic (standard F124). Null in facts stored before the header was asked: read once more. */
     val threeD: Boolean?,
+    /** How it keeps the two eyes, if it says. */
+    val stereo: Stereo? = null,
     /** Its header puts a part of it past its end (standard F125). Null: read before anybody looked. */
     val cut: Boolean? = null,
     /** The names of its sound are whole: also whether a TrueHD or a DD+ has Atmos was read from the file (standard B633). */
@@ -79,7 +81,8 @@ data class FileFacts(
         // Until its sound has been read, the catalog's word on the Atmos stays.
         audioCodecs = if (audio.isEmpty()) s.audioCodecs
             else if (named) audio else SourceInfo.withAtmos(audio, s.atmos, s.audioCodecs), languages = languages.ifEmpty { s.languages },
-        atmos = (s.atmos && (!named || audio.isEmpty())) || audio.any { "Atmos" in it }, subtitles = subtitles, playable = playable && !s.threeD, threeD = s.threeD || threeD == true, cut = cut == true, audioTracks = tracks.orEmpty(),
+        atmos = (s.atmos && (!named || audio.isEmpty())) || audio.any { "Atmos" in it }, subtitles = subtitles, threeD = s.threeD || threeD == true, stereo = stereo ?: s.stereo,
+        playable = playable && (stereo ?: s.stereo != null || !s.threeD && threeD != true), cut = cut == true, audioTracks = tracks.orEmpty(),
     )
 
     /** With what playing it told of its sound: each track, and whether its name is whole. */
@@ -94,7 +97,7 @@ data class FileFacts(
     internal fun toJson() = JSONObject().put("quality", quality.name).putOpt("hdr", hdr).put("audio", JSONArray(audio))
         .put("languages", JSONArray(languages)).put("subtitles", JSONArray(subtitles)).put("playable", playable)
         .putOpt("tracks", tracks?.let { list -> JSONArray(list.map { JSONObject().putOpt("language", it.language).put("name", it.name) }) })
-        .putOpt("3d", threeD).putOpt("cut", cut).put("named", named).put("measured", measured)
+        .putOpt("3d", threeD).apply { if (threeD == true) put("stereo", stereo?.layout?.name.orEmpty()).put("right_first", stereo?.rightFirst == true) }.putOpt("cut", cut).put("named", named).put("measured", measured)
 
     companion object {
         /** As versions up to 0.7.2 wrote them, and as the standard does (F113). */
@@ -109,7 +112,9 @@ data class FileFacts(
                 o.optJSONArray("tracks")?.let { a ->
                     List(a.length()) { i -> a.getJSONObject(i).let { AudioTrack(it.optString("language").ifEmpty { null }, named(it.getString("name"))) } }
                 },
-                if (o.has("3d")) o.getBoolean("3d") else null,
+                // In 3D, and stored before it was asked how: read once more.
+                if (o.has("3d") && (!o.getBoolean("3d") || o.has("stereo"))) o.getBoolean("3d") else null,
+                StereoLayout.entries.firstOrNull { it.name == o.optString("stereo") }?.let { Stereo(it, o.optBoolean("right_first")) },
                 if (o.has("cut")) o.getBoolean("cut") else null,
                 o.optBoolean("named"),
                 o.optBoolean("measured"),
@@ -362,7 +367,6 @@ private fun facts(tracks: Tracks): FileFacts {
     val audio = formats(C.TRACK_TYPE_AUDIO).map { it.first }
     val heard = heard(tracks, EngineKind.EXO)
     val dolbyVision = DvCodec.parse(video.codecs)
-    val threeD = video.stereoMode > C.STEREO_MODE_MONO
     return FileFacts(
         quality = qualityOf(video.width, video.height),
         hdr = when {
@@ -374,14 +378,18 @@ private fun facts(tracks: Tracks): FileFacts {
         audio = heard.map { it.first.name }.distinct(),
         languages = languages(audio),
         subtitles = languages(formats(C.TRACK_TYPE_TEXT).map { it.first }),
-        // Neither in 3D (Source.threeD). Dolby Vision may still play converted or as its HDR10 base, and MPV takes what is small enough for the CPU.
-        playable = !threeD &&
-            (supported || dolbyVision != null || (mpvAvailable && softwareDecodable(video.width, video.height))),
+        // Whether 3D does is up to Source.plays. Dolby Vision may still play converted or as its HDR10 base, and MPV takes what is small enough for the CPU.
+        playable = supported || dolbyVision != null || (mpvAvailable && softwareDecodable(video.width, video.height)),
         tracks = heard.map { it.first },
-        threeD = threeD,
+        threeD = video.threeD,
+        stereo = video.stereo,
         named = heard.all { it.second },
     )
 }
+
+/** How the picture of [tracks] keeps two eyes, by its header. */
+@OptIn(UnstableApi::class)
+internal fun stereoOf(tracks: Tracks): Stereo? = tracks.groups.firstOrNull { it.type == C.TRACK_TYPE_VIDEO && it.length > 0 }?.getTrackFormat(0)?.stereo
 
 /** Each track of sound with its name, and whether that is all of it. */
 @OptIn(UnstableApi::class)
