@@ -8,6 +8,8 @@ import com.nubusoft.replayer.data.Refusals
 import com.nubusoft.replayer.net.HttpResult
 import com.nubusoft.replayer.net.httpGet
 import com.nubusoft.replayer.net.httpRequest
+import com.nubusoft.replayer.network.factsIn
+import com.nubusoft.replayer.network.filledFrom
 import com.nubusoft.replayer.usenet.*
 import java.io.File
 import java.io.IOException
@@ -99,15 +101,16 @@ private val NZB_LOCKS = com.nubusoft.replayer.data.KeyLocks()
 internal data class Release(val id: String, val name: String, val type: MediaType?, val tmdb: Long?, val attrs: Map<String, String>) {
     fun source(index: Int): Source {
         fun number(key: String) = attrs[key]?.trimStart('S','E')?.toIntOrNull()
-        val atmos = name.contains("atmos", true)
         val threeD = isThreeD(name)
-        return Source(-1L - index, "origin:$id", Quality.of(attrs["resolution"] ?: name),
-            name.contains("HDR", true), name.contains("remux", true),
+        val sound = SourceInfo.audio(attrs["audio"].orEmpty())
+        // Its catalog names the format and never says Atmos, which the name does.
+        val atmos = sound.atmos || name.contains("atmos", true)
+        return Source(-1L - index, "origin:$id", Quality.of(attrs["resolution"].orEmpty()), hdr = false, remux = false,
             attrs["language"].orEmpty().split(',').mapNotNull {
                 when (it.trim().lowercase()) { "spa" -> "es"; "eng" -> "en"; "fra", "fre" -> "fr"; "ita" -> "it"; "deu", "ger" -> "de"; else -> it.takeIf { code -> code.length == 2 } }
-            }, SourceInfo.withAtmos(SourceInfo.audio(attrs["audio"].orEmpty()).codecs, atmos), atmos,
+            }, SourceInfo.withAtmos(sound.codecs, atmos), atmos,
             attrs["size"]?.toLongOrNull() ?: 0, videoCodec = attrs["video"],
-            season = number("season"), episode = number("episode"), playable = !threeD, threeD = threeD, name = name)
+            season = number("season"), episode = number("episode"), playable = !threeD, threeD = threeD, name = name).filledFrom(factsIn(name))
     }
 }
 

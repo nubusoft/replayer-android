@@ -60,4 +60,13 @@ class OriginTest {
         for (name in listOf("Film.2009.3D.HSBS.1080p", "Film.2009.3D.Half-OU.1080p", "Film 3D SBS", "Film.3D.H-SBS.x264")) assertTrue(name, threeD(name))
         for (name in listOf("Step.Up.3D.2010.1080p", "Running.Man.SBS.WEB-DL", "Film.2009.1080p")) assertTrue(name, !threeD(name))
     }
+
+    /** F180 */
+    @Test fun whatItLeavesEmptyComesFromTheReleasesName() {
+        fun said(name: String, vararg attrs: Pair<String, String>) = Release("a", name, null, null, mapOf(*attrs)).source(0).run { listOf(quality, hdr, remux, audioCodecs, atmos) }
+        assertEquals(listOf(Quality.UHD, true, true, listOf("TrueHD Atmos"), true), said("Film.2020.2160p.DV.TrueHD.7.1.Atmos.REMUX"))
+        assertEquals("its own first", listOf(Quality.FHD, false, false, listOf("DD"), false), said("Film.2020.2160p.HDRip.DTS-GROUP", "resolution" to "1080p", "audio" to "AC3"))
+        assertEquals(listOf(Quality.UHD, false, false, listOf("TrueHD Atmos"), true), said("Film.2160p.Atmos", "audio" to "TrueHD"))
+        assertEquals("a name that says nothing", listOf(Quality.UNKNOWN, false, false, emptyList<String>(), false), said("Film"))
+    }
 }

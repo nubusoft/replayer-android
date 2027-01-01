@@ -4,6 +4,7 @@ package com.nubusoft.replayer.network
 
 import com.nubusoft.replayer.catalog.MediaType
 import com.nubusoft.replayer.catalog.Quality
+import com.nubusoft.replayer.catalog.Source
 import com.nubusoft.replayer.catalog.SourceInfo
 import java.text.Normalizer
 import java.util.Locale
@@ -109,6 +110,15 @@ private val AUDIO = Regex(
 )
 
 fun namedFacts(name: String): NamedFacts = factsIn(titleOf(name))
+
+/** With what a catalog left empty taken from the file's name, as [facts] has it (F180). A catalog has no way to say that there is no HDR or Remux: those only add. */
+internal fun Source.filledFrom(facts: NamedFacts): Source {
+    val sound = atmos || audioCodecs.isEmpty() && facts.atmos
+    return copy(
+        quality = if (quality == Quality.UNKNOWN) facts.quality else quality, hdr = hdr || facts.hdr, remux = remux || facts.remux,
+        audioCodecs = audioCodecs.ifEmpty { SourceInfo.withAtmos(facts.audio, sound) }, atmos = sound,
+    )
+}
 
 /** [namedFacts] of any other [words]. */
 internal fun factsIn(words: String): NamedFacts {
