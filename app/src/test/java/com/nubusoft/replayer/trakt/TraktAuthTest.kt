@@ -131,8 +131,10 @@ class TraktAuthTest {
         t.opened(); t.send(); t.syncNow()
         runBlocking { t.run(true) }
         assertTrue(d.trakt.calls.all { it.path.startsWith("/oauth/device") })
+        assertFalse("the phone page has no last sync yet", t.toJson().has("synced"))
         t.choose(TraktSetup.MERGE)
         assertEquals(TraktState.Linked(first = false, busy = false, problem = null, synced = d.clock.now), t.state.value)
+        assertEquals("F190", d.clock.now, Instant.parse(t.toJson().getString("synced")))
         assertEquals(setOf("m:1", "m:2"), d.trakt.plays.map { it.first }.toSet())
     }
 
