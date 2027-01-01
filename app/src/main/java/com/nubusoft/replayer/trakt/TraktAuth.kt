@@ -38,6 +38,10 @@ sealed interface PollResult {
     data class Granted(val tokens: TraktTokens) : PollResult
 }
 
+/** OAuth's name for a refusal (`invalid_grant`), safe to log: anything that isn't shaped like one is left out. */
+internal fun errorName(reply: HttpReply): String? =
+    runCatching { JSONObject(String(reply.body)).getString("error") }.getOrNull()?.takeIf { Regex("[a-z_]{1,40}").matches(it) }
+
 /**
  * Trakt's OAuth on auth.trakt.tv with a public client ID and no secret. Blocking.
  *
@@ -85,7 +89,8 @@ class TraktAuth(
             val reply = post("/oauth/token", JSONObject().put("client_id", clientId).put("refresh_token", old.refresh)
                 .put("grant_type", "refresh_token").put("redirect_uri", REDIRECT_URI))
             if (reply.status != 200) {
-                val error = runCatching { JSONObject(String(reply.body)).optString("error") }.getOrNull()
+                val error = errorName(reply)
+                android.util.Log.w("replayer.trakt", "renewal refused: ${reply.status} ${error ?: "no error name"}")
                 if (reply.status == 400 && error == "invalid_grant") {
                     if (current().first == generation) { forget(); onLost() }
                     throw TraktException(TraktProblem.LOST)

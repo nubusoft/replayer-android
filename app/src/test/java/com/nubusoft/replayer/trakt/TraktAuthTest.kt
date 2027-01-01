@@ -88,6 +88,13 @@ class TraktAuthTest {
         }
     }
 
+    /** The log tells a refused renewal by this name, and by nothing else that the answer holds. */
+    @Test
+    fun onlyAnErrorsNameIsTakenFromARefusal() {
+        assertEquals("invalid_grant", errorName(reply(400, """{"error":"invalid_grant","error_description":"refresh-1"}""")))
+        for (body in listOf("", "<html>", "{}", """{"error":"Refresh-1 is not valid"}""", """{"error":{"token":"x"}}""")) assertNull(errorName(reply(400, body)))
+    }
+
     @Test
     fun unlinkingDuringARefreshDoesNotBringTheAccountBack() {
         val d = Device(tokens = TraktTokens("access-1", "refresh-1", Instant.EPOCH))
