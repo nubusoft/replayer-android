@@ -4,6 +4,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.1] - 2027-01-01
+
+### Added
+- The first setup opens with a welcome page, before anything is asked.
+
+### Changed
+- With a remote or keys, moving along the sections of Settings opens the one the focus rests on, without pressing OK.
+- A section of Settings opens at its top, not where the one before it was left.
+
 ## [1.1.0] - 2027-01-01
 
 The first one published by Nubusoft, on GitHub. It was tried on an Android TV emulator with Android 16 only.

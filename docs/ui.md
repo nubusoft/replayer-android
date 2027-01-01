@@ -277,7 +277,8 @@ the phone page too): no control characters, 2048 characters at most, and only di
 A field is as wide as its card, and the arrows go by the distance between middles, so a form says where they go beside buttons or chips: Down from the
 last field to the first button that is on (`onEnter` on their group), and to a field between a button and chips from both (`ServerForm`).
 A row of chips (`Chips`, the sections of Settings, the seasons) is entered from above or below on the chosen one, or on the first if none is (standard B416):
-`SelectChip` tells its `Choices` whether it is chosen. In a form the row is as wide as the fields (`Chips(Modifier.fillMaxWidth())`), or the arrows would skip it.
+`SelectChip` tells its `Choices` whether it is chosen. Settings' sections also open once the focus has rested on one for `SECTION_REST_MS` (B402), so the menu
+leads to the open one too. In a form the row is as wide as the fields (`Chips(Modifier.fillMaxWidth())`), or the arrows would skip it.
 A row of filters, where any number may be on, is entered on its first: `Choices(filters = true)` for a file list's, `rememberToFilters` for the lazy
 ones over the grids and Search. A row of choices isn't lazy, or the chosen chip might not be there to take the focus. A `SettingRow` is a focus group as wide as the page, so Up and Down stop at
 every one in order. A page that scrolls over fixed buttons (the first setup) has its `focusGroup` before its `verticalScroll`: after it, the group is as tall as
@@ -638,7 +639,7 @@ first: refused, it stays in the field and is not saved; no clear answer, it is s
 no button: Update already asks it.
 
 ## First setup (`ui/Setup.kt`, standard B980 to B986, F174)
-A few pages over Home the first time, while nothing of the person's is here (`setupDue`, asked by `MainActivity`): the previous Replayer's if it can be offered, Look, Sources,
+A few pages over Home the first time, while nothing of the person's is here (`setupDue`, asked by `MainActivity`): the previous Replayer's if it can be offered, a welcome (B988, not one of the steps counted), Look, Sources,
 "Before you press Play" and what is left in Settings. A route (`Route.Setup`), so Home gets ready under it, and the opening covers it.
 - **Each control is Settings' own** (`LanguageRow`, `ThemeChoices`, `TextSizeRow`, `OpeningRow`, `PreviewRow`, `PrepareRow`, `AddonAheadRow`) and so are the forms, opened over the
   page: a change is made once. A new page is an entry of `SetupPage`.
