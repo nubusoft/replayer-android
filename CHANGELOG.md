@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - Filter My List by films or series, genre, year, 4K, HDR and sound. Sort by date added, popularity, rating, release date or title. Each tab keeps its own choices and place.
 - Trakt, in Settings and on the phone page: linked with a code, what you watch is told to it, and watched marks, Continue watching and My List stay the same on all your devices.
-  It is off until you link it, and for now only development builds have it: the released app isn't registered at Trakt yet.
+  It is off until you link it (standard 68.17.0). Replayer uses Trakt but is not endorsed or certified by Trakt.
 - Once linked, the Trakt section of Settings and of the phone page says when the last sync ended (standard 68.16.0).
 - What is watched, left halfway or listed on another device comes in. A title of your Trakt list that no source has is in My List all the same.
 - 3D films, side by side or one over the other, are shown in 2D: one eye's picture alone, in its right shape. Play and the preview choose one only when

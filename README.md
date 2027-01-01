@@ -68,7 +68,7 @@ again yourself.
 - Long press a card (long OK on a remote) to mark it as watched, add it to My List, play a random episode of a series
   or take it out of Continue watching.
 
-- Trakt, if you link it: what you watch, where you left off and My List are the same on all your devices. Development builds only for now.
+- Trakt, if you link it: what you watch, where you left off and My List are the same on all your devices.
 
 ### Watch
 - From a debrid service, or straight from your own Usenet servers over TLS, with backup servers.

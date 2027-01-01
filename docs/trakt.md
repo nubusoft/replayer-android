@@ -5,8 +5,8 @@ One switch: linked or not. Not linked, the app makes no request to Trakt. The ru
 > Replayer uses Trakt but is not endorsed or certified by Trakt.
 
 ## The app at Trakt
-One **public client id and no secret**, in one place: `traktClientId` (`TraktApi.kt`), copied from F182. `.dev` builds carry the Development app's. Released ones have none yet,
-so `createTrakt` gives nothing and Trakt is nowhere in them, About included. Whoever publishes an app made from this source puts an id of their own, or none.
+One **public client id and no secret**, in one place: `traktClientId` (`TraktApi.kt`), copied from F182. `.dev` builds carry the Development app's, released ones the Production
+app's. Whoever publishes an app made from this source puts an id of their own, or none: then `createTrakt` gives nothing and Trakt is nowhere in it, About included.
 
 ## The pieces
 - `data/Library.kt` is what the screens read, with Trakt or without. It tells `onChange` what is changed by hand, and never what a sync writes (`Library.sync`). It is the app's (`ReplayerApp.library`),
