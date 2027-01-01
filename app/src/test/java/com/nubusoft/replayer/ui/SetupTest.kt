@@ -139,7 +139,11 @@ class SetupTest {
     }
     private fun focusedText() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().flatMap { it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() } }.joinToString { it.text }
 
-    private fun at(page: SetupPage, step: Int, of: Int) = wait("$page isn't shown as $step of $of") { shown(page.title) && shown(R.string.setup_step, step, of) }
+    private fun at(page: SetupPage, step: Int, of: Int) = wait("$page isn't shown as $step of $of") {
+        // The previous app's has the logo in place of the count.
+        shown(page.title) && shown(R.string.setup_step, step, of) == (page != SetupPage.PREVIOUS) && logo().isNotEmpty() == (page == SetupPage.PREVIOUS)
+    }
+    private fun logo() = rule.onAllNodes(hasContentDescription(APP_NAME)).fetchSemanticsNodes()
     private val over get() = !shown(R.string.setup_skip_all)
 
     private fun library(json: String) = stored("library").edit().putString("json", json).commit()
@@ -380,9 +384,17 @@ class SetupTest {
         val previous = FakePrevious(context).install(provides = false)
         open()
         at(SetupPage.PREVIOUS, 1, 5)
-        assertEquals("no button but to start from scratch", listOf(true, false, false), listOf(R.string.import_needs_update, R.string.import_offer, R.string.install_permission_hint).map { shown(it) })
+        assertEquals(listOf(true, true, false), listOf(R.string.import_needs_update, R.string.setup_fresh, R.string.import_offer).map { shown(it) })
         assertEquals(0, rule.onAllNodes(hasText(text(R.string.import_title)) and hasClickAction()).fetchSemanticsNodes().size)
-        wait("the focus isn't on starting from scratch") { focused(R.string.setup_fresh) }
+        wait("the focus isn't on opening it") { focused(R.string.import_open_previous) }
+        val icon = android.content.ComponentName(previous.name, "${previous.name}.Main")
+        shadowOf(context.packageManager).run {
+            addActivityIfNotPresent(icon)
+            addIntentFilterForActivity(icon, android.content.IntentFilter(android.content.Intent.ACTION_MAIN).apply { addCategory(android.content.Intent.CATEGORY_LAUNCHER) })
+        }
+        shadowOf(context).clearNextStartedActivities()
+        press(R.string.import_open_previous)
+        assertEquals(icon, shadowOf(context).nextStartedActivity?.component)
         // Updated meanwhile, and back here.
         activity!!.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
         previous.install()
@@ -392,6 +404,51 @@ class SetupTest {
         previous.install(FakePrevious.THEIRS)
         open()
         at(SetupPage.LOOK, 1, 4)
+    }
+
+    /** B982, in both of its states. */
+    @Test fun `the previous app's page has the logo in each theme's colours, a fifth of the screen at most`() {
+        for (provides in listOf(true, false)) {
+            FakePrevious(context).install(provides = provides)
+            for (device in DEVICES) {
+                fresh()
+                open(device)
+                for (theme in Themes) {
+                    activity!!.onActivity { chosenTheme.value = theme }
+                    rule.waitForIdle()
+                    val where = "${theme.id} on $device"
+                    val logo = logo().single().boundsInRoot
+                    val root = rule.onAllNodes(androidx.compose.ui.test.isRoot())[0].fetchSemanticsNode().boundsInRoot
+                    assertEquals("$where: $logo in $root", true, logo.height > 0 && logo.height <= root.height / 5 + 1 && logo.bottom <= rule.onNode(hasText(text(R.string.import_title)) and !hasClickAction()).fetchSemanticsNode().boundsInRoot.top)
+                    assertEquals("$where: its text and button", true, shown(if (provides) R.string.import_offer else R.string.import_needs_update) && box(if (provides) R.string.import_title else R.string.import_open_previous).height > 0)
+                    assertEquals("$where: its colour", true, theme.palette.accentText.toArgb() in colours())
+                }
+            }
+        }
+    }
+
+    /** F149 */
+    @Test fun `About offers to uninstall the previous app only while it is here with nothing left to give`() {
+        prefs.setupDone = true
+        fun about() { open(); if (shown(R.string.setup_fresh)) press(R.string.setup_fresh); press(R.string.nav_settings); press(R.string.settings_about) }
+        about()
+        assertEquals("not here", false, shown(R.string.import_uninstall))
+        val previous = FakePrevious(context).install()
+        about()
+        assertEquals("still to be brought", false, shown(R.string.import_uninstall))
+        Playback.secrets.setTmdbKey("k")
+        about()
+        wait("it isn't offered") { shown(R.string.import_uninstall) }
+        shadowOf(context).clearNextStartedActivities()
+        press(R.string.import_uninstall)
+        assertEquals("package:${previous.name}", shadowOf(context).nextStartedActivity?.dataString)
+        activity!!.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        previous.uninstall()
+        activity!!.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        wait("it is still offered") { !shown(R.string.import_uninstall) }
+        previous.install(FakePrevious.THEIRS)
+        about()
+        assertEquals("another app", false, shown(R.string.import_uninstall))
     }
 
     /** F150, B982 */

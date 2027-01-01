@@ -3,7 +3,6 @@
 package com.nubusoft.replayer.handover
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
@@ -16,7 +15,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.nubusoft.replayer.MainActivity
@@ -57,7 +55,7 @@ class ImportActivity : ComponentActivity() {
         setContent {
             val light = appTheme.value.light
             SideEffect { WindowCompat.getInsetsController(window, window.decorView).run { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light } }
-            ReplayerTheme { ImportScreen(step, onCancel = ::cancel, onRetry = ::read, onUninstall = ::uninstall, onClose = ::close) }
+            ReplayerTheme { ImportScreen(step, onCancel = ::cancel, onRetry = ::read, onUninstall = handover::uninstall, onClose = ::close) }
         }
         fromSetup = agreed || savedInstanceState?.getBoolean(FROM_SETUP) == true
         val yes = agreed
@@ -116,14 +114,6 @@ class ImportActivity : ComponentActivity() {
     private fun failed(e: HandoverRefused) {
         Log.w("replayer.handover", "not taken: ${e.message}")
         step = ImportStep.Failed(e.why)
-    }
-
-    private fun uninstall() {
-        try {
-            startActivity(Intent(Intent.ACTION_DELETE, "package:${handover.previous}".toUri()))
-        } catch (_: ActivityNotFoundException) {
-            Log.w("replayer.handover", "this system has no page to uninstall an app")
-        }
     }
 
     private fun close() {

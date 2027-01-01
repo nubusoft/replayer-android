@@ -290,6 +290,12 @@ object Specs {
         const val BAKED = 1280
     }
 
+    /** The logo over the previous Replayer's page (B982): this much of the screen's height, and no more than [logo]. */
+    object Setup {
+        const val logoShare = 0.2f
+        val logo = 96.dp
+    }
+
     /** The logo as the app opens (Intro.kt). */
     object Intro {
         val logo = 200.dp

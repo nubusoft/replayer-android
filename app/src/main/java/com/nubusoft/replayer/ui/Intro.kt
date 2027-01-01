@@ -38,15 +38,18 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -230,6 +233,16 @@ fun IntroScreen(intro: Intro, opening: Opening, ready: () -> Boolean) {
     }
 }
 
+/** The opening's logo, still and whole, in the theme's colours and without the icon's margin. */
+@Composable
+internal fun Logo(modifier: Modifier = Modifier) = Canvas(modifier.semantics { contentDescription = APP_NAME }) {
+    scale(108f / MARK, Offset.Zero) { translate(-MARK_START * size.minDimension / 108f, -MARK_START * size.minDimension / 108f) { mark(STILL_MS, 1f, SolidColor(Tokens.accentText), Tokens.accentText, Tokens.textPrimary) } }
+}
+
+/** What [mark] fills of the icon's canvas, both ways. */
+private const val MARK_START = 26f
+private const val MARK = 56f
+
 /** The launcher icon's shapes (drawable/ic_launcher_foreground.xml), on its canvas of 108 units. */
 private val arrow = Path().apply { moveTo(68f, 33f); lineTo(80f, 36.5f); lineTo(76f, 48f); close() }
 private val triangle = Path().apply {
@@ -239,15 +252,17 @@ private val triangle = Path().apply {
 private val pop = OvershootInterpolator(2.5f)
 
 /** The icon [t] ms after it began to light up: its ring goes round from three o'clock, and on the chord the arrow and the triangle pop in. */
-private fun DrawScope.mark(t: Long, alpha: Float) = scale(size.minDimension / 108f, Offset.Zero) {
+private fun DrawScope.mark(
+    t: Long, alpha: Float, ring: Brush = Brush.linearGradient(listOf(Tokens.brandViolet, Tokens.brandMint), Offset(30f, 78f), Offset(80f, 30f)),
+    arrowColor: Color = Tokens.brandMint, triangleColor: Color = Tokens.brandWhite,
+) = scale(size.minDimension / 108f, Offset.Zero) {
     val drawn = FastOutSlowInEasing.transform(part(t, 0, CHORD_MS))
     if (drawn == 0f) return@scale
-    val brand = Brush.linearGradient(listOf(Tokens.brandViolet, Tokens.brandMint), Offset(30f, 78f), Offset(80f, 30f))
-    drawArc(brand, 0f, 324.2f * drawn, false, Offset(29f, 29f), Size(50f, 50f), alpha, Stroke(6f, cap = StrokeCap.Round))
+    drawArc(ring, 0f, 324.2f * drawn, false, Offset(29f, 29f), Size(50f, 50f), alpha, Stroke(6f, cap = StrokeCap.Round))
     fun popped(length: Long, pivot: Offset, shape: Path, color: Color) {
         val inside = pop.getInterpolation(part(t, CHORD_MS, length))
         if (inside > 0f) scale(inside, pivot) { drawPath(shape, color, alpha) }
     }
-    popped(300, Offset(74.7f, 39.2f), arrow, Tokens.brandMint)
-    popped(350, Offset(56f, 53f), triangle, Tokens.brandWhite)
+    popped(300, Offset(74.7f, 39.2f), arrow, arrowColor)
+    popped(350, Offset(56f, 53f), triangle, triangleColor)
 }

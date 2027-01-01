@@ -48,7 +48,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -172,7 +174,10 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                 verticalArrangement = Arrangement.spacedBy(Tokens.s2),
             ) {
                 Column {
-                    if (!alone) Text(stringResource(R.string.setup_step, index + 1, pages.size), color = Tokens.textMuted)
+                    if (page == SetupPage.PREVIOUS) {
+                        val screen = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+                        Logo(Modifier.padding(bottom = Tokens.s2).size(minOf(screen * Specs.Setup.logoShare, Specs.Setup.logo)))
+                    } else Text(stringResource(R.string.setup_step, index + 1, pages.size), color = Tokens.textMuted)
                     Text(stringResource(page.title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
                 Column(
@@ -200,9 +205,11 @@ internal fun SetupScreen(catalog: CatalogStore, again: Boolean, onEnd: () -> Uni
                     if (!alone) TvOutlinedButton(onEnd) { Text(stringResource(R.string.setup_skip_all)) }
                     if (page == SetupPage.PREVIOUS) {
                         val activity = LocalActivity.current
-                        // The previous app updates itself: until it has, there is nothing to press here but this.
-                        TvOutlinedButton(next, if (update) Modifier.focusRequester(main) else Modifier) { Text(stringResource(R.string.setup_fresh)) }
-                        if (!update) TvButton({ activity?.let(ImportActivity::bring) }, Modifier.focusRequester(main)) { Text(stringResource(R.string.import_title)) }
+                        TvOutlinedButton(next) { Text(stringResource(R.string.setup_fresh)) }
+                        // The previous app updates itself: until it has, it is opened for that.
+                        TvButton({ if (update) handover.open() else activity?.let(ImportActivity::bring) }, Modifier.focusRequester(main)) {
+                            Text(stringResource(if (update) R.string.import_open_previous else R.string.import_title))
+                        }
                     } else TvButton(next, Modifier.focusRequester(main)) { Text(stringResource(if (page == pages.last()) R.string.setup_start else R.string.setup_next)) }
                 }
             }

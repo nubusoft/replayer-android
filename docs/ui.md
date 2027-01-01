@@ -625,6 +625,8 @@ Sizes on disk (`diskAmount`, B32), the limits too, count in 1024s: whole KB belo
 another section clears it. It lives only in the composition (`remember`, never `rememberSaveable`, which Android may write to disk: some of it is
 keys). A phone's section stays composed, hidden, behind the list of sections.
 
+**About**: while the previous Replayer is installed with nothing left to give (`Handover.spent`, F149), its uninstall button stands under `setup_again`.
+
 **About** (B490): each part in the APK has its name, its authors, `licence · source` and "Read the licence", which opens the text whole
 (`LicenceDialog`): Up and Down scroll it by half a window, Back or Close leaves.
 Above them, on every device and with or without a key, TMDB's logo and `tmdb_notice` (B987), and nowhere else. The logo (`drawable/tmdb.xml`) is TMDB's own file: its shape
@@ -643,7 +645,7 @@ A few pages over Home the first time, while nothing of the person's is here (`se
 - **It is over** (`UserPrefs.setupDone`) when it is finished or skipped, when the previous Replayer's data comes, and as soon as anything of the person's is stored (`SetupOver`); the one on screen stays.
 - **The previous Replayer's page** (`SetupPage.PREVIOUS`, B982, F148, F150) is the only place that offers to bring its data. It comes back at every start, alone and with neither the count of pages nor "Skip
   all", for as long as `Handover.offers` says: that app is installed, nothing of the person's is here and nothing was brought. One before 1.0.1
-  hands nothing over: the page says to update it, and "Start from scratch" is its only button and has the focus. Something stored during the setup takes it away. `Handover`
+  hands nothing over: the page says to update it, and its main button opens it (`Handover.open`); coming back looks again. Its logo is the opening's (`Logo`), still and in the theme's colours. Something stored during the setup takes it away. `Handover`
   itself refuses to read or take anything over a person's data (`HoldsData`), whoever asks.
 - On a TV the phone's page is served for as long as Sources is shown, also while something is added by hand. A development build with test values in `local.properties` has data
   from its first start: there it is seen only from Settings → About.

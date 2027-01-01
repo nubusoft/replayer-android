@@ -663,6 +663,7 @@
     <string name="import_why_space">The device is out of space.</string>
     <string name="import_why_silent">The previous Replayer doesn’t answer. Open it once, come back and try again.</string>
     <string name="import_needs_update">The previous Replayer is on this device. To bring your data, open it, accept its last update and come back here.</string>
+    <string name="import_open_previous">Open the previous Replayer</string>
     <string name="import_offer">The previous Replayer is on this device. This one can bring everything you have in it.</string>
     <string name="install_permission_hint">Android will ask you to let Replayer install apps. The installation then goes on by itself; if it doesn\'t, press Back to come back here.</string>
     <string name="seasons_count_one">1 season</string>

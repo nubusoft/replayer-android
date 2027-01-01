@@ -4,13 +4,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [1.1.0] - 2026-12-31
+## [1.1.0] - 2027-01-01
 
 The first one published by Nubusoft, on GitHub. It was tried on an Android TV emulator with Android 16 only.
 
 ### Added
 - Moving everything from the previous Replayer (`com.replayer.app`), from its version 1.0.1 on: its settings, addons, accounts, servers, list, watched marks and
   themes. It is offered each time this one opens while it has nothing of yours, and never replaces what you have here.
+  If the previous one is older, a button opens it to be updated. Uninstalling it is offered after the move and, from then on, in Settings → About.
 - TMDB's logo and its notice, in Settings → About.
 
 ### Changed

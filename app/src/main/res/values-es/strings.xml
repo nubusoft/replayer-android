@@ -661,6 +661,7 @@
     <string name="import_why_space">No queda espacio en el dispositivo.</string>
     <string name="import_why_silent">El Replayer anterior no responde. Ábrelo una vez, vuelve y prueba otra vez.</string>
     <string name="import_needs_update">El Replayer anterior está en este dispositivo. Para traer tus datos, ábrelo, acepta su última actualización y vuelve aquí.</string>
+    <string name="import_open_previous">Abrir el Replayer anterior</string>
     <string name="import_offer">El Replayer anterior está en este dispositivo. Este puede traer todo lo que tienes en él.</string>
     <string name="install_permission_hint">Android te pedirá que permitas a Replayer instalar aplicaciones. Después la instalación sigue sola; si no, pulsa Atrás para volver aquí.</string>
     <string name="seasons_count_one">1 temporada</string>

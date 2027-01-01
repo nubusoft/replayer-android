@@ -3,7 +3,9 @@
 package com.nubusoft.replayer.handover
 
 import android.app.LocaleManager
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -83,6 +85,25 @@ class Handover(private val context: Context) {
     @Suppress("DEPRECATION")
     fun provides() = genuine() && context.packageManager.resolveContentProvider(authority, 0)?.packageName == previous
 
+    /** Opens it as its icon would. */
+    fun open() {
+        val icon = context.packageManager.run { (if (hasSystemFeature(PackageManager.FEATURE_LEANBACK)) getLeanbackLaunchIntentForPackage(previous) else null) ?: getLaunchIntentForPackage(previous) }
+        try {
+            context.startActivity(icon ?: return)
+        } catch (_: ActivityNotFoundException) {
+            Log.w(TAG, "the previous app can't be opened")
+        }
+    }
+
+    /** Android asks as well. */
+    fun uninstall() {
+        try {
+            context.startActivity(Intent(Intent.ACTION_DELETE, "package:$previous".toUri()))
+        } catch (_: ActivityNotFoundException) {
+            Log.w(TAG, "this system has no page to uninstall an app")
+        }
+    }
+
     /** Tells the previous Replayer that its data is in place here, so that it only offers to open Replayer (F149). If it can't be told, nothing changes here. Blocking. */
     fun tell() {
         if (!provides()) return
@@ -103,6 +124,9 @@ class Handover(private val context: Context) {
 
     /** Whether to offer it (standard F150): the previous Replayer is here, nothing of the person's is, and it wasn't brought already, as one with nothing in it leaves nothing here. */
     fun offers() = genuine() && !prefs(RESULT).getBoolean(TAKEN, false) && !holds()
+
+    /** Whether the previous Replayer is still here with nothing left to give (F149). */
+    fun spent() = genuine() && !offers()
 
     /** Whoever asks, nothing of the person's is ever replaced. Throws [HoldsData]. */
     fun mustBeEmpty() { if (holds()) throw HoldsData() }

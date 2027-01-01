@@ -697,6 +697,12 @@ internal fun AboutSection(onSetup: () -> Unit = {}) {
     )
     if (AppUpdates.enabled) UpdateSection()
     TvOutlinedButton(onSetup) { Text(stringResource(R.string.setup_again)) }
+    val context = LocalContext.current
+    val handover = remember { com.nubusoft.replayer.handover.Handover(context) }
+    var spent by remember { mutableStateOf(handover.spent()) }
+    // Uninstalled meanwhile, here or elsewhere.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { spent = handover.spent(); onPauseOrDispose { } }
+    if (spent) TvOutlinedButton(handover::uninstall) { Text(stringResource(R.string.import_uninstall)) }
     // B987: whether or not there is a key.
     Column(Modifier.padding(horizontal = Tokens.s1), Arrangement.spacedBy(Tokens.s1)) {
         androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.tmdb), stringResource(R.string.tmdb), Modifier.height(Specs.Settings.tmdbLogo))
