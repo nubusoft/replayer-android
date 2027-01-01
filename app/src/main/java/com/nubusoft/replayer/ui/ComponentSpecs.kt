@@ -295,6 +295,10 @@ object Specs {
         /** The opening pages (standard B989): the logo's share of the screen's height, on a wide screen and on a tall one. */
         const val LOGO_WIDE = 0.5f
         const val LOGO_TALL = 1 / 3f
+        /** On a screen lower than these, upright and on its side, all of it is smaller, to be seen without scrolling. */
+        const val LOGO_SMALL = 0.25f
+        val smallTall = 720.dp
+        val smallWide = 480.dp
         const val ENTRANCE_MS = 400
         /** How far to its side the text comes in from. */
         val slide = 24.dp

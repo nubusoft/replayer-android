@@ -18,12 +18,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -273,17 +276,20 @@ private fun OpeningPage(title: String, text: String, entered: Boolean, onEntered
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth > maxHeight
         val screen = maxHeight
+        // A small phone, or any on its side: everything has to be seen without scrolling.
+        val small = !tv && maxHeight < if (wide) Specs.Setup.smallWide else Specs.Setup.smallTall
         val glow = Tokens.accentFill
         val logo = @Composable { half: Modifier ->
-            Box(
+            BoxWithConstraints(
                 half.drawBehind {
                     val radius = size.minDimension / 2
                     drawCircle(Brush.radialGradient(0f to glow.copy(alpha = 0.35f), 0.45f to glow.copy(alpha = 0.16f), 0.75f to glow.copy(alpha = 0.04f), 1f to Color.Transparent, center = center, radius = radius), radius, alpha = come.value)
                 },
                 Alignment.Center,
             ) {
+                val share = if (wide) Specs.Setup.LOGO_WIDE else if (small) Specs.Setup.LOGO_SMALL else Specs.Setup.LOGO_TALL
                 Logo(
-                    Modifier.size(screen * if (wide) Specs.Setup.LOGO_WIDE else Specs.Setup.LOGO_TALL).graphicsLayer {
+                    Modifier.size(minOf(screen * share, minOf(maxWidth, maxHeight) * 0.8f)).graphicsLayer {
                         alpha = come.value
                         scaleX = 0.9f + 0.1f * come.value
                         scaleY = scaleX
@@ -296,10 +302,11 @@ private fun OpeningPage(title: String, text: String, entered: Boolean, onEntered
         val words = @Composable { half: Modifier ->
             val scroll = rememberScrollState()
             BoxWithConstraints(half.then(if (tv) Modifier.keysScroll(scroll) else Modifier)) {
-                val room = maxHeight
+                // Upright they take what they need, and half the screen at least: the logo gets the rest.
+                val room = if (wide) maxHeight else minOf(maxHeight, screen / 2)
                 // By the room there is and not the text size, so that the name is never cut: it is five of its sizes wide at most.
-                val name = with(LocalDensity.current) { minOf(Specs.Setup.name, maxWidth / 5, screen * 0.18f).toSp() }
-                val body = MaterialTheme.typography.bodyLarge
+                val name = with(LocalDensity.current) { minOf(Specs.Setup.name, maxWidth / 5, screen * if (!small) 0.18f else if (wide) 0.14f else 0.09f).toSp() }
+                val body = if (small) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge
                 // Some 60 characters.
                 val line = with(LocalDensity.current) { body.fontSize.toDp() * 30 }
                 val align = if (wide) TextAlign.Start else TextAlign.Center
@@ -312,21 +319,21 @@ private fun OpeningPage(title: String, text: String, entered: Boolean, onEntered
                     Arrangement.Center, if (wide) Alignment.Start else Alignment.CenterHorizontally,
                 ) {
                     Text(APP_NAME, style = MaterialTheme.typography.displayLarge.copy(fontSize = name, lineHeight = name * 1.1f, letterSpacing = (-0.02).em), fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
-                    Text(title, Modifier.padding(top = Tokens.s1), style = MaterialTheme.typography.titleLarge, textAlign = align)
-                    Text(text, Modifier.padding(top = Tokens.s2).widthIn(max = line), style = body.copy(lineHeight = body.fontSize * 1.5f), color = Tokens.textSecondary, textAlign = align)
-                    if (wide) FlowRow(Modifier.padding(top = Tokens.s4), Arrangement.spacedBy(Tokens.s2), Arrangement.spacedBy(Tokens.sMid)) { buttons(Modifier) }
-                    else Column(Modifier.padding(top = Tokens.s3).widthIn(max = Specs.Setup.buttons), Arrangement.spacedBy(Tokens.sMid)) { buttons(Modifier.fillMaxWidth()) }
+                    Text(title, Modifier.padding(top = Tokens.s1), style = if (small) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, textAlign = align)
+                    Text(text, Modifier.padding(top = if (small) Tokens.s1 else Tokens.s2).widthIn(max = line), style = if (small) body.copy(fontSize = body.fontSize * 0.93f, lineHeight = body.fontSize * 1.3f, letterSpacing = 0.em) else body.copy(lineHeight = body.fontSize * 1.5f), color = Tokens.textSecondary, textAlign = align)
+                    if (wide) FlowRow(Modifier.padding(top = if (small) Tokens.sMid else Tokens.s4), Arrangement.spacedBy(if (small) Tokens.s1 else Tokens.s2), Arrangement.spacedBy(if (small) Tokens.s1 else Tokens.sMid)) { buttons(Modifier) }
+                    else Column(Modifier.padding(top = if (small) Tokens.s2 else Tokens.s3).widthIn(max = Specs.Setup.buttons), Arrangement.spacedBy(if (small) Tokens.s1 else Tokens.sMid)) { buttons(Modifier.fillMaxWidth()) }
                 }
             }
         }
         // Only the words keep the screen's margins: the glow is free to reach its edges.
-        val margins = if (tv) Modifier.tvOverscan() else Modifier.safeDrawingPadding().padding(Tokens.s2)
+        @Composable fun safe(sides: WindowInsetsSides) = if (tv) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(sides))
         if (wide) Row(Modifier.fillMaxSize()) {
-            logo(Modifier.weight(1f).fillMaxHeight())
-            words(Modifier.weight(1f).fillMaxHeight().then(margins).padding(end = Tokens.s2))
+            logo(Modifier.weight(if (small) 0.4f else 0.5f).fillMaxHeight().then(safe(WindowInsetsSides.Start)))
+            words(Modifier.weight(if (small) 0.6f else 0.5f).fillMaxHeight().then(safe(WindowInsetsSides.End + WindowInsetsSides.Vertical)).then(if (tv) Modifier.tvOverscan().padding(end = Tokens.s2) else Modifier.padding(if (small) Tokens.s1 else Tokens.s3)))
         } else Column(Modifier.fillMaxSize()) {
-            logo(Modifier.weight(0.42f).fillMaxWidth())
-            words(Modifier.weight(0.58f).fillMaxWidth().then(margins).padding(horizontal = Tokens.s1))
+            logo(Modifier.weight(1f).fillMaxWidth().then(safe(WindowInsetsSides.Top)))
+            words(Modifier.heightIn(max = screen * 0.8f).fillMaxWidth().then(safe(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).padding(horizontal = if (small) Tokens.s2 else Tokens.s3).padding(bottom = Tokens.s2))
         }
     }
 }
