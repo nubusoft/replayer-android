@@ -471,6 +471,7 @@ private fun resolveErrorText(e: Exception): String = when {
 }
 
 /** Why a file couldn't be read before Play, as Play says it when it fails for the same (standard B325). Null: nothing that says more than that. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun unreadableText(e: Exception): String? {
     return when {
