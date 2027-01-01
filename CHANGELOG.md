@@ -4,6 +4,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- Trakt, in Settings and on the phone page: linked with a code, what you watch is told to it, and watched marks, Continue watching and My List stay the same on all your devices.
+  It is off until you link it, and for now only development builds have it: the released app isn't registered at Trakt yet.
+- What is watched, left halfway or listed on another device comes in. A title of your Trakt list that no source has is in My List all the same.
+
+### Changed
+- While Trakt is linked, marking as not watched asks first, as Trakt also deletes the plays that other apps told it.
+
 ## [1.1.1] - 2027-01-01
 
 ### Added

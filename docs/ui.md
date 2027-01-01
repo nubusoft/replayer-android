@@ -631,7 +631,10 @@ keys). A phone's section stays composed, hidden, behind the list of sections.
 **About** (B490): each part in the APK has its name, its authors, `licence · source` and "Read the licence", which opens the text whole
 (`LicenceDialog`): Up and Down scroll it by half a window, Back or Close leaves.
 Above them, on every device and with or without a key, TMDB's logo and `tmdb_notice` (B987), and nowhere else. The logo (`drawable/tmdb.xml`) is TMDB's own file: its shape
-and colours are never changed, in any theme, and it is no taller than the letters of the version line.
+and colours are never changed, in any theme, and it is no taller than the letters of the version line. Under it, in a build that has Trakt, `trakt_notice` (B1006).
+
+**Trakt** (`ui/TraktSection.kt`, B993 to B997): one block after TMDB's, whatever is asked for at the moment. What had the focus goes with its state, so what takes its
+place has it. Everything else about Trakt is in `docs/trakt.md`.
 
 **Checking a service** (`KeySection`, `ServiceCheckState` in `ui/Settings.kt`): every service with a key or a login has a
 "Check" button, and its answer is one line under it: plain when it works, `error` colour otherwise. Saving a key asks
