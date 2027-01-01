@@ -347,7 +347,7 @@ internal class MpvEngine(context: Context, private val req: PlayRequest, private
     override val traffic get() = player.traffic
 
     override fun load(link: ResolvedLink, positionMs: Long) =
-        player.load(link, positionMs, mediaItem(link, req), stereo = null) // STEREO HOOK (B328): the file's [Stereo] goes here.
+        player.load(link, positionMs, mediaItem(link, req), stereo = stereo)
 
     override fun cutShort(e: PlaybackException) = if (player.endedEarly) null else false
 
@@ -362,7 +362,8 @@ internal class MpvEngine(context: Context, private val req: PlayRequest, private
         get() = player.subtitleDelayMs
         set(v) { player.subtitleDelayMs = v }
 
-    override var stereo: Stereo? by mutableStateOf(null)
+    override var stereo: Stereo? = null
+        set(v) { if (field != v) { field = v; player.stereo = v } }
 
     override val boostable get() = player.boostable
     override val outputBitstream: Boolean? get() = player.outputBitstream
