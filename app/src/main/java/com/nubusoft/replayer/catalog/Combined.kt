@@ -591,6 +591,14 @@ class CatalogRepository internal constructor(
         return runCatching { askAbout(c.type, c.tmdbId, language, season, key, credits) }.getOrNull() ?: cached
     }
 
+    /** What TMDB says of a title that no provider here has. Null: no key, or no word of it. Blocking. */
+    fun told(type: MediaType, tmdbId: Long): TitleCard? {
+        val card = TitleCard(titleIdOf(type, tmdbId), tmdbId, type, "", null, null, null, null, Quality.UNKNOWN, false)
+        val m = metadata(card) ?: return null
+        val (name, day) = if (type == MediaType.SERIES) "name" to "first_air_date" else "title" to "release_date"
+        return card.copy(title = m.text(name) ?: return null, year = m.text(day)?.take(4)?.toIntOrNull(), posterPath = m.text("poster_path"), backdropPath = m.text("backdrop_path"))
+    }
+
     private fun keptMetadata(c: TitleCard, language: String, season: Int = -1): JSONObject? =
         execute("SELECT data FROM metadata WHERE kind=? AND tmdb=? AND language=? AND season=?", c.type.db, c.tmdbId, language, season)
             .firstOrNull()?.let(::JSONObject)

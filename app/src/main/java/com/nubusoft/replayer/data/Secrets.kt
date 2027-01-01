@@ -168,6 +168,12 @@ class Secrets(private val prefs: SharedPreferences) {
         tmdbConfigured.value = k.isNotEmpty()
     }
 
+    /** The link with Trakt (standard F183), or null: a pair that the Keystore can no longer open counts as not linked. */
+    internal fun trakt(): String? = text(TRAKT_PREF)?.let { runCatching { decrypt(it) }.getOrNull() }
+
+    /** On disk when it returns: the pair before it works no more. */
+    internal fun setTrakt(tokens: String?) = prefs.edit(commit = true) { if (tokens == null) remove(TRAKT_PREF) else putString(TRAKT_PREF, encrypt(tokens)) }
+
     /** Whether a Nebula provider was added, on or off. */
     fun hasProvider(): Boolean = prefs.contains(ProviderField.URL.pref)
 
@@ -218,6 +224,7 @@ class Secrets(private val prefs: SharedPreferences) {
         const val KEY_ALIAS = "replayer-secrets"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val TMDB_PREF = "tmdb_api_key"
+        const val TRAKT_PREF = "trakt"
         const val USENET_LIMIT = 16
     }
 }

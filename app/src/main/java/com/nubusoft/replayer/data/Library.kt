@@ -46,11 +46,30 @@ data class ResumePoint(val positionMs: Long, val durationMs: Long) {
     val fraction: Float? get() = if (durationMs > 0) positionMs.toFloat() / durationMs else null
 }
 
-/** What was playing: the title as its card showed it, and the file (`nebula://…`), so it can be replayed as is. */
+/**
+ * What was playing: the title as its card showed it, and the file (`nebula://…`), so it can be replayed as is. An empty [uri]: a place that
+ * came from Trakt for which no catalog has a file, which is looked for when it is opened (standard F189).
+ */
 data class Playing(val card: TitleCard, val uri: String, val season: Int? = null, val episode: Int? = null)
 
 /** An unfinished film or episode. */
 data class Watching(val key: String, val playing: Playing, val point: ResumePoint, val at: Instant)
+
+/** What the person changed by hand, for [Library.onChange]. [at] is when. */
+sealed interface LibraryChange {
+    val at: Instant
+    /** [places]: those of them that had been left halfway. */
+    data class Watched(val keys: List<String>, override val at: Instant, val places: List<String> = emptyList()) : LibraryChange
+    data class Unwatched(val keys: List<String>, override val at: Instant) : LibraryChange
+    data class Listed(val card: TitleCard, override val at: Instant) : LibraryChange
+    data class Unlisted(val card: TitleCard, override val at: Instant) : LibraryChange
+    /** Out of Continue watching: a film's key, or a series' without its episodes (`s:<id>`). */
+    data class Left(val title: String, override val at: Instant) : LibraryChange
+}
+
+/** Whether [key] is of a film or episode with a TMDB id, the only ones that Trakt hears of (standard B998). */
+fun isShared(key: String) = SHARED.matches(key)
+private val SHARED = Regex("m:[1-9]\\d{0,17}|s:[1-9]\\d{0,17}:\\d{1,6}:\\d{1,6}")
 
 /**
  * A file's audio and subtitle choice: track ids (standard F65), subtitle "off" for none; [subtitleDelayMs] > 0 shows them later. [old]: the ids
@@ -86,7 +105,7 @@ fun matchTrack(wanted: TrackTraits, tracks: List<TrackTraits>): Int? {
 private fun TrackTraits.spoken() = SourceInfo.trackLanguage(language, label)
 
 /**
- * Resume points, watched marks, My List and track picks, on this device only. Adapted from Replayer for LG's Library.
+ * Resume points, watched marks, My List and track picks, on this device: what the screens read, with Trakt or without. Adapted from Replayer for LG's Library.
  * [persist] stores the JSON (SharedPreferences in the app, nothing in tests). Thread-safe; [revision] is
  * Compose state, so lists redraw on any change. Unreadable data just starts empty: it is convenience data.
  */
@@ -100,6 +119,15 @@ class Library(json: String?, private val persist: (String) -> Unit) {
     private val myList = HashMap<String, Pair<TitleCard, Instant>>() // by [titleKey]
     val revision = mutableIntStateOf(0)
 
+    /** The watched marks as JSON, kept until one changes: Trakt may bring thousands, and every save writes them. */
+    private var watchedJson: String? = null
+
+    /** Told of what is changed by hand, never of what [sync] writes, under this object's lock. The player tells what plays by itself (trakt/TraktPlayback.kt). */
+    var onChange: ((LibraryChange) -> Unit)? = null
+
+    /** Whether somebody can be asked for the files of a place that has none ([Playing.uri]): only then is it in Continue watching (standard B1003). */
+    var canAsk: (MediaType) -> Boolean = { false }
+
     init {
         runCatching { decode(JSONObject(json ?: "{}")) }
     }
@@ -109,7 +137,7 @@ class Library(json: String?, private val persist: (String) -> Unit) {
 
     /** Unfinished films and episodes, most recent first; one per title (a series shows its latest episode). */
     @Synchronized fun watching(): List<Watching> = resume.entries
-        .mapNotNull { (k, v) -> playing[k]?.let { Watching(k, it, v.first, v.second) to v.second } }
+        .mapNotNull { (k, v) -> playing[k]?.takeIf { it.uri.isNotEmpty() || canAsk(it.card.type) }?.let { Watching(k, it, v.first, v.second) to v.second } }
         .sortedByDescending { it.second }.map { it.first }
         .distinctBy { looseId(it.playing) ?: titleKey(it.playing.card) }
 
@@ -140,7 +168,7 @@ class Library(json: String?, private val persist: (String) -> Unit) {
         when {
             finished -> {
                 resume.remove(key)
-                watched[key] = Instant.now()
+                putWatched(key, Instant.now())
             }
             positionMs >= RESUME_FROM_MS -> {
                 resume[key] = ResumePoint(positionMs, durationMs) to Instant.now()
@@ -175,9 +203,17 @@ class Library(json: String?, private val persist: (String) -> Unit) {
         val prefix = seriesPrefix(series)
         if (value) {
             val now = Instant.now()
-            episodes.forEach { (s, e) -> watched[episodeKey(series, s, e)] = now }
+            // Those already watched keep their date: marking the series isn't seeing them again.
+            val fresh = episodes.map { (s, e) -> episodeKey(series, s, e) }.filter { it !in watched }
+            fresh.forEach { putWatched(it, now) }
+            val places = resume.filter { (k, v) -> k.startsWith(prefix) && v.first.positionMs > 0 }.keys.toList()
             resume.keys.removeAll { it.startsWith(prefix) }
-        } else watched.keys.removeAll { it.startsWith(prefix) }
+            if (fresh.isNotEmpty() || places.isNotEmpty()) onChange?.invoke(LibraryChange.Watched(fresh, now, places))
+        } else {
+            val gone = watched.keys.filter { it.startsWith(prefix) }
+            gone.forEach(::dropWatched)
+            if (gone.isNotEmpty()) onChange?.invoke(LibraryChange.Unwatched(gone, Instant.now()))
+        }
         save()
     }
 
@@ -188,10 +224,15 @@ class Library(json: String?, private val persist: (String) -> Unit) {
 
     @Synchronized
     fun setWatched(key: String, value: Boolean) {
+        val now = Instant.now()
         if (value) {
-            watched[key] = Instant.now()
-            resume.remove(key)
-        } else watched.remove(key)
+            putWatched(key, now)
+            val place = resume.remove(key)
+            onChange?.invoke(LibraryChange.Watched(listOf(key), now, listOfNotNull(key.takeIf { place != null })))
+        } else {
+            dropWatched(key)
+            onChange?.invoke(LibraryChange.Unwatched(listOf(key), now))
+        }
         save()
     }
 
@@ -203,6 +244,7 @@ class Library(json: String?, private val persist: (String) -> Unit) {
         else if (card.type == MediaType.MOVIE) resume.remove(film)
         // A whole season's file isn't kept under the series.
         else resume.keys.removeAll { it.startsWith(seriesPrefix(card)) || playing[it]?.card?.let(::titleKey) == titleKey(card) }
+        if (loose == null) onChange?.invoke(LibraryChange.Left(if (card.type == MediaType.MOVIE) film else seriesPrefix(card).dropLast(1), Instant.now()))
         save()
     }
 
@@ -222,6 +264,7 @@ class Library(json: String?, private val persist: (String) -> Unit) {
         resume.keys.removeAll(cards)
         playing.keys.removeAll(cards)
         for (keys in listOf(resume.keys, playing.keys, watched.keys, tracks.keys, softwareAudio.keys)) keys.removeAll { it.startsWith(prefix) }
+        watchedJson = null
         save()
     }
 
@@ -240,8 +283,9 @@ class Library(json: String?, private val persist: (String) -> Unit) {
                 val point = resume.remove(uri)
                 playing.remove(uri)
                 val seen = watched.remove(uri)
+                watchedJson = null
                 if (point != null && resume[key]?.let { it.second >= point.second } != true) { resume[key] = point; playing[key] = Playing(t.card, uri, t.season, t.episode) }
-                if (seen != null) watched.putIfAbsent(key, seen)
+                if (seen != null && watched.putIfAbsent(key, seen) == null) onChange?.invoke(LibraryChange.Watched(listOf(key), seen))
             }
             save()
         }
@@ -255,7 +299,9 @@ class Library(json: String?, private val persist: (String) -> Unit) {
     @Synchronized
     fun setInMyList(card: TitleCard, value: Boolean) {
         val k = titleKey(card)
-        if (value) myList[k] = card to Instant.now() else myList.remove(k)
+        val now = Instant.now()
+        if (value) myList[k] = card to now else myList.remove(k)
+        onChange?.invoke(if (value) LibraryChange.Listed(card, now) else LibraryChange.Unlisted(card, now))
         save()
     }
 
@@ -306,20 +352,81 @@ class Library(json: String?, private val persist: (String) -> Unit) {
         save()
     }
 
+    private fun putWatched(key: String, at: Instant) { watched[key] = at; watchedJson = null }
+    private fun dropWatched(key: String) { if (watched.remove(key) != null) watchedJson = null }
+
+    /** What a sync decided, as one change with one save and without telling [onChange]. [block] runs under this object's lock: nothing slow in it. */
     @Synchronized
-    fun encode(): String = JSONObject()
+    fun <T> sync(block: SyncEdit.() -> T): T {
+        val edit = SyncEdit()
+        return edit.block().also { if (edit.changed) save() }
+    }
+
+    /** The library as a sync reads and writes it: with the dates, which decide who wins. */
+    inner class SyncEdit internal constructor() {
+        internal var changed = false
+            private set
+
+        val watchedDates: Map<String, Instant> get() = watched
+        /** My List's titles with a TMDB id, by `movie:<id>` or `series:<id>`. */
+        val listed: Map<String, Pair<TitleCard, Instant>> get() = myList.values.filter { it.first.tmdbId > 0 }.associateBy { "${it.first.type.db}:${it.first.tmdbId}" }
+        /** Where films and episodes with a TMDB id were left. */
+        val places: Map<String, Pair<ResumePoint, Instant>> get() = resume.filter { isShared(it.key) && it.value.first.positionMs > 0 }
+        fun resumeAt(key: String): Pair<ResumePoint, Instant>? = resume[key]
+        fun playing(key: String): Playing? = playing[key]
+
+        fun watch(key: String, at: Instant) { if (watched[key] != at) { putWatched(key, at); changed = true } }
+        fun unwatch(key: String) { if (key in watched) { dropWatched(key); changed = true } }
+        fun list(card: TitleCard, at: Instant) { myList[titleKey(card)] = card to at; changed = true }
+        fun unlist(type: MediaType, tmdbId: Long) { if (myList.remove("${type.name}:$tmdbId") != null) changed = true }
+
+        /** Only the newest are kept: an older one than all of a full list has no place in it. */
+        fun putResume(key: String, p: Playing, point: ResumePoint, at: Instant) {
+            if (key !in resume && resume.size >= MAX_RESUME_POINTS && resume.values.minOf { it.second } >= at) return
+            playing[key] = p
+            resume[key] = point to at
+            forgetOldest()
+            changed = true
+        }
+        fun dropResume(key: String) { if (resume.remove(key) != null) changed = true }
+        /** The same place, now with a file. */
+        fun found(key: String, p: Playing) { if (key in resume && playing[key]?.uri.isNullOrEmpty()) { playing[key] = p; changed = true } }
+
+        /** What is known by now of a title that was kept with no more than Trakt's word. */
+        fun complete(card: TitleCard) {
+            val k = titleKey(card)
+            myList[k]?.let { myList[k] = card to it.second; changed = true }
+            for ((key, p) in playing.entries.filter { titleKey(it.value.card) == k }.map { it.key to it.value }) { playing[key] = p.copy(card = card); changed = true }
+        }
+
+        /** Forgets what is older than [at] of the titles with a TMDB id (standard B995). The tracks picked are this device's and stay. */
+        fun clearBefore(at: Instant) {
+            watched.filter { isShared(it.key) && it.value < at }.keys.toList().forEach(::dropWatched)
+            myList.values.removeAll { it.first.tmdbId > 0 && it.second < at }
+            resume.entries.removeAll { isShared(it.key) && it.value.second < at }
+            changed = true
+        }
+    }
+
+    @Synchronized
+    fun encode(): String {
+        val marks = watchedJson ?: JSONObject().apply { watched.forEach { (k, v) -> put(k, v.toString()) } }.toString().also { watchedJson = it }
+        return encodeRest().toString().dropLast(1) + ",\"watched\":" + marks + "}"
+    }
+
+    private fun encodeRest(): JSONObject = JSONObject()
         .put("resume", JSONObject().apply {
             resume.forEach { (k, v) ->
                 val o = JSONObject().put("position", v.first.positionMs).put("duration", v.first.durationMs).put("updated", v.second.toString())
                 playing[k]?.let { p ->
-                    o.put("card", cardToJson(p.card)).put("uri", p.uri)
+                    o.put("card", cardToJson(p.card))
+                    if (p.uri.isNotEmpty()) o.put("uri", p.uri)
                     p.season?.let { o.put("season", it) }
                     p.episode?.let { o.put("episode", it) }
                 }
                 put(k, o)
             }
         })
-        .put("watched", JSONObject().apply { watched.forEach { (k, v) -> put(k, v.toString()) } })
         .put("tracks", JSONObject().apply {
             tracks.forEach { (k, v) ->
                 put(k, JSONObject().apply {
@@ -349,7 +456,6 @@ class Library(json: String?, private val persist: (String) -> Unit) {
         .put("myList", JSONArray().apply {
             myList.values.forEach { (card, at) -> put(JSONObject().put("card", cardToJson(card)).put("added", at.toString())) }
         })
-        .toString()
 
     private fun decode(o: JSONObject) {
         o.optJSONObject("resume")?.let { r ->
@@ -358,8 +464,7 @@ class Library(json: String?, private val persist: (String) -> Unit) {
                 val at = instant(v.optString("updated")) ?: continue
                 resume[k] = ResumePoint(v.optLong("position"), v.optLong("duration")) to at
                 val card = cardFromJson(v.optJSONObject("card")) ?: continue
-                val uri = v.optString("uri").ifBlank { null } ?: continue
-                playing[k] = Playing(card, uri, v.optInt("season", -1).takeIf { it >= 0 }, v.optInt("episode", -1).takeIf { it >= 0 })
+                playing[k] = Playing(card, v.optString("uri").trim(), v.optInt("season", -1).takeIf { it >= 0 }, v.optInt("episode", -1).takeIf { it >= 0 })
             }
         }
         o.optJSONObject("tracks")?.let { t ->
