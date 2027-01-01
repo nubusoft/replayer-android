@@ -62,14 +62,18 @@ class TraktQueue(json: String?, private val persist: (String) -> Unit, private v
     /** When the user chose how to start. */
     var chosenAt: Instant = Instant.EPOCH
         private set
+    /** When the last whole sync of this link ended: Trakt read and everything sent (standard B996). */
+    var syncedAt: Instant? = null
+        private set
 
     init {
         runCatching { decode(JSONObject(json ?: "{}")) }
     }
 
-    @Synchronized fun reset() { ops.clear(); recent.clear(); targets.clear(); setup = TraktSetup.CHOOSE; save() }
+    @Synchronized fun reset() { ops.clear(); recent.clear(); targets.clear(); setup = TraktSetup.CHOOSE; syncedAt = null; save() }
     @Synchronized fun choose(how: TraktSetup) { setup = how; chosenAt = now(); save() }
     @Synchronized fun setupDone() { setup = TraktSetup.DONE; save() }
+    @Synchronized fun synced() { syncedAt = now(); save() }
 
     @Synchronized fun all(): List<Op> = ops.toList()
     @Synchronized fun add(vararg new: Op) = addAll(new.toList())
@@ -156,7 +160,7 @@ class TraktQueue(json: String?, private val persist: (String) -> Unit, private v
     private fun save() = persist(encode())
 
     private fun encode(): String = JSONObject()
-        .put("setup", setup.name).put("chosenAt", chosenAt.toString())
+        .put("setup", setup.name).put("chosenAt", chosenAt.toString()).put("syncedAt", syncedAt?.toString())
         .put("ops", JSONArray(ops.map { o ->
             JSONObject().put("kind", o.kind.name).put("target", o.target).put("at", o.at.toString()).put("percent", o.percent)
                 .put("title", o.title).put("year", o.year).put("tried", o.tried).put("fullAt", o.fullAt?.toString())
@@ -167,6 +171,7 @@ class TraktQueue(json: String?, private val persist: (String) -> Unit, private v
     private fun decode(o: JSONObject) {
         setup = TraktSetup.entries.firstOrNull { it.name == o.optString("setup") } ?: TraktSetup.CHOOSE
         chosenAt = runCatching { Instant.parse(o.optString("chosenAt")) }.getOrDefault(Instant.EPOCH)
+        syncedAt = runCatching { Instant.parse(o.getString("syncedAt")) }.getOrNull()
         o.optJSONArray("ops")?.let { a ->
             for (i in 0 until a.length()) runCatching {
                 val e = a.getJSONObject(i)

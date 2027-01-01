@@ -13,6 +13,7 @@ so `createTrakt` gives nothing and Trakt is nowhere in them, About included. Who
   not the activity's, so that the background work writes to the same one.
 - `TraktQueue` is what waits to be sent, on disk. Later changes about a title replace earlier ones.
 - `TraktSync.run`, one at a time: reads if asked or if something waited over a minute, sends the queue in order, then what is playing now.
+  One that read is a whole sync: when it ended is kept with the queue (`syncedAt`), and an unlink forgets it.
 - `TraktPlayback` is one playback, from opening the player to leaving it, whatever engines, links and retries it goes through (`player/ToldToTrakt.kt` holds it outside them).
 - `Trakt` is the switch that Settings and the phone page show. `work/TraktWork.kt` tries again what was left, with a network; how long it waits is `TraktSync`'s to say.
 

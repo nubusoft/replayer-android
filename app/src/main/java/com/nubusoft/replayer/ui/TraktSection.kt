@@ -24,10 +24,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import com.nubusoft.replayer.R
+import com.nubusoft.replayer.data.momentText
 import com.nubusoft.replayer.remote.qrBitmap
 import com.nubusoft.replayer.trakt.Trakt
 import com.nubusoft.replayer.trakt.TraktProblem
@@ -78,6 +80,8 @@ internal fun TraktBlock(state: TraktState, onLink: () -> Unit, onCancel: () -> U
                 }
                 is TraktState.Linked -> {
                     Text(stringResource(if (state.first) R.string.trakt_first_sync else if (state.busy) R.string.trakt_syncing else R.string.trakt_linked))
+                    val context = LocalContext.current
+                    Small(state.synced?.let { stringResource(R.string.trakt_last_sync, momentText(context, it)) } ?: stringResource(R.string.trakt_never_synced))
                     Problem(state.problem)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Tokens.s1), verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
                         TvButton(onSync, enabled = !state.busy) { Text(stringResource(R.string.trakt_sync_now)) }
@@ -121,7 +125,10 @@ private fun Code(state: TraktState.Code, onCancel: () -> Unit, focus: FocusTo) {
 private fun Choice(help: Int, button: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) { button(); Small(help) }
 
 @Composable
-private fun Small(text: Int) = Text(stringResource(text), style = MaterialTheme.typography.bodySmall, color = Tokens.textSecondary)
+private fun Small(text: Int) = Small(stringResource(text))
+
+@Composable
+private fun Small(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = Tokens.textSecondary)
 
 @Composable
 private fun Problem(p: TraktProblem?) {

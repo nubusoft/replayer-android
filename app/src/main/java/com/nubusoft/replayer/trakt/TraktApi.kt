@@ -35,8 +35,8 @@ enum class TraktProblem {
     val id get() = name.lowercase()
 }
 
-/** [status] is 0 without an answer. The message never holds a token or a URL. */
-class TraktException(val problem: TraktProblem, val status: Int = 0, val retryAfterSec: Long? = null) : IOException("trakt: $problem $status") {
+/** [status] is 0 without an answer, and [error] is Trakt's own name for it, if it gave one. The message never holds a token or a URL. */
+class TraktException(val problem: TraktProblem, val status: Int = 0, val retryAfterSec: Long? = null, val error: String? = null) : IOException("trakt: $problem $status") {
     companion object {
         fun of(reply: HttpReply) = TraktException(
             when (reply.status) {
@@ -46,7 +46,7 @@ class TraktException(val problem: TraktProblem, val status: Int = 0, val retryAf
                 in 500..599 -> TraktProblem.NETWORK
                 else -> TraktProblem.RESPONSE
             },
-            reply.status, reply.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(0, 86_400),
+            reply.status, reply.header("Retry-After")?.trim()?.toLongOrNull()?.coerceIn(0, 86_400), errorName(reply),
         )
     }
 }

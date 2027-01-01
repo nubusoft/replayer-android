@@ -69,10 +69,25 @@ class TraktSectionTest {
         assertEquals("not without an answer", listOf("link"), done)
         press("Delete and use Trakt's")
         assertEquals(TraktSetup.DISCARD.name, done.last())
-        state.value = TraktState.Linked(first = false, busy = true, problem = TraktProblem.NETWORK)
+        state.value = TraktState.Linked(first = false, busy = true, problem = TraktProblem.NETWORK, synced = null)
         compose.waitForIdle()
         text("Sync now").assertIsNotEnabled()
         text("Linked. Syncing…").assertExists()
+        text("Not synced yet.").assertExists()
         text("Trakt can't be reached. What is pending will be sent later.").assertExists()
+    }
+
+    /** B996 */
+    @Test fun `says when the last sync ended`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        android.provider.Settings.System.putString(context.contentResolver, android.provider.Settings.System.TIME_12_24, "24")
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now(zone)
+        fun shown(at: java.time.LocalDateTime) { state.value = TraktState.Linked(first = false, busy = false, problem = null, synced = at.atZone(zone).toInstant()); compose.waitForIdle() }
+        shown(today.atTime(17, 20))
+        text("Linked.").assertExists()
+        text("Last synced: 17:20").assertExists()
+        shown(java.time.LocalDate.of(2026, 3, 5).atTime(9, 5))
+        text("Last synced: Mar 5, 2026, 09:05").assertExists()
     }
 }

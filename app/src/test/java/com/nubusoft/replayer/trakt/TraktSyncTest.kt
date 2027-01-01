@@ -26,6 +26,30 @@ class TraktSyncTest {
         d.library.savePosition(key, percent * 60_000L, 6_000_000)
     }
 
+    /** B996 */
+    @Test
+    fun theLastWholeSyncIsKeptWithTheLink() {
+        assertNull(d.queue.syncedAt)
+        d.queue.choose(TraktSetup.MERGE)
+        t.before = { offline() }
+        assertFalse(d.sync.run(true))
+        assertNull("one that was cut short is none", d.queue.syncedAt)
+        t.before = { null }
+        assertTrue(d.again(read = true))
+        val first = clock.now
+        assertEquals(first, d.queue.syncedAt)
+        clock.now = first.plusSeconds(30)
+        assertTrue(d.sync.run(false))
+        assertEquals("only sending isn't a whole one", first, d.queue.syncedAt)
+        d.restart()
+        assertEquals(first, d.queue.syncedAt)
+        assertTrue(d.sync.run(true))
+        assertEquals("nothing new is a sync too", clock.now, d.queue.syncedAt)
+        d.sync.stop()
+        d.restart()
+        assertNull(d.queue.syncedAt)
+    }
+
     // --- First sync
 
     @Test

@@ -10,6 +10,7 @@ import com.nubusoft.replayer.data.LibraryChange
 import com.nubusoft.replayer.data.Playing
 import com.nubusoft.replayer.data.ResumePoint
 import com.nubusoft.replayer.data.isShared
+import com.nubusoft.replayer.net.HttpReply
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
@@ -107,6 +108,10 @@ class TraktSync(
     /** Something of Trakt's wasn't applied as it was playing. */
     @Volatile private var skipped = false
 
+    /** What this run took from Trakt and told it, for the log: how many, never which. */
+    private var received = 0
+    private var sent = 0
+
     private val active: Boolean get() = api.auth.linked && queue.setup != TraktSetup.CHOOSE
 
     /** Seconds Trakt asked to wait, if any. */
@@ -178,11 +183,17 @@ class TraktSync(
         if (now() < notBefore) return false
         load()
         val generation = generation
+        received = 0
+        sent = 0
+        val whole = queue.setup != TraktSetup.DONE || read || sendable().any { Duration.between(it.at, now()) > READ_FIRST_AFTER }
+        android.util.Log.i("replayer.trakt", "sync started: ${if (whole) "whole" else "only sending"}, ${queue.all().size} waiting")
         try {
-            if (queue.setup != TraktSetup.DONE || read || sendable().any { Duration.between(it.at, now()) > READ_FIRST_AFTER }) pull(generation)
+            if (whole) pull(generation)
             if (skipped) snapshot?.let { skipped = false; apply(generation, it, it) }
             push(generation)
             sendLive()
+            if (whole) synchronized(applyLock) { if (generation == this.generation) queue.synced() }
+            android.util.Log.i("replayer.trakt", "sync ended: $received received, $sent sent, ${notPlayable()} not playable here, ${queue.all().size} waiting")
             problem = if (queue.isFull()) TraktProblem.FULL else null
             failures = 0
             byHand = false
@@ -190,7 +201,7 @@ class TraktSync(
         } catch (e: TraktException) {
             if (generation != this.generation) return true
             problem = e.problem
-            android.util.Log.i("replayer.trakt", "stopped: ${e.problem.id} ${e.status}")
+            android.util.Log.i("replayer.trakt", "sync stopped: ${e.problem.id} ${e.status} ${e.error ?: "no error name"}, $received received, $sent sent")
             when (e.problem) {
                 TraktProblem.REFUSED -> { refused = true; return true }
                 TraktProblem.RATE, TraktProblem.NETWORK -> notBefore = now().plusSeconds(e.retryAfterSec ?: backoff())
@@ -204,6 +215,16 @@ class TraktSync(
             problem = TraktProblem.RESPONSE
             false
         }
+    }
+
+    /** Places of Trakt's kept out of Continue watching, as nothing here has a file for them (standard B1003). */
+    private fun notPlayable(): Int = snapshot?.playback.orEmpty().keys.let { there ->
+        library.sync { there.count { resumeAt(it) != null && playing(it)?.uri.isNullOrEmpty() && !library.canAsk(Key.of(it).type) } }
+    }
+
+    /** One that the sync goes on after. */
+    private fun logRefusal(reply: HttpReply) {
+        if (reply.status !in 200..299) android.util.Log.i("replayer.trakt", "refused: ${reply.status} ${errorName(reply) ?: "no error name"}")
     }
 
     /** A minute, twice as long each time up to an hour, and up to a tenth more so that not everybody comes back at once. */
@@ -279,6 +300,8 @@ class TraktSync(
                 if (queue.setup == TraktSetup.MERGE) queue.addAll(onlyHere(new))
             }
             if (new === old) return
+            fun <T> news(of: (TraktSnapshot) -> Map<String, T>) = old?.let(of).orEmpty().let { had -> of(new).count { (k, v) -> had[k] != v } }
+            received += news { it.watched } + news { it.list } + news { it.playback }
             // Without what the user took off here since: kept, it would come back once the queue forgets about it.
             val kept = new.copy(watched = new.watched - undone, list = new.list - unlisted)
             snapshot = kept
@@ -396,8 +419,8 @@ class TraktSync(
         for (ops in newest.take(room).chunked(BATCH)) {
             val reply = api.post("/sync/watchlist", TraktBody.listed(ops))
             when (reply.status) {
-                in 200..299 -> queue.done(ops)
-                420 -> return queue.full(newest.take(room).filter { op -> queue.all().any { it.id == op.id } })
+                in 200..299 -> { queue.done(ops); sent += ops.size }
+                420 -> return logRefusal(reply).also { queue.full(newest.take(room).filter { op -> queue.all().any { it.id == op.id } }) }
                 else -> throw TraktException.of(reply)
             }
         }
@@ -456,11 +479,12 @@ class TraktSync(
             OpKind.UNLIST -> api.post("/sync/watchlist/remove", TraktBody.listed(ops))
             else -> api.post("/scrobble/stop", told!!)
         }
+        if (reply.status !in THROWN && reply.status !in 500..599) logRefusal(reply)
         when (reply.status) {
             // 409: this very title was just scrobbled. 404: Trakt does not have it.
             in 200..299, 409, 404 -> sent(kind, ops)
             420 -> if (kind == OpKind.LIST) fit(queue.all().filter { it.kind == OpKind.LIST }) else queue.done(ops)
-            429, 401, 403, 423 -> { if (plays) queue.tried(ops, false); throw TraktException.of(reply) }
+            in THROWN -> { if (plays) queue.tried(ops, false); throw TraktException.of(reply) }
             in 500..599 -> throw TraktException.of(reply)
             // Refused as invalid, so never accepted: find the one to blame and drop only that.
             else -> if (ops.size == 1) queue.done(ops) else {
@@ -473,6 +497,7 @@ class TraktSync(
     private fun sent(kind: OpKind, ops: List<Op>): Unit = synchronized(applyLock) {
         val keys = ops.map { it.target }.toSet()
         queue.done(ops)
+        sent += ops.size
         if (kind == OpKind.PROGRESS || kind == OpKind.SCROBBLE) lastLive = null
         val s = snapshot ?: return
         val updated = when (kind) {
@@ -535,6 +560,7 @@ class TraktSync(
         val body = scrobble(l.key, l.title, l.year, if (l.playing) l.percent else l.percent.coerceAtMost(MAX_PROGRESS)) ?: return
         val reply = api.post(if (l.playing) "/scrobble/start" else "/scrobble/pause", body)
         if (reply.status == 429 || reply.status in 500..599) throw TraktException.of(reply)
+        logRefusal(reply)
     }
 
     companion object {
@@ -548,6 +574,8 @@ class TraktSync(
         const val MAX_PROGRESS = 79.0
 
         private const val BATCH = 200
+        /** Answers to a write that end the sync, which then says so itself. */
+        private val THROWN = setOf(429, 401, 403, 423)
         private val BATCHED = setOf(OpKind.WATCH, OpKind.UNWATCH, OpKind.LIST, OpKind.UNLIST)
         private const val READ_TRIES = 3
         private const val FIRST_WAIT_SEC = 60L

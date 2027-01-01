@@ -9,7 +9,7 @@ Las listas vuelven a cargarse si fallan o si añades una clave de TMDB, sin rein
 
 En Mi lista puedes elegir películas o series y filtrar por género, año, 4K, HDR y sonido. Lo último que añadiste aparece primero. También puedes ordenar por popularidad, valoración, fecha de estreno o título. Cada pestaña recuerda tus filtros y dónde te quedaste.
 
-Trakt sincroniza lo que has visto, Seguir viendo y Mi lista entre dispositivos. Hasta que Trakt apruebe la aplicación, solo funciona en las versiones de prueba.
+Trakt sincroniza lo que has visto, Seguir viendo y Mi lista entre dispositivos. Hasta que Trakt apruebe la aplicación, solo funciona en las versiones de prueba. Ajustes indica cuándo terminó la última sincronización.
 
 **Instalación**
 Instala el APK sobre tu versión actual para conservar tus ajustes.
@@ -25,7 +25,7 @@ Lists reload after a failure or when you add a TMDB key, without restarting the 
 
 In My List, choose films or series and filter by genre, year, 4K, HDR and sound. The titles you added last appear first. You can also sort by popularity, rating, release date or title. Each tab remembers your filters and where you left off.
 
-Trakt syncs your watch history, Continue watching and My List across devices. It works only in test builds until Trakt approves the app.
+Trakt syncs your watch history, Continue watching and My List across devices. It works only in test builds until Trakt approves the app. Settings shows when the last sync ended.
 
 **Installation**
 Install the APK over your current version to keep your settings.

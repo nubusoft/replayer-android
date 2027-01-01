@@ -218,6 +218,11 @@ object RemotePage {
           if (ago(1)) return ${js(R.string.date_yesterday)};
           return ${if (language == "es") "day + ' ' + MONTHS[month - 1] + ' ' + year" else "MONTHS[month - 1] + ' ' + day + ', ' + year"};
         };
+        // A stored moment (ISO 8601): of today only the time, as this device writes it (B996).
+        const momentText = stored => {
+          const d = new Date(stored), time = d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+          return d.toDateString() === new Date().toDateString() ? time : dayText([d.getFullYear(), d.getMonth() + 1, d.getDate()].join('-')) + ', ' + time;
+        };
         const ownLibrary = () => last.networkLibrary.map(({id, server, path, mode, headers}) => ({id, server, path, mode, headers}));
         function libraryFolder(f) {
           const change = values => save({networkLibrary: ownLibrary().map(x => x.id === f.id ? {...x, ...values} : x)});
@@ -268,7 +273,8 @@ object RemotePage {
               button(${js(R.string.trakt_merge)}, act('merge')), hint(${js(R.string.trakt_merge_help)}),
               button(${js(R.string.trakt_discard)}, () => question(${js(R.string.trakt_discard)}, el('p', {}, ${js(R.string.trakt_discard_warning)}), ${js(R.string.trakt_discard_confirm)}, act('discard')), true), hint(${js(R.string.trakt_discard_help)}),
               button(${js(R.string.trakt_unlink)}, act('unlink'), true), hint(${js(R.string.trakt_unlink_help)})];
-            case 'linked': return [el('p', {}, t.first ? ${js(R.string.trakt_first_sync)} : t.busy ? ${js(R.string.trakt_syncing)} : ${js(R.string.trakt_linked)}), ...problem,
+            case 'linked': return [el('p', {}, t.first ? ${js(R.string.trakt_first_sync)} : t.busy ? ${js(R.string.trakt_syncing)} : ${js(R.string.trakt_linked)}),
+              hint(t.synced ? fill(${js(R.string.trakt_last_sync)}, momentText(t.synced)) : ${js(R.string.trakt_never_synced)}), ...problem,
               button(${js(R.string.trakt_sync_now)}, act('sync'), false, t.busy), button(${js(R.string.trakt_unlink)}, act('unlink'), true), hint(${js(R.string.trakt_unlink_help)})];
             default: return [...problem, button(${js(R.string.trakt_link)}, act('link'))];
           }

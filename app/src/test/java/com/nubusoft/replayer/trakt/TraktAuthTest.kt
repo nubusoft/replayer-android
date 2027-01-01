@@ -132,7 +132,7 @@ class TraktAuthTest {
         runBlocking { t.run(true) }
         assertTrue(d.trakt.calls.all { it.path.startsWith("/oauth/device") })
         t.choose(TraktSetup.MERGE)
-        assertEquals(TraktState.Linked(first = false, busy = false, problem = null), t.state.value)
+        assertEquals(TraktState.Linked(first = false, busy = false, problem = null, synced = d.clock.now), t.state.value)
         assertEquals(setOf("m:1", "m:2"), d.trakt.plays.map { it.first }.toSet())
     }
 

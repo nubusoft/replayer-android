@@ -7,10 +7,12 @@ import android.content.Context
 import android.content.res.Resources
 import android.os.Build
 import android.os.LocaleList
+import android.text.format.DateFormat
 import com.nubusoft.replayer.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Date
 import java.util.Locale
 
 /** What can be chosen as the app's own language, by its tag: the device's, or one of those it speaks. */
@@ -49,3 +51,9 @@ internal fun dayText(context: Context, atMs: Long, today: LocalDate = LocalDate.
         today.minusDays(1) -> context.getString(R.string.date_yesterday)
         else -> writtenDate(day, appLanguage(context))
     }
+
+/** The moment [at] for the screen: of today only the time, as the device writes it (12 or 24 hours), and of any other day [dayText] too (B996). */
+internal fun momentText(context: Context, at: Instant, today: LocalDate = LocalDate.now()): String {
+    val time = DateFormat.getTimeFormat(context).format(Date.from(at))
+    return if (at.atZone(ZoneId.systemDefault()).toLocalDate() == today) time else dayText(context, at.toEpochMilli(), today) + ", " + time
+}

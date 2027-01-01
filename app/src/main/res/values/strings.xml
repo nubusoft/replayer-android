@@ -757,6 +757,8 @@
     <string name="trakt_first_sync">Linked. The first sync is under way; if it is interrupted, it carries on by itself.</string>
     <string name="trakt_syncing">Linked. Syncing…</string>
     <string name="trakt_linked">Linked.</string>
+    <string name="trakt_last_sync">Last synced: %1$s</string>
+    <string name="trakt_never_synced">Not synced yet.</string>
     <string name="trakt_sync_now">Sync now</string>
     <string name="trakt_unlink">Unlink</string>
     <string name="trakt_unlink_help">Unlinking keeps everything in this Replayer and changes nothing on Trakt.</string>

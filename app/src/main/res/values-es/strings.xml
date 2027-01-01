@@ -755,6 +755,8 @@
     <string name="trakt_first_sync">Vinculado. La primera sincronización está en marcha; si se interrumpe, continúa sola.</string>
     <string name="trakt_syncing">Vinculado. Sincronizando…</string>
     <string name="trakt_linked">Vinculado.</string>
+    <string name="trakt_last_sync">Última sincronización: %1$s</string>
+    <string name="trakt_never_synced">Aún no se ha sincronizado.</string>
     <string name="trakt_sync_now">Sincronizar ahora</string>
     <string name="trakt_unlink">Desvincular</string>
     <string name="trakt_unlink_help">Al desvincular se conserva todo en este Replayer y no cambia nada en Trakt.</string>

@@ -19,6 +19,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** What Settings and the phone page show. */
@@ -30,8 +31,8 @@ sealed interface TraktState {
     data class Code(val code: String, val url: String) : TraktState
     /** Approved: what to do with this device's history? */
     data object Choose : TraktState
-    /** [first]: the first sync has not finished. */
-    data class Linked(val first: Boolean, val busy: Boolean, val problem: TraktProblem?) : TraktState
+    /** [first]: the first sync has not finished. [synced]: when the last whole one ended, if any has. */
+    data class Linked(val first: Boolean, val busy: Boolean, val problem: TraktProblem?, val synced: Instant?) : TraktState
 }
 
 /**
@@ -61,13 +62,13 @@ class Trakt(
     val linked: Boolean get() = state.value is TraktState.Linked
 
     init {
-        api.auth.onLost = { sync.stop(); state.value = TraktState.Unlinked(TraktProblem.LOST) }
+        api.auth.onLost = { log("unlinked: Trakt ended it"); sync.stop(); state.value = TraktState.Unlinked(TraktProblem.LOST) }
     }
 
     private fun settled(problem: TraktProblem?, busy: Boolean = false): TraktState = when {
         !api.auth.linked -> TraktState.Unlinked(problem)
         queue.setup == TraktSetup.CHOOSE -> TraktState.Choose
-        else -> TraktState.Linked(queue.setup != TraktSetup.DONE, busy, problem)
+        else -> TraktState.Linked(queue.setup != TraktSetup.DONE, busy, problem, queue.syncedAt)
     }
 
     /** The app came to the front. At most every few minutes: it happens on every return to it. */
@@ -135,7 +136,7 @@ class Trakt(
             TraktState.Starting -> "starting" to null
             is TraktState.Code -> { put("code", s.code).put("url", s.url); "code" to null }
             TraktState.Choose -> "choose" to null
-            is TraktState.Linked -> { put("first", s.first).put("busy", s.busy); "linked" to s.problem }
+            is TraktState.Linked -> { put("first", s.first).put("busy", s.busy).put("synced", s.synced?.toString()); "linked" to s.problem }
         }
         put("state", name).put("problem", problem?.id)
     }
@@ -155,6 +156,7 @@ class Trakt(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: TraktException) {
+                log("link refused: ${e.problem.id} ${e.status} ${e.error ?: "no error name"}")
                 e.problem
             } catch (e: Exception) { // the Keystore refused to seal the tokens
                 android.util.Log.w("replayer.trakt", "link failed: ${e.javaClass.simpleName}")
@@ -188,13 +190,13 @@ class Trakt(
             val answer = try {
                 api.auth.poll(code)
             } catch (e: TraktException) {
-                if (e.problem == TraktProblem.NETWORK) continue else return e.problem
+                if (e.problem == TraktProblem.NETWORK) continue else throw e
             }
             when (answer) {
                 PollResult.Pending -> Unit
                 PollResult.SlowDown -> interval += SLOW_DOWN_MS
-                PollResult.Denied -> return TraktProblem.DENIED
-                PollResult.Expired -> return TraktProblem.EXPIRED
+                PollResult.Denied -> return TraktProblem.DENIED.also { log("link refused: denied") }
+                PollResult.Expired -> return TraktProblem.EXPIRED.also { log("link refused: expired") }
                 is PollResult.Granted -> return accept(attempt, answer.tokens)
             }
         }
@@ -209,6 +211,7 @@ class Trakt(
         // Clean state first: linked always means "nothing is sent before the user chooses".
         sync.stop()
         api.auth.save(tokens)
+        log("linked")
         return null
     }
 
@@ -226,15 +229,20 @@ class Trakt(
         if (state.value !is TraktState.Linked && state.value != TraktState.Choose) return
         val token = api.auth.forget()
         state.value = TraktState.Unlinked()
+        log("unlinked")
         scope.launch(io) {
             sync.stop()
             try {
                 token?.let(api.auth::revoke)
             } catch (e: TraktException) {
+                log("not revoked: ${e.status} ${e.error ?: "no error name"}")
                 if (state.value == TraktState.Unlinked()) state.value = TraktState.Unlinked(TraktProblem.NOT_REVOKED)
             }
         }
     }
+
+    /** Never a token, a code, a name or a title. */
+    private fun log(what: String) { android.util.Log.i("replayer.trakt", what) }
 
     companion object {
         val ACTIONS = setOf("link", "cancel", "merge", "discard", "unlink", "sync")
