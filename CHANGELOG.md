@@ -4,8 +4,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.2] - 2027-01-01
+
+### Added
+- Where there is nothing to show because your addons' titles need a TMDB key, Replayer says so, with a button that opens the key's field.
+
 ### Changed
 - Nebula's and Origin's files take from the release's name, where there is one, the quality, HDR, sound and Remux that the catalog doesn't give, so their labels are there before anything is read.
+
+### Fixed
+- With an addon whose titles need TMDB, the catalog stayed empty after the TMDB key was added, until the app was restarted. Its lists are asked again as soon as the key, or an addon, changes.
+- Such an addon is no longer asked for page after page that can't be shown without the key, which made some addons refuse Replayer.
+- An addon's list that failed is asked again when its row or grid is opened, and Home asks the addons again each time it is opened.
+- In the player, a track's long name is one line that scrolls, instead of taking several.
 
 ## [1.1.1] - 2027-01-01
 
