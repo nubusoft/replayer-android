@@ -805,9 +805,9 @@ class StatesTest {
         assertTrue(shows(text(R.string.file_unreadable)))
         click(text(R.string.retry))
         wait(text(R.string.video_unsupported))
-        assertTrue(shows(text(R.string.file_unplayable)))
+        assertTrue(shows(text(R.string.file_cannot_play)))
         click(text(R.string.retry))
-        rule.waitUntil(5_000) { !shows(text(R.string.file_unplayable)) }
+        rule.waitUntil(5_000) { !shows(text(R.string.file_cannot_play)) }
         assertEquals(2, attempt.intValue)
     }
 

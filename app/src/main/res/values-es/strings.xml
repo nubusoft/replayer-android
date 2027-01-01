@@ -457,10 +457,10 @@
     <string name="file_read_action">Leer el archivo para ver más detalles</string>
     <string name="file_unplayable">No compatible</string>
     <string name="file_unreadable">No se pudo leer el archivo</string>
+    <string name="file_cannot_play">No se puede reproducir este archivo</string>
     <string name="file_unreadable_unknown">No se ha podido saber por qué. Puedes reintentarlo o probar a reproducirlo.</string>
     <string name="file_failed_link">Al pedir el enlace</string>
     <string name="file_failed_read">Al leer el archivo</string>
-    <string name="file_unplayable">No compatible</string>
     <string name="file_not_ready">No inmediato</string>
     <string name="choose_video">Elige un vídeo</string>
     <string name="all_files">Archivos</string>

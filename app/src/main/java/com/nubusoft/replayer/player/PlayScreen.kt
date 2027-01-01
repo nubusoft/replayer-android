@@ -519,7 +519,7 @@ internal data class FileFailureText(val title: Int, val reason: String)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun unreadableText(e: Exception, unsupported: Boolean = false): FileFailureText {
-    val format = FileFailureText(R.string.file_unplayable, stringResource(R.string.video_unsupported))
+    val format = FileFailureText(R.string.file_cannot_play, stringResource(R.string.video_unsupported))
     val reason = when {
         (e as? ResolveException)?.error == ResolveError.NOT_CONFIGURED -> stringResource(R.string.resolver_missing) + "\n" + stringResource(R.string.resolver_missing_detail)
         (e as? DebridException)?.code == Playback.NO_DEBRID -> stringResource(R.string.debrid_missing) + "\n" + stringResource(R.string.debrid_missing_detail)

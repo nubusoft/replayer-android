@@ -459,10 +459,10 @@
     <string name="file_read_action">Read the file for more details</string>
     <string name="file_unplayable">Not playable here</string>
     <string name="file_unreadable">The file could not be read</string>
+    <string name="file_cannot_play">This file can\'t be played</string>
     <string name="file_unreadable_unknown">The reason isn\'t known. You can try again, or try playing it.</string>
     <string name="file_failed_link">Getting the link</string>
     <string name="file_failed_read">Reading the file</string>
-    <string name="file_unplayable">Not playable here</string>
     <string name="file_not_ready">Not instant</string>
     <string name="choose_video">Choose a video</string>
     <string name="all_files">Files</string>
