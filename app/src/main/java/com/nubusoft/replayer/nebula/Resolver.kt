@@ -61,7 +61,7 @@ enum class ResolveError {
 }
 
 /** [serverMessage]: the resolver's own `error`/`status` text, shortened, for whoever debugs: never shown (standard B608). */
-class ResolveException(val error: ResolveError, val serverMessage: String? = null, cause: Throwable? = null) :
+class ResolveException(val error: ResolveError, val serverMessage: String? = null, cause: Throwable? = null, val status: Int? = null) :
     Exception("${error.name}${serverMessage?.let { ": $it" } ?: ""}", cause)
 
 data class ResolvedLink(
@@ -163,7 +163,7 @@ class NebulaResolver(
                 401, 403 -> ResolveError.REJECTED
                 else -> ResolveError.SERVER
             },
-            message,
+            message, status = response.status,
         )
     }
 

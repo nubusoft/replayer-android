@@ -144,6 +144,7 @@ class PreparerTest {
         refuses = true
         val p = preparer()
         p.focus(film("a")); wait(600)
+        assertEquals(true, p.failedRead("a")?.gettingLink)
         assertEquals("no", p.failure("a")?.message); assertNull(p.reading)
         p.leave(film("a")); wait(200); p.focus(film("b")); wait(600)
         assertEquals("kept on the others", listOf("no", "no"), listOf("a", "b").map { p.failure(it)?.message })

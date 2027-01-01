@@ -89,6 +89,7 @@ object Playback {
             try {
                 return link.copy(url = service.unlock(link.url), via = d.label)
             } catch (e: DebridException) {
+                e.service = d
                 failures += e
             }
         }

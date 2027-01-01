@@ -22,6 +22,16 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 class FileFactsTest {
+    @Test fun `file details use only known labels and typed status, never addresses or free text`() {
+        val unsafe = "https://a.test/private?key=secret"
+        val refused = com.nubusoft.replayer.nebula.ResolveException(com.nubusoft.replayer.nebula.ResolveError.REJECTED, unsafe, status = 403)
+        val header = facts.copy(containerMime = "video/x-matroska", videoMime = "video/hevc")
+        assertEquals("Link · Nebula · HTTP 403", fileDetails("Link", "nebula://private", unsafe, refused, null))
+        assertEquals("Read · TorBox · HTTP 403 · MKV · HEVC", fileDetails("Read", unsafe, "TorBox", refused, header))
+        assertEquals("Read", fileDetails("Read", unsafe, unsafe, com.nubusoft.replayer.debrid.DebridException(unsafe, unsafe),
+            facts.copy(containerMime = unsafe, videoMime = unsafe)))
+    }
+
     private val facts = FileFacts(Quality.UHD, "DV 8", listOf("TrueHD 7.1", "DD 5.1"), listOf("es", "en"), listOf("es"), playable = false,
         tracks = listOf(AudioTrack("en", "TrueHD 7.1"), AudioTrack("es", "DD 5.1"), AudioTrack("en", "DD 5.1"), AudioTrack("en", "DD 5.1"), AudioTrack(null, "AAC 2.0")), threeD = false)
     private val listed = Source(1, "nebula://1", Quality.FHD, false, true, listOf("fr"), listOf("DTS"), true, 5)

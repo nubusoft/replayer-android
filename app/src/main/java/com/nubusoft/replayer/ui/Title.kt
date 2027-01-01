@@ -728,25 +728,40 @@ private fun SourceRow(s: Source, best: Boolean, label: String? = null, focus: Fo
     val done = FileFactsStore.has(s) || !Addons.mayAhead(s.uri)
     val tv = isTv()
     var reading by remember(s.uri) { mutableStateOf(false) }
-    val broken = Ahead.preparer.failure(s.uri)
-    var why by remember(s.uri) { mutableStateOf<Exception?>(null) }
-    why?.let { UnreadableDialog(it, { why = null }) { why = null; onClick() } }
-    // One that couldn't be read says why before it is played (standard B325).
-    val choose = { if (broken != null && (tv || !done)) why = broken else onClick() }
-    suspend fun read() {
+    val broken = Ahead.preparer.failedRead(s.uri)
+    var showing by remember(s.uri) { mutableStateOf(false) }
+    val choose = { if (broken != null) showing = true else onClick() }
+    suspend fun read(retry: Boolean = false) {
         reading = true
+        var gettingLink = true
         try {
-            FileFactsStore.read(context, s)
+            FileFactsStore.read(context, s, retry) { gettingLink = false }
             Ahead.preparer.note(s.uri, null)
         } catch (e: TimeoutCancellationException) {
-            Ahead.preparer.note(s.uri, e)
+            Ahead.preparer.note(s.uri, e, gettingLink)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Ahead.preparer.note(s.uri, e)
+            Ahead.preparer.note(s.uri, e, gettingLink)
         } finally {
             reading = false
         }
+    }
+    LaunchedEffect(broken) { if (broken == null) showing = false }
+    if (showing && broken != null) {
+        val facts = FileFactsStore.of(s.uri)
+        val stage = stringResource(if (broken.gettingLink) R.string.file_failed_link else R.string.file_failed_read)
+        UnreadableDialog(
+            unreadableText(broken.cause, !broken.gettingLink && facts?.playable == false),
+            com.nubusoft.replayer.player.fileDetails(stage, s.uri, s.service, broken.cause, facts),
+            retry = {
+                Ahead.preparer.stop()
+                read(retry = true)
+                Ahead.preparer.failure(s.uri) == null
+            },
+            close = { showing = false },
+            play = { showing = false; onClick() },
+        )
     }
     if (!tv) {
         val row = if (isPhone()) Modifier.focusCard(choose, focus, zoom = false).background(Tokens.panel).heightIn(min = Specs.FileRow.heightPhone)
@@ -784,18 +799,38 @@ private fun SourceRow(s: Source, best: Boolean, label: String? = null, focus: Fo
 
 /** Why a file couldn't be read, and playing it all the same (standard B325). */
 @Composable
-private fun UnreadableDialog(why: Exception, close: () -> Unit, play: () -> Unit) {
+internal fun UnreadableDialog(reason: String, details: String, retry: suspend () -> Boolean, close: () -> Unit, play: () -> Unit) {
     val first = remember { FocusRequester() }
-    val reason = unreadableText(why)
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) {
+        if (busy) {
+            try {
+                if (retry()) close()
+            } finally {
+                busy = false
+            }
+        }
+    }
     AskDialog(
         close, stringResource(R.string.file_unreadable),
         confirm = {
-            TvButton(play, Modifier.focusRequester(first)) { Text(stringResource(R.string.play)) }
-            // From inside its window: asked from outside, the window gave it to the first button from the left.
-            LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
+            // Keep the actions together in reading order inside AskDialog's end-aligned button area.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Specs.Question.betweenButtons)) {
+                if (busy) CircularProgressIndicator(Modifier.size(Specs.FileRow.status), strokeWidth = Specs.Progress.stroke)
+                else {
+                    TvButton({ busy = true }, Modifier.focusRequester(first)) { Text(stringResource(R.string.retry)) }
+                    LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
+                }
+                TvOutlinedButton(play) { Text(stringResource(R.string.play)) }
+                TvOutlinedButton(close) { Text(stringResource(R.string.close)) }
+            }
         },
-        dismiss = { TvOutlinedButton(close) { Text(stringResource(R.string.close)) } },
-        text = reason?.let { { Text(it) } },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Tokens.s1)) {
+                Text(reason, color = Tokens.textPrimary)
+                Text(details, style = MaterialTheme.typography.bodySmall, color = Tokens.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
     )
 }
 

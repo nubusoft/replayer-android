@@ -74,6 +74,9 @@ data class FileFacts(
     val named: Boolean = false,
     /** Of an addon's: what was read had the length of the file (standard F168). */
     val measured: Boolean = false,
+    // Only for details on this page. Never use a filename or catalog label as a header.
+    val containerMime: String? = null,
+    val videoMime: String? = null,
 ) {
     /** [s] with the header's word over the catalog's; what the header leaves unsaid stays. */
     fun applyTo(s: Source) = s.copy(
@@ -220,10 +223,11 @@ object FileFactsStore {
     private val turn = Mutex()
 
     /** Opens the file like the player would, only as far as its track list. Throws when it can't be read. Main thread. */
-    suspend fun read(context: Context, s: Source) = turn.withLock {
-        if (has(s)) return@withLock
+    suspend fun read(context: Context, s: Source, retry: Boolean = false, onLink: () -> Unit = {}) = turn.withLock {
+        if (!retry && has(s)) return@withLock
         withTimeout(READ_TIMEOUT_MS) {
             val asked = runInterruptible(Dispatchers.IO) { askAhead(s.uri, s.season, s.episode) }
+            onLink()
             withFile(context, asked, asked.videos.firstOrNull()) {
                 keep(s.uri, factsOf(context.applicationContext, it), it.given)
             }
@@ -251,8 +255,10 @@ object FileFactsStore {
         null
     }
 
-    private const val READ_TIMEOUT_MS = 60_000L
+    internal const val READ_TIMEOUT_MS = 60_000L
 }
+
+internal class NoVideoTrack : IOException()
 
 /** What a file's server said: a [link], or for a release of Origin's its [videos]. */
 class Asked(val link: ResolvedLink?, val videos: List<NzbFile> = emptyList())
@@ -272,8 +278,7 @@ internal fun Origin.videosAt(uri: String, season: Int?, episode: Int?): List<Nzb
 fun askFor(uri: String, season: Int?, episode: Int?): Asked {
     if (NetworkAddress.isOne(uri)) return Asked(networkLink(uri, Playback.secrets.networkServers))
     if (!uri.startsWith("origin:")) return Asked(Playback.resolveCached(uri))
-    val api = Playback.secrets.origin() ?: throw IOException("Catalog disabled")
-    return Asked(null, api.videosAt(uri, season, episode).ifEmpty { throw IOException("No video") })
+    return Asked(null, releaseVideos(uri, season, episode))
 }
 
 /** What its addon says no longer lets it be opened before Play: nothing to tell anyone. */
@@ -334,7 +339,7 @@ internal suspend fun tracks(context: Context, link: ResolvedLink, keeping: Keepi
                     if (!tracks.isEmpty && done.isActive) done.resumeWith(Result.success(tracks))
                 }
                 override fun onPlayerError(error: PlaybackException) {
-                    if (done.isActive) done.resumeWithException(error)
+                    if (done.isActive) done.resumeWithException(link.network?.failure ?: link.usenet?.failure ?: link.given?.failure ?: error)
                 }
             })
             player.setMediaSource(ProgressiveMediaSource.Factory(source, defaultExtractors(onCut)).createMediaSource(MediaItem.fromUri(link.url)))
@@ -368,11 +373,13 @@ internal suspend fun isCut(context: Context, link: ResolvedLink): Boolean {
 @OptIn(UnstableApi::class)
 private fun facts(tracks: Tracks): FileFacts {
     fun formats(type: Int) = tracks.groups.filter { it.type == type }.flatMap { g -> (0 until g.length).map { g.getTrackFormat(it) to g.isTrackSupported(it) } }
-    val (video, supported) = formats(C.TRACK_TYPE_VIDEO).firstOrNull() ?: throw IOException("No video track")
+    val (video, supported) = formats(C.TRACK_TYPE_VIDEO).firstOrNull() ?: throw NoVideoTrack()
     val audio = formats(C.TRACK_TYPE_AUDIO).map { it.first }
     val heard = heard(tracks, EngineKind.EXO)
     val dolbyVision = DvCodec.parse(video.codecs)
     return FileFacts(
+        containerMime = video.containerMimeType,
+        videoMime = video.sampleMimeType,
         quality = qualityOf(video.width, video.height),
         hdr = when {
             dolbyVision != null -> "DV ${dolbyVision.profile}"

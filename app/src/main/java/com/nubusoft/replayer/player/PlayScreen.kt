@@ -184,8 +184,11 @@ private fun PickFile(req: PlayRequest, onDone: () -> Unit, onFiles: () -> Unit, 
 }
 
 /** The videos of a release that may be the one to play, never none. */
-private suspend fun releaseVideos(req: PlayRequest): List<NzbFile> = try {
-    runInterruptible(Dispatchers.IO) { (Playback.secrets.origin() ?: throw NzbUnavailable()).videosAt(req.uri, req.season, req.episode) }.ifEmpty { throw ArticleMissing() }
+private suspend fun releaseVideos(req: PlayRequest): List<NzbFile> =
+    runInterruptible(Dispatchers.IO) { releaseVideos(req.uri, req.season, req.episode) }
+
+internal fun releaseVideos(uri: String, season: Int?, episode: Int?): List<NzbFile> = try {
+    (Playback.secrets.origin() ?: throw NzbUnavailable()).videosAt(uri, season, episode).ifEmpty { throw ArticleMissing() }
 } catch (e: kotlinx.coroutines.CancellationException) {
     throw e
 } catch (e: Exception) {
@@ -472,15 +475,57 @@ private fun resolveErrorText(e: Exception): String = when {
     }
 }
 
-/** Why a file couldn't be read before Play, as Play says it when it fails for the same (standard B325). Null: nothing that says more than that. */
+/** Only fixed labels and typed status fields cross into the dialog. Messages can contain the entire request. */
+private fun DebridException.safeCode() = code.takeIf { it in fileCodes || it.matches(Regex("HTTP_[1-5][0-9]{2}")) }
+
+private val fileCodes = setOf(
+    "LINK_DOWN", "LINK_OFFLINE", "LINK_EMPTY", "BAD_RESPONSE", "DOWNLOAD_ERROR", "TIMEOUT", "NETWORK",
+    "BAD_TOKEN", "NO_AUTH", "AUTH_BAD_APIKEY", "AUTH_BLOCKED", "LINK_HOST_NOT_SUPPORTED", "LINK_HOST_FULL",
+)
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+internal fun fileDetails(stage: String, uri: String, service: String?, e: Exception, facts: FileFacts?): String {
+    val provider = (e as? DebridException)?.service?.label ?: com.nubusoft.replayer.addon.knownService(service) ?: when {
+        uri.startsWith("nebula://") -> "Nebula"
+        uri.startsWith("origin:") -> "Origin"
+        else -> null
+    }
+    val causes = generateSequence<Throwable>(e) { it.cause }.take(16)
+    val status = (e as? ResolveException)?.status
+        ?: causes.filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
+    val code = when {
+        status != null && status in 100..599 -> "HTTP $status"
+        e is DebridException -> e.safeCode()
+        e is kotlinx.coroutines.TimeoutCancellationException -> "timeout ${FileFactsStore.READ_TIMEOUT_MS / 1000} s"
+        causes.any { it is java.net.SocketTimeoutException } -> "timeout"
+        e is PlaybackException -> e.errorCodeName
+        e is NetworkFailure -> e.reason.name
+        else -> null
+    }
+    val container = when (facts?.containerMime) {
+        "video/x-matroska" -> "MKV"
+        "video/mp4" -> "MP4"
+        "video/webm" -> "WebM"
+        "video/mp2t" -> "MPEG-TS"
+        "video/avi", "video/x-msvideo" -> "AVI"
+        else -> null
+    }
+    val video = facts?.videoMime?.let { mime -> codecLongName(mime).takeIf { it != mime.substringAfter('/') } }
+    return listOfNotNull(stage, provider, code, container, video).joinToString(" · ")
+}
+
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
-internal fun unreadableText(e: Exception): String? {
+internal fun unreadableText(e: Exception, unsupported: Boolean = false): String {
     return when {
         (e as? ResolveException)?.error == ResolveError.NOT_CONFIGURED -> stringResource(R.string.resolver_missing) + "\n" + stringResource(R.string.resolver_missing_detail)
         (e as? DebridException)?.code == Playback.NO_DEBRID -> stringResource(R.string.debrid_missing) + "\n" + stringResource(R.string.debrid_missing_detail)
-        e.isDeadLink() -> stringResource(R.string.link_unavailable)
+        e is DebridException && !e.badKey && e.safeCode() == null -> stringResource(R.string.file_unreadable_unknown)
+        e is NoVideoTrack || e is PlaybackException && e.errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> stringResource(R.string.video_unsupported)
+        e.isDeadLink() || (e is PlaybackException && e.isDeadLink()) -> stringResource(R.string.link_unavailable)
+        e is kotlinx.coroutines.TimeoutCancellationException || e is java.net.SocketTimeoutException || e is java.net.ConnectException -> stringResource(R.string.network_error_unreachable)
         else -> resolveErrorText(e).takeIf { it != stringResource(R.string.unknown_error) }
+            ?: stringResource(if (unsupported) R.string.video_unsupported else R.string.file_unreadable_unknown)
     }
 }
 

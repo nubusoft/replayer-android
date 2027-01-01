@@ -28,5 +28,6 @@ interface Unlocker {
 class DebridException(val code: String, message: String?, val unsupported: Boolean = false, cause: Throwable? = null) :
     Exception("$code${message?.let { ": $it" } ?: ""}", cause) {
     /** The service answered that the API key is no good: only another key fixes it. */
+    internal var service: Debrid? = null
     val badKey: Boolean get() = code.startsWith("AUTH_") || code == "BAD_TOKEN" || code == "NO_AUTH"
 }

@@ -57,11 +57,15 @@ class Preparer<T>(
     var reading by mutableStateOf<String?>(null)
         private set
     /** Why each file that couldn't be read couldn't, until a read of it works or its page is left (B325). Compose state. */
-    private val failures = mutableStateMapOf<String, Exception>()
-    fun failure(uri: String): Exception? = failures[uri]
+    data class Failure(val cause: Exception, val gettingLink: Boolean)
+    private val failures = mutableStateMapOf<String, Failure>()
+    fun failure(uri: String): Exception? = failures[uri]?.cause
+    fun failedRead(uri: String) = failures[uri]
 
     /** How a read of [uri] ended, also one that the page asked for itself. Null: it worked. */
-    fun note(uri: String, failure: Exception?) { if (failure == null) failures -= uri else failures[uri] = failure }
+    fun note(uri: String, failure: Exception?, gettingLink: Boolean = false) {
+        if (failure == null) failures -= uri else failures[uri] = Failure(failure, gettingLink)
+    }
 
     /** The focus arrived at Play or at a file. */
     fun focus(wanted: Wanted) {
@@ -141,12 +145,12 @@ class Preparer<T>(
                     note(wanted.uri, null)
                 }
             } catch (e: TimeoutCancellationException) {
-                if (task === t) note(wanted.uri, e)
+                if (task === t) note(wanted.uri, e, t.asking)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // Silent: Play asks again, and says what went wrong. The list of files marks it.
-                if (task === t) note(wanted.uri, e)
+                if (task === t) note(wanted.uri, e, t.asking)
             } finally {
                 if (task === t) { task = null; reading = null }
             }

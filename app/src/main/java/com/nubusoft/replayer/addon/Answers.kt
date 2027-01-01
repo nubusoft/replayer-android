@@ -206,6 +206,8 @@ private fun fileOf(entry: JSONObject, addon: String, season: Int?, episode: Int?
     )
 }
 
+internal fun knownService(name: String?) = SERVICES.values.firstOrNull { it == name }
+
 private val SERVICES = mapOf(
     "realdebrid" to "Real-Debrid", "alldebrid" to "AllDebrid", "torbox" to "TorBox", "premiumize" to "Premiumize", "debridlink" to "Debrid-Link",
     "offcloud" to "Offcloud", "easynews" to "Easynews", "putio" to "put.io",

@@ -678,20 +678,27 @@ class StatesTest {
     @Test fun `OK on a file that couldn't be read says why, and plays it only if asked to`() = withAFile(tv = true) { uri ->
         press(context.getString(R.string.files_n, 1))
         wait("1080p")
-        rule.runOnUiThread { com.nubusoft.replayer.player.Ahead.preparer.note(uri, com.nubusoft.replayer.nebula.ResolveException(com.nubusoft.replayer.nebula.ResolveError.RATE_LIMITED)) }
+        rule.runOnUiThread { com.nubusoft.replayer.player.Ahead.preparer.note(uri, com.nubusoft.replayer.nebula.ResolveException(com.nubusoft.replayer.nebula.ResolveError.RATE_LIMITED, status = 429), gettingLink = true) }
         rule.waitUntil(5_000) { focused("1080p") }
         menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
         wait(text(R.string.resolver_limit))
+        wait(text(R.string.file_failed_link) + " · HTTP 429")
         assertTrue(shows(text(R.string.file_unreadable)))
-        rule.waitUntil(5_000) { focused(text(R.string.play)) }
+        rule.waitUntil(5_000) { focused(text(R.string.retry)) }
         menuKey(KeyEvent.KEYCODE_BACK, window = 2)
         rule.waitUntil(5_000) { !shows(text(R.string.resolver_limit)) }
         assertTrue("still on the list", shows("1080p"))
         rule.runOnUiThread { com.nubusoft.replayer.player.Ahead.preparer.note(uri, java.io.IOException("https://a.test/secret")) }
         rule.waitUntil(5_000) { focused("1080p") }
         menuKey(KeyEvent.KEYCODE_DPAD_CENTER)
-        rule.waitUntil(5_000) { focused(text(R.string.play)) }
-        assertFalse("nothing to tell: the title alone", shows(text(R.string.unknown_error)) || shows("secret"))
+        rule.waitUntil(5_000) { focused(text(R.string.retry)) }
+        wait(text(R.string.file_unreadable_unknown))
+        menuKey(KeyEvent.KEYCODE_DPAD_RIGHT, window = 2)
+        assertTrue(focused(text(R.string.play)))
+        menuKey(KeyEvent.KEYCODE_DPAD_RIGHT, window = 2)
+        assertTrue(focused(text(R.string.close)))
+        menuKey(KeyEvent.KEYCODE_DPAD_LEFT, window = 2)
+        assertFalse("never the library message", shows(text(R.string.unknown_error)) || shows("secret"))
         menuKey(KeyEvent.KEYCODE_DPAD_CENTER, window = 2)
         rule.waitUntil(5_000) { !shows(text(R.string.file_unreadable)) && !shows("1080p") }
     }
@@ -707,6 +714,38 @@ class StatesTest {
         click(text(R.string.close))
         rule.waitUntil(5_000) { !shows(text(R.string.resolver_offline)) }
         com.nubusoft.replayer.addon.Addons.ahead = { false }
+    }
+
+    /** B325 */
+    @Test fun `retry replaces the reason on failure and closes on success`() {
+        context = ApplicationProvider.getApplicationContext()
+        activity = ActivityScenario.launch(ComponentActivity::class.java)
+        val attempt = androidx.compose.runtime.mutableIntStateOf(0)
+        val open = androidx.compose.runtime.mutableStateOf(true)
+        activity.onActivity { a ->
+            a.setContentView(ComposeView(a).apply {
+                setContent {
+                    ReplayerTheme {
+                        if (open.value) UnreadableDialog(
+                            com.nubusoft.replayer.player.unreadableText(
+                                if (attempt.intValue == 0) java.net.SocketTimeoutException() else java.io.IOException(),
+                                unsupported = attempt.intValue > 0,
+                            ),
+                            text(R.string.file_failed_read),
+                            retry = { ++attempt.intValue == 2 },
+                            close = { open.value = false },
+                            play = { error("unexpected play") },
+                        )
+                    }
+                }
+            })
+        }
+        wait(text(R.string.network_error_unreachable))
+        click(text(R.string.retry))
+        wait(text(R.string.video_unsupported))
+        click(text(R.string.retry))
+        rule.waitUntil(5_000) { !shows(text(R.string.file_unreadable)) }
+        assertEquals(2, attempt.intValue)
     }
 
     /** B958 */
